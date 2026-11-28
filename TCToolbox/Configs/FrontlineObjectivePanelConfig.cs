@@ -13,6 +13,9 @@ public sealed class FrontlineObjectivePanelConfig
     /// <summary>俯視小圖上照隊伍顏色畫出其他玩家。</summary>
     public bool ShowPlayers { get; set; } = true;
 
+    /// <summary>俯視小圖上用霧標出敵人聚集處（越多越濃）；要有玩家位置才畫得出來。</summary>
+    public bool ShowEnemyFog { get; set; } = true;
+
     /// <summary>分數領先的敵隊玩家點的放大倍率。</summary>
     public float LeaderEnemyScale { get; set; } = 1.4f;
 

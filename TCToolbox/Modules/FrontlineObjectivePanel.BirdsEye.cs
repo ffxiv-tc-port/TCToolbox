@@ -5,6 +5,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Config;
+using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
 using CSCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 
@@ -13,10 +14,21 @@ namespace TCToolbox.Modules;
 // 本檔：面板裡的俯視小圖（鳥瞰圖）。
 // - 玩家位置每 250 ms 在框架執行緒（Draw）重掃一次物件表、只抄值（座標、Battalion、敵對旗標）；繪製用這份快照。
 // - 隊伍＝CharacterData.Battalion 相對自己那組的起始值（FrontlineTeamRules）；判不出就畫灰色並在列上標「?」。
-// - 範圍、隊伍、領先、倍率全在 Core/FrontlineBirdsEye.cs（純類別，離線探針）。
+// - 範圍、隊伍、領先、倍率全在 Core/FrontlineBirdsEye.cs，敵人密度霧在 Core/FrontlineEnemyFog.cs（純類別，離線探針）。
+// - 霧只在玩家快照更新時重算；只算物件表裡看得到的敵人（太遠的遊戲不載入），所以圖例上直接寫「附近」與人數。
 public sealed partial class FrontlineObjectivePanel
 {
     private const long PlayerSnapshotIntervalMs = 250;
+
+    private const string FogLegendEmpty = "霧：附近敵人 0";
+
+    private readonly FrontlineEnemyFog fog = new();
+
+    // 霧和玩家點同一組陣營色；靠敵對旗標算進來、判不出隊伍的用灰色。
+    private readonly Vector3[] fogPalette = BuildFogPalette();
+
+    /// <summary>圖例上各隊一段（含分隔號），沒有人的那隊是 null；重算霧時才組字串。</summary>
+    private readonly string?[] fogLegendParts = new string?[FrontlineEnemyFog.Channels];
 
     /// <summary>進場多久後才寫每場那行診斷：備戰階段大家都還在自己的基地，人數與分數都還沒意義。</summary>
     private const double SummaryDelaySeconds = 90;
@@ -33,11 +45,48 @@ public sealed partial class FrontlineObjectivePanel
     private bool loggedSummary;
     private bool loggedGrowth;
 
+    /// <summary>第一次畫圖起多久快照仍一直是 0 人就寫一行「不該發生」。</summary>
+    private const double EmptySnapshotAlarmSeconds = 120;
+
+    /// <summary>重掃物件表時各濾除條件的次數；只用 int，寫 log 時才組字串。</summary>
+    private struct ScanCounts
+    {
+        public int Refreshes, NoLocal, Listed, AddrZero, Self, NotPlayer, Dead, Kept;
+
+        public void Add(in ScanCounts o)
+        {
+            Refreshes += o.Refreshes;
+            NoLocal += o.NoLocal;
+            Listed += o.Listed;
+            AddrZero += o.AddrZero;
+            Self += o.Self;
+            NotPlayer += o.NotPlayer;
+            Dead += o.Dead;
+            Kept += o.Kept;
+        }
+
+        public readonly string Describe() =>
+            $"重掃 {Refreshes} 次、讀不到自己 {NoLocal} 次；列舉 {Listed}、位址 0 {AddrZero}、自己 {Self}、不是玩家 {NotPlayer}、倒下 {Dead}、收進 {Kept}";
+    }
+
+    private ScanCounts lastScan;
+    private ScanCounts totalScan;
+    private double mapFirstDrawnAt = -1;
+    private bool sawPlayers;
+    private bool loggedEmptyAlarm;
+
     private void ResetMatchView()
     {
+        lastScan = default;
+        totalScan = default;
+        mapFirstDrawnAt = -1;
+        sawPlayers = false;
+        loggedEmptyAlarm = false;
         players.Clear();
         playersTakenAt = long.MinValue;
         selfBattalion = null;
+        fog.Clear();
+        Array.Clear(fogLegendParts);
         viewMap = FrontlineMap.None;
         matchSeenAt = -1;
         loggedSummary = false;
@@ -45,32 +94,215 @@ public sealed partial class FrontlineObjectivePanel
     }
 
     /// <summary>只在框架執行緒呼叫；物件表的包裝當場讀完就丟，不留到下一幀。</summary>
-    private unsafe void RefreshPlayers()
+    /// <returns>true＝這次真的重掃了（快照換新）。</returns>
+    private unsafe bool RefreshPlayers()
     {
         var now = Environment.TickCount64;
         if (now - playersTakenAt < PlayerSnapshotIntervalMs)
-            return;
+            return false;
         playersTakenAt = now;
         players.Clear();
         selfBattalion = null;
+        lastScan = default;
+        lastScan.Refreshes = 1;
+        try
+        {
+            ScanPlayers();
+        }
+        finally
+        {
+            totalScan.Add(lastScan);
+        }
 
+        if (players.Count > 0)
+            sawPlayers = true;
+        return true;
+    }
+
+    private unsafe void ScanPlayers()
+    {
         var local = Svc.Objects.LocalPlayer;
         if (local == null || local.Address == nint.Zero)
+        {
+            lastScan.NoLocal++;
             return;
+        }
+
         var localId = local.EntityId;
         selfBattalion = ((CSCharacter*)local.Address)->CharacterData.Battalion;
 
         foreach (var o in Svc.Objects.PlayerObjects)
         {
+            lastScan.Listed++;
             var addr = o.Address;
-            if (addr == nint.Zero || o.EntityId == localId || o.ObjectKind != ObjectKind.Player)
+            // 位址先判：EntityId／ObjectKind 會解參。
+            if (addr == nint.Zero)
+            {
+                lastScan.AddrZero++;
                 continue;
+            }
+
+            if (o.EntityId == localId)
+            {
+                lastScan.Self++;
+                continue;
+            }
+
+            if (o.ObjectKind != ObjectKind.Player)
+            {
+                lastScan.NotPlayer++;
+                continue;
+            }
+
             var ch = (CSCharacter*)addr;
             if (ch->CharacterData.Health == 0)
+            {
+                lastScan.Dead++;
                 continue;
+            }
+
             var pos = o.Position;
             players.Add(new PlayerDot(new Vector2(pos.X, pos.Z), ch->CharacterData.Battalion, ch->IsHostile));
+            lastScan.Kept++;
         }
+    }
+
+    /// <summary>用剛換新的玩家快照重算霧；格點蓋住當下的可視範圍。</summary>
+    private void RebuildFog()
+    {
+        var (center, extent) = viewArea.View();
+        fog.Begin(center, extent);
+        var battalionBase = selfBattalion is { } sb ? FrontlineTeamRules.BattalionBase(sb) : null;
+        var selfTeam = selfBattalion is { } sb2 ? FrontlineTeamRules.TeamOf(sb2, battalionBase) : -1;
+        foreach (var p in players)
+            fog.Add(p.Pos, FrontlineEnemyFog.EnemyChannel(p.Battalion, p.Hostile, battalionBase, selfTeam));
+
+        fog.Finish(fogPalette);
+        var first = true;
+        for (var c = 0; c < FrontlineEnemyFog.Channels; c++)
+        {
+            var n = fog.CountOf(c);
+            if (n == 0)
+            {
+                fogLegendParts[c] = null;
+                continue;
+            }
+
+            var name = c == FrontlineEnemyFog.UnknownChannel ? "不明" : FrontlineObjectiveTracker.TeamName(c);
+            fogLegendParts[c] = (first ? string.Empty : "・") + $"{name} {n}";
+            first = false;
+        }
+    }
+
+    private static Vector3[] BuildFogPalette()
+    {
+        var palette = new Vector3[FrontlineEnemyFog.Channels];
+        for (var c = 0; c < 3; c++)
+            palette[c] = new Vector3(TeamColors[c].X, TeamColors[c].Y, TeamColors[c].Z);
+        palette[FrontlineEnemyFog.UnknownChannel] = new Vector3(UnknownColor.X, UnknownColor.Y, UnknownColor.Z);
+        return palette;
+    }
+
+    private static Vector4 FogChannelColor(int channel) => channel is >= 0 and <= 2 ? TeamColors[channel] : UnknownColor;
+
+    /// <summary>圖例：「霧：雙蛇黨 12・不滅隊 9」，各段用該隊顏色；整段當一個項目給 tooltip。</summary>
+    private void DrawFogLegend()
+    {
+        using (ImRaii.Group())
+        {
+            if (fog.EnemyCount == 0)
+            {
+                ImGui.TextColored(UnknownColor, FogLegendEmpty);
+            }
+            else
+            {
+                ImGui.TextUnformatted("霧：");
+                for (var c = 0; c < FrontlineEnemyFog.Channels; c++)
+                {
+                    if (fogLegendParts[c] is not { } part)
+                        continue;
+                    ImGui.SameLine(0f, 0f);
+                    ImGui.TextColored(FogChannelColor(c), part);
+                }
+            }
+        }
+
+        UiHelperTooltip("霧照陣營顏色（和玩家點同色）標出敵人聚集的地方，人越多越濃；兩隊交戰的地方顏色混在一起。\n"
+            + "灰色＝判不出隊伍、靠遊戲的敵對標記算進來的敵人。我方不算，倒下的不算。\n"
+            + "只算遊戲有載入的敵人：太遠的玩家不會載入，沒有霧不代表那裡沒有敵人。");
+    }
+
+    private void DrawMapToggles()
+    {
+        var showMap = Config.ShowMap;
+        if (ImGui.Checkbox("俯視小圖", ref showMap))
+        {
+            Config.ShowMap = showMap;
+            Plugin.Instance.Config.Save();
+        }
+
+        ImGui.SameLine();
+        DrawFogCheckbox();
+    }
+
+    private void DrawFogCheckbox()
+    {
+        var fogOn = Config.ShowEnemyFog;
+        var showPlayers = Config.ShowPlayers;
+        using (ImRaii.Disabled(!showPlayers))
+        {
+            if (ImGui.Checkbox("敵人密度霧", ref fogOn))
+            {
+                Config.ShowEnemyFog = fogOn;
+                Plugin.Instance.Config.Save();
+                playersTakenAt = long.MinValue;
+            }
+        }
+
+        UiHelperTooltip(showPlayers
+            ? "俯視小圖上照陣營顏色用霧標出敵人聚集的地方，人越多越濃；每 0.25 秒更新一次。\n只算遊戲有載入的敵人（太遠的不會載入），沒有霧不代表那裡沒有敵人。"
+            : "要先打開「俯視小圖上畫出其他玩家」才有敵人位置可以算。");
+    }
+
+    /// <summary>霧畫在玩家點與目標底下；每格四角各自取色，邊緣由繪圖內插成漸層。</summary>
+    private void DrawFog(ImDrawListPtr dl, Vector2 mapCenterScreen, Vector2 viewCenter, float scale)
+    {
+        if (!fog.Any)
+            return;
+        const int n = FrontlineEnemyFog.Cells;
+        for (var y = 0; y < n; y++)
+        {
+            for (var x = 0; x < n; x++)
+            {
+                var c00 = fog.ColorAt(x, y);
+                var c10 = fog.ColorAt(x + 1, y);
+                var c11 = fog.ColorAt(x + 1, y + 1);
+                var c01 = fog.ColorAt(x, y + 1);
+                if ((c00 | c10 | c11 | c01) == 0u)
+                    continue;
+                var min = mapCenterScreen + ((fog.VertexWorld(x, y) - viewCenter) * scale);
+                var max = mapCenterScreen + ((fog.VertexWorld(x + 1, y + 1) - viewCenter) * scale);
+                dl.AddRectFilledMultiColor(min, max, c00, c10, c11, c01);
+            }
+        }
+    }
+
+    /// <summary>每場第一次畫圖寫一行；之後快照一直是 0 人超過 <see cref="EmptySnapshotAlarmSeconds"/> 秒再寫一行。都不帶角色名。</summary>
+    private void LogDrawDiagnostics(uint territory, bool showPlayers)
+    {
+        var now = Now;
+        if (mapFirstDrawnAt < 0)
+        {
+            mapFirstDrawnAt = now;
+            var snapshot = showPlayers ? $"{players.Count} 人（{lastScan.Describe()}）" : "未取（沒開顯示其他玩家）";
+            Svc.Log.Information($"[{ModuleInternalName}] 鳥瞰圖：本場（{territory}）第一次畫圖；顯示其他玩家 {(showPlayers ? "開" : "關")}、敵人密度霧 {(Config.ShowEnemyFog ? "開" : "關")}；當下快照 {snapshot}。");
+            return;
+        }
+
+        if (loggedEmptyAlarm || sawPlayers || totalScan.Refreshes == 0 || now - mapFirstDrawnAt < EmptySnapshotAlarmSeconds)
+            return;
+        loggedEmptyAlarm = true;
+        Svc.Log.Information($"[{ModuleInternalName}] 鳥瞰圖：本場（{territory}）第一次畫圖後 {now - mapFirstDrawnAt:0} 秒，玩家快照一直是 0 人（不該發生：前線裡至少有自己隊的人）。累計 {totalScan.Describe()}；最近一次 {lastScan.Describe()}。");
     }
 
     private void EnsureViewArea(FrontlineMap map, (Vector2 Min, Vector2 Max)? objectiveBounds)
@@ -93,15 +325,24 @@ public sealed partial class FrontlineObjectivePanel
         }
 
         var showPlayers = Config.ShowPlayers;
-        if (showPlayers)
-            RefreshPlayers();
+        var showFog = showPlayers && Config.ShowEnemyFog;
+        if (showPlayers && RefreshPlayers() && showFog)
+            RebuildFog();
+        LogDrawDiagnostics(territory, showPlayers);
 
         var battalionBase = selfBattalion is { } sb ? FrontlineTeamRules.BattalionBase(sb) : null;
         var selfTeam = selfBattalion is { } sb2 ? FrontlineTeamRules.TeamOf(sb2, battalionBase) : -1;
         var leaderMask = FrontlineTeamRules.LeaderMask(scoreCopy);
 
         if (showPlayers)
+        {
             DrawLegend(selfTeam, leaderMask, battalionBase);
+            if (showFog)
+            {
+                ImGui.SameLine();
+                DrawFogLegend();
+            }
+        }
 
         var size = UiScale.Px(220);
         var origin = ImGui.GetCursorScreenPos();
@@ -124,6 +365,9 @@ public sealed partial class FrontlineObjectivePanel
         dl.PushClipRect(origin, boxMax, true);
         try
         {
+            if (showFog)
+                DrawFog(dl, origin + new Vector2(size * 0.5f), center, scale);
+
             if (showPlayers)
             {
                 var dot = UiScale.Px(3f);
@@ -234,6 +478,7 @@ public sealed partial class FrontlineObjectivePanel
             + $"其他玩家 {players.Count} 人，Battalion 分布 {string.Join(" ", byBattalion.Select(kv => $"{kv.Key}:{kv.Value}"))}，與敵對旗標對不上 {mismatch} 人；"
             + $"各隊 黑渦團 {counts[0]}・雙蛇黨 {counts[1]}・不滅隊 {counts[2]}・不明 {counts[3]}；分數 {string.Join("/", scoreCopy)}（勝利 {winScore}），領先 {(leaders.Count > 0 ? string.Join("、", leaders) : "無")}；"
             + $"範圍 X {viewArea.Min.X:0}～{viewArea.Max.X:0}、Z {viewArea.Min.Y:0}～{viewArea.Max.Y:0}（擴大過：{(viewArea.Grown ? "是" : "否")}）；倍率 領先敵隊 {Config.LeaderEnemyScale:0.##}、中立 {Config.NeutralObjectiveScale:0.##}；"
-            + $"大國防聯軍 {gc}、前線不限國防聯軍設定 {gcFree}。");
+            + $"大國防聯軍 {gc}、前線不限國防聯軍設定 {gcFree}；敵人密度霧 {(Config.ShowEnemyFog ? $"開，算進 {fog.EnemyCount} 名敵人（黑渦團 {fog.CountOf(0)}・雙蛇黨 {fog.CountOf(1)}・不滅隊 {fog.CountOf(2)}・不明 {fog.CountOf(3)}）" : "關")}；"
+            + $"物件表 最近一次 {lastScan.Describe()}，累計 {totalScan.Describe()}。");
     }
 }

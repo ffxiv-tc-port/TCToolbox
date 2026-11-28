@@ -27,7 +27,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     public override string DisplayName => "前線目標面板";
 
     public override string Description =>
-        "紛爭前線（塵封秘岩、榮譽野、昂薩哈凱爾、周邊遺跡群）的目標清單：快要可用的倒數、可契約、已占領與即將失效、石文剩餘點數、冰的 HP，附距離、方向與俯視小圖；小圖上照隊伍顏色畫出所有玩家，分數領先的敵隊與中立的目標畫大一點。"
+        "紛爭前線（塵封秘岩、榮譽野、昂薩哈凱爾、周邊遺跡群）的目標清單：快要可用的倒數、可契約、已占領與即將失效、石文剩餘點數、冰的 HP，附距離、方向與俯視小圖；小圖上照隊伍顏色畫出所有玩家，分數領先的敵隊與中立的目標畫大一點，附近敵人聚集的地方照陣營顏色用霧標出（人越多越濃）。"
         + "資料由 BossModReborn 轉發（需要它載入）。只顯示，不選目標、不移動、不施放。";
 
     public override ModuleCategory Category => ModuleCategory.Combat;
@@ -135,6 +135,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         }
 
         UiHelperTooltip("照隊伍顏色（黑渦團紅、雙蛇黨黃、不滅隊藍）畫出其他玩家，自己是白色箭頭；位置每 0.25 秒更新一次。\n只畫得到遊戲有載入的玩家。");
+        DrawFogCheckbox();
         DrawScaleSlider("領先敵隊放大", Config.LeaderEnemyScale, v => Config.LeaderEnemyScale = v,
             "分數領先的敵隊，玩家點放大的倍率；自己隊單獨領先時不放大。");
         DrawScaleSlider("中立目標放大", Config.NeutralObjectiveScale, v => Config.NeutralObjectiveScale = v,
@@ -228,19 +229,18 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         {
             DrawHeader(map, events, foreign, sawStart, measuredExpire);
             // 刻意不列：連一筆事件都沒有時列出的全是「?」，只會淹掉「無資料」那句。
+            // 圖在清單上方、清單在剩下的空間自己捲動：標頭固定一列，圖的上緣才不隨清單行數移動。
             if (map != FrontlineMap.None && events > 0)
             {
-                DrawRows(rows, playerPos);
                 EnsureViewArea(map, bounds);
-                var showMap = Config.ShowMap;
-                if (ImGui.Checkbox("俯視小圖", ref showMap))
-                {
-                    Config.ShowMap = showMap;
-                    Plugin.Instance.Config.Save();
-                }
-
-                if (showMap)
+                DrawMapToggles();
+                if (Config.ShowMap)
                     DrawMiniMap(rows, playerPos, playerRot, territory, map, winScore);
+
+                var listHeight = MathF.Max(ImGui.GetContentRegionAvail().Y, ImGui.GetTextLineHeightWithSpacing() * 4);
+                using var list = ImRaii.Child("##frontlineObjectiveList", new Vector2(0, listHeight));
+                if (list)
+                    DrawRows(rows, playerPos);
             }
         }
 
