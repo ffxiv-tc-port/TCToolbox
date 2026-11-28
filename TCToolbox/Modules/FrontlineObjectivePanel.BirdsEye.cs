@@ -77,6 +77,8 @@ public sealed partial class FrontlineObjectivePanel
 
     private void ResetMatchView()
     {
+        lock (gate)
+            rowCache.Invalidate();
         lastScan = default;
         totalScan = default;
         mapFirstDrawnAt = -1;

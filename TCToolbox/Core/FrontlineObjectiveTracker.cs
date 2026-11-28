@@ -692,3 +692,42 @@ public sealed class FrontlineObjectiveTracker
         (2583, "亞拉戈莊園遺跡北側", new(-133.9f, -135.6f)),
     ];
 }
+
+/// <summary>
+/// 面板每幀都要清單，但內容只在事件進來或時間推進時才變：事件數或區域變了當場重建，否則最多每 <see cref="RefreshSeconds"/> 秒重建一次。
+/// 階段只由事件改變，所以階段轉換零延遲；倒數與「失效列留 15 秒」最多慢 <see cref="RefreshSeconds"/>。
+/// </summary>
+/// <remarks>呼叫端持有 tracker 的鎖時呼叫；回傳的清單之後不會再被改動，可以拿到鎖外畫。</remarks>
+public sealed class FrontlineSnapshotCache
+{
+    public const double RefreshSeconds = 0.2;
+
+    private List<FrontlineObjectiveView> rows = [];
+    private uint territory = uint.MaxValue;
+    private int events = -1;
+    private double builtAt = double.NegativeInfinity;
+
+    /// <summary>重建次數（診斷與探針用）。</summary>
+    public int Builds { get; private set; }
+
+    /// <summary>tracker 被 Reset 時要叫：同區 Reset 後事件數可能剛好等於舊值。</summary>
+    public void Invalidate()
+    {
+        territory = uint.MaxValue;
+        events = -1;
+    }
+
+    public List<FrontlineObjectiveView> Get(FrontlineObjectiveTracker tracker, double now)
+    {
+        if (tracker.EventCount != events || tracker.Territory != territory || now - builtAt >= RefreshSeconds || now < builtAt)
+        {
+            rows = tracker.Snapshot(now);
+            events = tracker.EventCount;
+            territory = tracker.Territory;
+            builtAt = now;
+            Builds++;
+        }
+
+        return rows;
+    }
+}

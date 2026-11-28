@@ -57,6 +57,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     // 🔒 tracker 只在持有 gate 時碰；IPC 回呼與 Draw 目前都在主執行緒，鎖是防日後 BMR 改從別的執行緒送。鎖內不呼叫 ImGui。
     private readonly object gate = new();
     private readonly FrontlineObjectiveTracker tracker = new();
+    private readonly FrontlineSnapshotCache rowCache = new();
     private ICallGateSubscriber<uint, uint, uint, uint, uint, uint, object>? subscriber;
 
     private static FrontlineObjectivePanelConfig Config => Plugin.Instance.Config.FrontlineObjectivePanel;
@@ -200,7 +201,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         {
             if (tracker.Territory != territory)
                 tracker.Reset(territory);
-            rows = tracker.Snapshot(now);
+            rows = rowCache.Get(tracker, now);
             map = tracker.Map;
             events = tracker.EventCount;
             foreign = tracker.ForeignDirectorCount;
