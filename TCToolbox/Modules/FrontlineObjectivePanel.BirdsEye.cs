@@ -38,7 +38,7 @@ public sealed partial class FrontlineObjectivePanel
     private readonly List<PlayerDot> players = [];
     private readonly FrontlineViewArea viewArea = new();
     private readonly int[] scoreCopy = [-1, -1, -1];
-    private long playersTakenAt = long.MinValue;
+    private long playersTakenAt = ElapsedGate.Never;
     private byte? selfBattalion;
     private FrontlineMap viewMap = FrontlineMap.None;
     private double matchSeenAt = -1;
@@ -85,7 +85,7 @@ public sealed partial class FrontlineObjectivePanel
         sawPlayers = false;
         loggedEmptyAlarm = false;
         players.Clear();
-        playersTakenAt = long.MinValue;
+        playersTakenAt = ElapsedGate.Never;
         selfBattalion = null;
         fog.Clear();
         Array.Clear(fogLegendParts);
@@ -100,7 +100,7 @@ public sealed partial class FrontlineObjectivePanel
     private unsafe bool RefreshPlayers()
     {
         var now = Environment.TickCount64;
-        if (now - playersTakenAt < PlayerSnapshotIntervalMs)
+        if (!ElapsedGate.Due(now, playersTakenAt, PlayerSnapshotIntervalMs))
             return false;
         playersTakenAt = now;
         players.Clear();
@@ -257,7 +257,7 @@ public sealed partial class FrontlineObjectivePanel
             {
                 Config.ShowEnemyFog = fogOn;
                 Plugin.Instance.Config.Save();
-                playersTakenAt = long.MinValue;
+                playersTakenAt = ElapsedGate.Never;
             }
         }
 

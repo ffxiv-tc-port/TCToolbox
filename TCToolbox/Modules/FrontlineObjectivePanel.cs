@@ -67,7 +67,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     private uint lastSeenTerritory = uint.MaxValue;
 
     private bool? bmrLoaded;
-    private long bmrCheckedAt = long.MinValue;
+    private long bmrCheckedAt = ElapsedGate.Never;
     private bool loggedFirstEvent;
     private bool loggedForeign;
 
@@ -158,7 +158,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     private bool? BmrLoaded()
     {
         var now = Environment.TickCount64;
-        if (now - bmrCheckedAt >= 1000)
+        if (ElapsedGate.Due(now, bmrCheckedAt, 1000))
         {
             bmrCheckedAt = now;
             bmrLoaded = PluginPresence.IsLoaded(BmrInternalName);
