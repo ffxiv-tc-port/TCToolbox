@@ -143,9 +143,11 @@ internal static class LifestreamTravel
     private static readonly Lazy<ICallGateSubscriber<uint, byte, int>> TeleportToFavoriteV2Gate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<uint, byte, int>("Lifestream.TeleportToFavoriteV2"));
 
-    /// <summary>📌 <c>[EzIPC] public bool TeleportToFavorite(uint id, byte subIndex)</c>：false＝什麼都沒排。</summary>
-    private static readonly Lazy<ICallGateSubscriber<uint, byte, bool>> TeleportToFavoriteGate =
-        new(() => Svc.PluginInterface.GetIpcSubscriber<uint, byte, bool>("Lifestream.TeleportToFavorite"));
+    /// <summary>第一個帶 <c>TeleportToFavoriteV2</c> 的我方 Lifestream 版本（給使用者看的提示用）。</summary>
+    public const string TeleportToFavoriteV2MinVersion = "v7.30.0.10";
+
+    /// <summary>「Lifestream 載入著卻沒有 V2」的 Information 每次載入只記一次。只在框架執行緒讀寫。</summary>
+    private static bool favoriteV2MissingLogged;
 
     private static readonly Lazy<ICallGateSubscriber<bool>> IsBusyGate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<bool>("Lifestream.IsBusy"));
@@ -243,23 +245,30 @@ internal static class LifestreamTravel
         => InvokeFunc(TeleportToApartmentGate, "Lifestream.TeleportToApartment", out accepted);
 
     /// <summary>照傳送面板「我的最愛」那一項出發（含自訂落點），和使用者在面板上點它一樣。</summary>
-    /// <param name="result">
-    /// <c>IpcQueueResult</c> 的 int 值。舊版 Lifestream 沒有 V2 端點時改用舊端點：排入回 0、沒排回 5（原因只在 Lifestream 的記錄）。
-    /// </param>
-    /// <param name="legacy">走的是舊端點。</param>
-    /// <returns>IPC 呼叫本身是否送達（<see langword="false"/>＝Lifestream 沒載入、兩支端點都打不通或擲例外）。</returns>
-    public static bool TryTeleportToFavorite(uint id, byte subIndex, out int result, out bool legacy)
+    /// <param name="result"><c>IpcQueueResult</c> 的 int 值。</param>
+    /// <param name="tooOld">Lifestream 載入著卻沒有 V2 端點（非我方建置，或 <see cref="TeleportToFavoriteV2MinVersion"/> 以前）。</param>
+    /// <returns>IPC 呼叫本身是否送達（<see langword="false"/>＝Lifestream 沒載入、端點打不通或擲例外）。</returns>
+    public static bool TryTeleportToFavorite(uint id, byte subIndex, out int result, out bool tooOld)
     {
-        legacy = false;
+        tooOld = false;
         result = -1;
         try
         {
             result = TeleportToFavoriteV2Gate.Value.InvokeFunc(id, subIndex);
             return true;
         }
-        catch (IpcNotReadyError)
+        catch (IpcNotReadyError ex)
         {
-            // 舊版沒有 V2：退回舊端點（同樣只有「排了／沒排」兩種答案）。
+            tooOld = PluginPresence.IsLoaded("Lifestream") == true;
+            if (!tooOld)
+                Svc.Log.Information($"[LifestreamTravel] 呼叫 Lifestream.TeleportToFavoriteV2 失敗：{ex.GetType().Name}：{ex.Message}");
+            else if (!favoriteV2MissingLogged)
+            {
+                favoriteV2MissingLogged = true;
+                Svc.Log.Information($"[LifestreamTravel] Lifestream 已載入但沒有 TeleportToFavoriteV2（需要 {TeleportToFavoriteV2MinVersion} 以上），傳送到我的最愛不可用；本次載入不再記。");
+            }
+
+            return false;
         }
         catch (IpcError ex)
         {
@@ -269,23 +278,6 @@ internal static class LifestreamTravel
         catch (TargetInvocationException ex)
         {
             LogFault(ex, "Lifestream.TeleportToFavoriteV2");
-            return false;
-        }
-
-        legacy = true;
-        try
-        {
-            result = TeleportToFavoriteGate.Value.InvokeFunc(id, subIndex) ? 0 : 5;
-            return true;
-        }
-        catch (IpcError ex)
-        {
-            Svc.Log.Information($"[LifestreamTravel] 呼叫 Lifestream.TeleportToFavorite 失敗：{ex.GetType().Name}：{ex.Message}");
-            return false;
-        }
-        catch (TargetInvocationException ex)
-        {
-            LogFault(ex, "Lifestream.TeleportToFavorite");
             return false;
         }
     }

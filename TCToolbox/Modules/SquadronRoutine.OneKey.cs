@@ -52,7 +52,6 @@ public sealed unsafe partial class SquadronRoutine
 
         public bool TravelSent;
         public bool TravelDone;
-        public bool TravelLegacy;
         public bool SeenBusy;
         public DateTime TravelAt;
 
@@ -244,26 +243,25 @@ public sealed unsafe partial class SquadronRoutine
                 return true;
             }
 
-            if (!LifestreamTravel.TryTeleportToFavorite(o.Home.FavoriteId, 0, out var result, out var legacy))
-                return Stop("叫不到 Lifestream 的傳送面板（沒有安裝、沒有載入，或版本太舊）");
+            if (!LifestreamTravel.TryTeleportToFavorite(o.Home.FavoriteId, 0, out var result, out var tooOld))
+                return Stop(tooOld
+                    ? $"這個 Lifestream 沒有會回報結果的傳送介面，一鍵的傳送不可用（需要 Lifestream {LifestreamTravel.TeleportToFavoriteV2MinVersion} 以上）"
+                    : "叫不到 Lifestream 的傳送面板（沒有安裝、沒有載入，或版本太舊）");
 
-            o.TravelLegacy = legacy;
             var destination = $"{o.CityName}的城內傳送點 {o.Home.FavoriteId}";
             switch (result)
             {
                 case 0:
                     o.TravelSent = true;
                     o.TravelAt = now;
-                    Svc.Log.Information($"[{InternalName}] 一鍵｜請 Lifestream 傳送到我的最愛 {o.Home.FavoriteId}（{o.CityName}）：已排入{(legacy ? "（舊版端點，只知道有排入）" : string.Empty)}。");
+                    Svc.Log.Information($"[{InternalName}] 一鍵｜請 Lifestream 傳送到我的最愛 {o.Home.FavoriteId}（{o.CityName}）：已排入。");
                     return false;
                 case 1:
                     o.TravelDone = true;
                     Svc.Log.Information($"[{InternalName}] 一鍵｜Lifestream 說已經在目的地，直接走向入口。");
                     return true;
                 default:
-                    return Stop(legacy
-                        ? "Lifestream（舊版）沒有排入傳送：目的地可能不在傳送面板的我的最愛、它正在忙，或角色現在不能動；更新 Lifestream 可以看到確切原因"
-                        : $"Lifestream 沒有排入傳送：{SquadronOneKey.DescribeQueueResult(result, destination)}");
+                    return Stop($"Lifestream 沒有排入傳送：{SquadronOneKey.DescribeQueueResult(result, destination)}");
             }
         }
 
