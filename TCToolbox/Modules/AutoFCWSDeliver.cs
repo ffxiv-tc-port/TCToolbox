@@ -30,6 +30,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         + "（含自動填入交納視窗與確認），交完或按停止為止。"
         + "另有一顆「缺料加進製作清單」：把這個階段還缺、身上不夠的素材逐列列出來，"
         + $"勾選後一次加進 AllaganTools 的製作清單「{ShortfallCraftListName}」（只加清單，不製作、不買東西）。"
+        + "面板下方另列出整件專案剩下所有階段還缺多少，也能一次加進同一張清單；判斷不出做到第幾階段時寫「不知道進度」，不給數字。"
         + "勾選「連續推進」的話，交完一個階段會自動推進工程進展再交下一個階段，直到所有階段交完"
         + "；再勾「最後完成並回收成品」的話，最後會自動按「完成」並回收成品（預設關，最後一步留給你手動）。";
 
@@ -245,6 +246,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         ResolveLoopAnchors();
 
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "SubmarinePartsMenu", OnMenuFinalize);
+        RegisterNoteBookDiag();
         Svc.Framework.Update += OnUpdate;
         Svc.PluginInterface.UiBuilder.Draw += DrawOverlay;
     }
@@ -261,6 +263,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
     protected override void OnDisable()
     {
         Svc.AddonLifecycle.UnregisterListener(OnMenuFinalize);
+        UnregisterNoteBookDiag();
         Svc.Framework.Update -= OnUpdate;
         Svc.PluginInterface.UiBuilder.Draw -= DrawOverlay;
         queue.Abort();
@@ -368,7 +371,8 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
                 {
                     ImGui.SetTooltip(
                         $"列出這個階段還缺、而且身上不夠的素材，勾選後一次加進 AllaganTools 的製作清單「{ShortfallCraftListName}」。"
-                        + "只加清單：不會開始製作、不會去市場買東西，也不會換掉你目前選中的製作清單。");
+                        + "只加清單：不會開始製作、不會去市場買東西，也不會換掉你目前選中的製作清單。"
+                        + "\n下方另有整件專案（剩下所有階段）的總需求。");
                 }
 
                 if (shortfallPanelOpen) DrawShortfallPanel(addon);
@@ -384,6 +388,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         shortfallRows.Clear();
         shortfallRows.AddRange(ParseShortfalls(addon));
         allaganReady = AllaganToolsIpc.IsReady(out allaganReason);
+        RefreshProject(addon);
 
         // 換了階段之後，之前取消勾選的道具不該繼續被記得。
         shortfallExcluded.RemoveWhere(id =>
@@ -406,11 +411,16 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
             RefreshShortfalls(addon);
 
         if (shortfallRows.Count == 0)
-        {
             ImGui.TextDisabled("這個階段沒有「數量不足」的素材。");
-            return;
-        }
+        else
+            DrawPhaseShortfallRows();
 
+        DrawProjectSection();
+    }
+
+    /// <summary>缺料面板上半部：這個階段的缺料，逐列勾選，一顆按鈕加進製作清單。</summary>
+    private void DrawPhaseShortfallRows()
+    {
         var selected = 0;
         foreach (var row in shortfallRows)
         {
