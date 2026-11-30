@@ -42,18 +42,4 @@ public sealed class OptimizedEnemyListConfig
 
     public const float DefaultOffsetX = 6f;
     public const float DefaultOffsetY = 0f;
-
-    /// <summary>
-    /// v1 時代的 <c>ShowCast</c>(bool)。<b>只為了遷移而存在</b>；<c>null</c>＝設定檔裡沒有這個鍵。
-    /// </summary>
-    /// <remarks>
-    /// 🔴 沒有這個成員的話，舊鍵在反序列化時會被 Newtonsoft <b>靜默丟掉</b>，
-    /// 「使用者當初有沒有把詠唱顯示關掉」這件事就再也讀不回來了。
-    /// 📌 <c>ShouldSerializeShowCast()</c> 回 false ⇒ 只讀不寫，不會把孤兒鍵再寫回設定檔。
-    /// 遷移完成後（<see cref="Configuration.Migrate"/>）會被設回 <c>null</c>。
-    /// </remarks>
-    public bool? ShowCast { get; set; }
-
-    /// <summary>Newtonsoft 的慣例方法：讓 <see cref="ShowCast"/> 只讀不寫。</summary>
-    public bool ShouldSerializeShowCast() => false;
 }

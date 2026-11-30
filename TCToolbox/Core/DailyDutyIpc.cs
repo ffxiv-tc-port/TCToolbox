@@ -11,18 +11,14 @@ namespace TCToolbox.Core;
 /// <remarks>
 /// 🔴 端點名與型別逐字對應 DailyDuty 的 <c>Classes/StatusIpc.cs</c>（第 3 版）。
 /// 對方所有端點都不阻塞；問不到一律回空清單／空字串／0。
-/// 第 3 版才有的端點只在對方版本 <c>&gt;= UnknownListVersion</c> 時呼叫。
 /// 🔴 本檔只准在遊戲主執行緒呼叫（Framework.Update、ImGui Draw、指令處理常式）：
 /// 錯誤記錄的節流用的是主執行緒專用的 <see cref="Throttle"/>。
 /// 🔴 <see cref="TryTravelToModule"/> 只准接在使用者按下的按鈕上：不輪詢、不重試、不自動接續。
 /// </remarks>
 internal static class DailyDutyIpc
 {
-    /// <summary>名稱、類型與「帶我去」從第 2 版才有；判準是 <c>對方版本 &gt;= RequiredVersion</c>。</summary>
-    public const int RequiredVersion = 2;
-
-    /// <summary>「DailyDuty 不知道狀態」的清單從第 3 版才有。</summary>
-    public const int UnknownListVersion = 3;
+    /// <summary>本檔所有端點（含「不知道狀態」清單）第 3 版起都有；判準是 <c>對方版本 &gt;= RequiredVersion</c>。</summary>
+    public const int RequiredVersion = 3;
 
     /// <summary>類型碼（0＝問不到）。</summary>
     public const int TypeDaily = 1;
@@ -97,7 +93,6 @@ internal static class DailyDutyIpc
 
     /// <summary>
     /// DailyDuty 裡有啟用、但它不知道狀態的任務內部名稱（例：通緝令一張都沒勾），暫時關閉的不算。
-    /// 只在對方版本 <c>&gt;= <see cref="UnknownListVersion"/></c> 時呼叫；<see langword="false"/>＝問不到。
     /// </summary>
     public static bool TryGetUnknownModules(out List<string> names) =>
         TryGetNames(UnknownModulesGate, "DailyDuty.GetUnknownModules", out names);

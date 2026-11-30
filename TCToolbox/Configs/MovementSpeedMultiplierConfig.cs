@@ -28,15 +28,6 @@ public sealed class MovementSpeedMultiplierConfig
     /// </remarks>
     public HashSet<uint> TerritoryWhitelist { get; set; } = [];
 
-    /// <summary>
-    /// 舊版的副本白名單（<c>ContentFinderCondition</c> 列號）。<b>不再用於判斷</b>，只留著備查。
-    /// </summary>
-    /// <remarks>
-    /// 設定 v5 升級時已換成地圖併進 <see cref="TerritoryWhitelist"/>（<c>Configuration.MigrateSpeedWhitelistToTerritories</c>）。
-    /// 🔴 這是使用者的資料：不要刪這個欄位、也不要清空它；舊版插件讀的仍是它。
-    /// </remarks>
-    public HashSet<uint> DutyWhitelist { get; set; } = [];
-
     /// <summary>只在非戰鬥中生效。</summary>
     /// <remarks>
     /// 📌 預設 <c>true</c>：戰鬥中的位移最容易被伺服器端注意到，

@@ -840,43 +840,6 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
 
         if (whitelist.Count > 0)
             ImGui.TextDisabled("（點一列即可從白名單移除）");
-
-        DrawLegacyDutyWhitelistNote();
-    }
-
-    /// <summary>舊版的副本白名單（升級時已換成地圖）；換不到地圖的那幾筆要在列上看得見。</summary>
-    private void DrawLegacyDutyWhitelistNote()
-    {
-        var legacy = Config.DutyWhitelist;
-        if (legacy.Count == 0) return;
-
-        List<string> lines = new(legacy.Count);
-        var unresolved = 0;
-        foreach (var cfc in legacy.OrderBy(x => x))
-        {
-            var duty = DutySupportData.GetDutyName(cfc);
-            var dutyText = string.IsNullOrEmpty(duty) ? $"副本 {cfc}" : $"{duty}（{cfc}）";
-            var territory = DutySupportData.GetTerritoryType(cfc);
-            if (territory == 0)
-            {
-                unresolved++;
-                lines.Add($"{dutyText} → 找不到對應的地圖");
-                continue;
-            }
-
-            var stillListed = Config.TerritoryWhitelist.Contains(territory);
-            lines.Add($"{dutyText} → {DescribeMap(territory)}{(stillListed ? string.Empty : "（已不在白名單）")}");
-        }
-
-        if (unresolved > 0)
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f),
-                $"舊版副本白名單有 {unresolved} 筆找不到對應的地圖，沒有換過來（滑過看是哪幾筆）。");
-        else
-            ImGui.TextDisabled($"舊版副本白名單 {legacy.Count} 筆已在升級時換成地圖（原清單留在設定檔備查，不再用於判斷）。");
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(string.Join("\n", lines) +
-                             (unresolved > 0 ? "\n\n找不到的那幾筆：進到那個副本後按「加入目前地圖」即可。" : string.Empty));
     }
 
     private void DrawMapPicker()
@@ -1013,32 +976,12 @@ internal static class SpeedGate
     }
 }
 
-/// <summary>白名單比對與舊版副本白名單的轉換。純函式：不碰遊戲、不碰設定物件，離線可測。</summary>
+/// <summary>白名單比對。純函式：不碰遊戲、不碰設定物件，離線可測。</summary>
 internal static class SpeedWhitelist
 {
     /// <summary>目前地圖在不在白名單；<paramref name="territoryId"/> 為 0（不知道）一律不在。</summary>
     public static bool Contains(IReadOnlySet<uint> whitelist, uint territoryId) =>
         territoryId != 0 && whitelist.Contains(territoryId);
-
-    /// <summary>
-    /// 把舊版副本白名單（ContentFinderCondition 列號）換成地圖 id 併進 <paramref name="territories"/>。
-    /// 只加不刪；<paramref name="legacyDuties"/> 本身不動。
-    /// </summary>
-    /// <param name="dutyToTerritory">副本列號 → 地圖 id；0＝查不到。</param>
-    /// <returns>每一筆舊值與換到的地圖 id，依舊值排序；地圖 id 0＝換不到、沒有加進去。</returns>
-    public static List<(uint Duty, uint Territory)> ConvertLegacyDuties(
-        IEnumerable<uint> legacyDuties, Func<uint, uint> dutyToTerritory, ISet<uint> territories)
-    {
-        List<(uint Duty, uint Territory)> result = [];
-        foreach (var duty in legacyDuties.OrderBy(x => x))
-        {
-            var territory = duty == 0 ? 0u : dutyToTerritory(duty);
-            if (territory != 0) territories.Add(territory);
-            result.Add((duty, territory));
-        }
-
-        return result;
-    }
 }
 
 /// <summary>

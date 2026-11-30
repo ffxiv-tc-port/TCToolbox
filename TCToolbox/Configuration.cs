@@ -11,7 +11,6 @@ public sealed partial class Configuration : IPluginConfiguration
     /// <summary>目前的設定結構版本。</summary>
     /// <remarks>
     /// v1 → v2：OptimizedEnemyList 的詠唱顯示由 <c>ShowCast</c>(bool) 換成 <c>CastDisplay</c>(enum)，<c>OffsetX</c>／<c>OffsetY</c> 的<b>語意</b>也變了
-    /// （舊＝從列左上角的絕對偏移×縮放；新＝距列邊緣距離＋垂直置中），預設值 4/20 → 6/0，見 <see cref="MigrateEnemyListToV2"/>。
     /// <para>
     /// v2 → v3：沒有資料變更（宣告的預設啟用名單當時沒有寫進播種碼）。
     /// </para>
@@ -20,8 +19,7 @@ public sealed partial class Configuration : IPluginConfiguration
     /// <see cref="EnabledModules"/>，所以「預設開」只能靠一次性寫進那份清單。
     /// </para>
     /// <para>
-    /// v4 → v5：移動速度倍率的白名單從副本（ContentFinderCondition）改成地圖（TerritoryType），
-    /// 舊清單換成地圖併進新欄位、舊欄位原樣保留（見 <see cref="MigrateSpeedWhitelistToTerritories"/>）。
+    /// v4 → v5：移動速度倍率的白名單從副本（ContentFinderCondition）改成地圖（TerritoryType）。
     /// </para>
     /// <para>
     /// v5 → v6：預設開啟寶藏鑑定紀錄（只讀、只寫 log；見 <see cref="DefaultOnModulesV6"/>）。

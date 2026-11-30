@@ -87,8 +87,8 @@ public sealed class DailyDutyTodo : TcModule
     public override string Description =>
         "列出 DailyDuty 追蹤中、今天／本週還沒做完的任務（名稱跟著 DailyDuty 的介面語言），"
         + $"有目的地的附「帶我去」：按下去才交給 DailyDuty 出發，途中同一顆按鈕變成「停止」（或輸入 {Command} stop），走路時手動移動也會停下。"
-        + "伺服器資訊列顯示還剩幾項，點一下開清單。需要另外安裝 DailyDuty（狀態介面第 2 版以上）。"
-        + "DailyDuty 不知道狀態的任務（例如沒有勾選要追蹤的項目）另外列成「未知」（狀態介面第 3 版起）。"
+        + "伺服器資訊列顯示還剩幾項，點一下開清單。需要另外安裝 DailyDuty（狀態介面第 3 版以上）。"
+        + "DailyDuty 不知道狀態的任務（例如沒有勾選要追蹤的項目）另外列成「未知」。"
         + "寶物地圖那一列另有「交給 GBR 採一張」：按下去才交給 GatherBuddy Reborn 照它自己的自動採集去採（需要它的狀態介面第 5 版以上，要採哪一種在這裡的設定選）。"
         + $"指令 {Command} 開啟獨立視窗。";
 
@@ -555,9 +555,8 @@ public sealed class DailyDutyTodo : TcModule
                 travelSet.Contains(name)));
         }
 
-        // 第 2 版沒有這支端點，連訂閱都不建；問不到時只少了「未知」那一段，其餘照畫。
         unknownEntries.Clear();
-        if (version >= DailyDutyIpc.UnknownListVersion && DailyDutyIpc.TryGetUnknownModules(out var unknown))
+        if (DailyDutyIpc.TryGetUnknownModules(out var unknown))
         {
             foreach (var name in unknown)
             {
