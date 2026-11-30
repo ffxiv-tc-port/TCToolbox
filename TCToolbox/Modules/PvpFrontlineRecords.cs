@@ -11,6 +11,7 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Command;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Ipc;
+using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
@@ -26,6 +27,7 @@ namespace TCToolbox.Modules;
 // - detour 裡的原生讀取一律 SafeMemory（讀不到回 false）、不直接解參；讀不到＝這場不記，原函式照常呼叫。
 // - 解析、寫檔、載入報表都在背景；失敗各記一次。
 // - 分數走勢只訂 BMR 的 DirectorUpdate（不自己掛 hook）；recorder 只在持有 scoreGate 時碰，換區即 Reset，結算時抄一份複本帶進背景。
+// - 鬥志昂揚只讀本機玩家的受管理 StatusList（每次重取、不跨幀持有），與分數走勢同一把鎖、同一套換區 Reset；不讀其他玩家。
 
 /// <summary>前線戰績：每場紛爭前線結算時記一份 JSON＋一行摘要，並提供報表視窗。只讀、零自動化。</summary>
 public sealed unsafe partial class PvpFrontlineRecords : TcModule
@@ -34,7 +36,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     public override string DisplayName => "前線戰績";
 
     public override string Description =>
-        "紛爭前線每場結算時，把全部玩家的計分（職業、隊伍、擊倒／死亡／協助、傷害、治療、占領）與三隊分數存成一份紀錄，" +
+        "紛爭前線每場結算時，把全部玩家的計分（職業、隊伍、擊倒／死亡／協助、傷害、治療、占領）與三隊分數存成一份紀錄（另記自己這場的鬥志昂揚最高層數），" +
         "並在 Dalamud 記錄檔寫一行不含角色名的摘要。報表視窗可看每一場的計分板與三隊分數走勢（走勢需要 BossModReborn 載入）、依地圖與職業的彙總、名次走勢，可只看最近 7／30 天，也能匯出 CSV。" +
         "只記錄與顯示，不會替你做任何操作。";
 
@@ -96,6 +98,11 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private ICallGateSubscriber<uint, uint, uint, uint, uint, uint, object>? directorSubscriber;
     private int scoreFeedFailLogged;
 
+    private const long BattleHighSampleMs = 500;
+    private readonly FrontlineBattleHighRecorder battleHigh = new();
+    private long nextBattleHighSampleMs;
+    private int battleHighFailLogged;
+
     private static double MonotonicSeconds => Environment.TickCount64 / 1000.0;
 
     public override ModuleNotice? RowNotice
@@ -136,8 +143,13 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         hook.Enable();
 
         lock (scoreGate)
+        {
             scoreRecorder.Reset(Svc.ClientState.TerritoryType);
+            battleHigh.Reset(Svc.ClientState.TerritoryType);
+        }
+
         Svc.ClientState.TerritoryChanged += OnTerritoryChanged;
+        Svc.Framework.Update += OnFrameworkUpdate;
         directorSubscriber = Svc.PluginInterface.GetIpcSubscriber<uint, uint, uint, uint, uint, uint, object>(DirectorUpdateIpc);
         directorSubscriber.Subscribe(OnDirectorUpdate);
         Svc.Log.Information($"[{InternalName}] 已掛上前線結算處理函式（ffxiv_dx11.exe+0x{address - Svc.SigScanner.Module.BaseAddress:X}）。");
@@ -151,8 +163,12 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         directorSubscriber?.Unsubscribe(OnDirectorUpdate);
         directorSubscriber = null;
         Svc.ClientState.TerritoryChanged -= OnTerritoryChanged;
+        Svc.Framework.Update -= OnFrameworkUpdate;
         lock (scoreGate)
+        {
             scoreRecorder.Reset(0);
+            battleHigh.Reset(0);
+        }
 
         Svc.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, ResultAddonName, OnResultAddonSetup);
         Svc.Commands.RemoveHandler(Command);
@@ -231,9 +247,13 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         }
 
         FrontlineScoreTimeline timeline;
+        int? battleHighMax;
         var bmrLoaded = PluginPresence.IsLoaded(BmrInternalName);
         lock (scoreGate)
+        {
             timeline = scoreRecorder.Snapshot(MonotonicSeconds, territory, bmrLoaded);
+            battleHighMax = battleHigh.Snapshot(territory);
+        }
 
         var now = DateTimeOffset.Now;
         var stem = FrontlineRecordJson.Stem(now, territory);
@@ -251,7 +271,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
 
         var jobs = jobAbbr;
         var dir = recordsDir;
-        _ = Task.Run(() => WriteRecord(buffer, ctx, stem, addonFile, timeline, jobs, dir));
+        _ = Task.Run(() => WriteRecord(buffer, ctx, stem, addonFile, timeline, battleHighMax, jobs, dir));
     }
 
     /// <summary>只在框架執行緒呼叫；隔 <see cref="PairWindow"/> 才再記一次＝每場最多一行（一場前線遠長於它）。</summary>
@@ -266,7 +286,39 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private void OnTerritoryChanged(ushort territory)
     {
         lock (scoreGate)
+        {
             scoreRecorder.Enter(territory);
+            battleHigh.Enter(territory);
+        }
+    }
+
+    /// <summary>前線區域內每 <see cref="BattleHighSampleMs"/> 讀一次自己身上的鬥志昂揚；角色每次重取、不留到下一幀，讀不到就略過。</summary>
+    private void OnFrameworkUpdate(IFramework framework)
+    {
+        try
+        {
+            var nowMs = Environment.TickCount64;
+            if (nowMs < nextBattleHighSampleMs) return;
+            nextBattleHighSampleMs = nowMs + BattleHighSampleMs;
+
+            var territory = (uint)Svc.ClientState.TerritoryType;
+            if (!IsFrontline(territory)) return;
+            if (Svc.Objects.LocalPlayer is not { } player) return;
+
+            var level = 0;
+            foreach (var status in player.StatusList)
+            {
+                if (status != null) level = Math.Max(level, FrontlineBattleHigh.LevelOf(status.StatusId));
+            }
+
+            lock (scoreGate)
+                battleHigh.Observe(territory, level);
+        }
+        catch (Exception ex)
+        {
+            if (Interlocked.Exchange(ref battleHighFailLogged, 1) == 0)
+                Svc.Log.Warning(ex, $"[{InternalName}] 讀取自己的鬥志昂揚時發生例外（本次載入只記這一次），已略過。");
+        }
     }
 
     /// <summary>BMR 在它那一幀的 ops 迴圈裡同步呼叫進來。</summary>
@@ -302,13 +354,14 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     }
 
     private void WriteRecord(byte[] buffer, FrontlineCaptureContext ctx, string stem, string? addonFile,
-        FrontlineScoreTimeline timeline, IReadOnlyDictionary<int, string> jobs, string dir)
+        FrontlineScoreTimeline timeline, int? battleHighMax, IReadOnlyDictionary<int, string> jobs, string dir)
     {
         try
         {
             var record = FrontlineResultParser.Parse(buffer, ctx);
             record.AddonFile = addonFile;
             record.ScoreTimeline = timeline;
+            record.SelfBattleHighMax = battleHighMax;
             var path = WriteAtomic(dir, ctx.CapturedLocal, stem, ".json", FrontlineRecordJson.Serialize(record));
             Svc.Log.Information($"[{InternalName}] {FrontlineSummary.Line(record, id => JobAbbr(jobs, id), Path.GetFileName(path))}");
             Svc.Log.Information($"[{InternalName}] {timeline.Summary()}");

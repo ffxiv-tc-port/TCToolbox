@@ -309,6 +309,14 @@ public sealed partial class PvpFrontlineRecords
             Tip(r.Self == null ? "名單裡找不到自己（ContentId 與名字＋伺服器都對不上）。" : "自己的隊伍編號對不上三隊之一。");
         }
 
+        ImGui.SameLine();
+        var battleHighText = $"　鬥志昂揚最高 {FrontlineBattleHigh.Label(r.SelfBattleHighMax)}";
+        if (r.SelfBattleHighMax.HasValue) ImGui.TextUnformatted(battleHighText);
+        else ImGui.TextDisabled(battleHighText);
+        Tip(r.SelfBattleHighMax.HasValue
+            ? "這場自己身上出現過的鬥志昂揚最高層（I～V）；「沒有」＝讀到自己但從沒出現過。\n只算模組開著、人在這張地圖的那段時間，中途才開的話可能比實際低。"
+            : "這份紀錄沒有鬥志昂揚資料：紀錄比這功能舊，或這場一次都沒讀到自己的狀態。");
+
         foreach (var t in r.Teams.OrderBy(t => t.Placement))
         {
             ImGui.TextColored(TeamColor(t.Team), $"第 {t.Placement + 1} 名 {FrontlineTeams.Name(t.Team)}　{t.TotalPoints}");

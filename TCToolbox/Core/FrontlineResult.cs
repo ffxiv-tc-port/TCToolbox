@@ -139,6 +139,9 @@ public sealed class FrontlineMatchRecord
     /// <summary>三隊分數走勢；null＝紀錄比這功能舊。零點＝這場沒收到分數（看 <see cref="FrontlineScoreTimeline.BmrLoaded"/>）。</summary>
     public FrontlineScoreTimeline? ScoreTimeline { get; set; }
 
+    /// <summary>自己這次進區讀到的鬥志昂揚最高層數（0＝沒有）；null＝紀錄比這功能舊或這場沒讀到自己。只涵蓋模組開著的那段時間。</summary>
+    public int? SelfBattleHighMax { get; set; }
+
     [JsonIgnore]
     public FrontlinePlayerResult? Self => SelfIndex >= 0 && SelfIndex < Players.Count ? Players[SelfIndex] : null;
 
@@ -327,6 +330,7 @@ public static class FrontlineSummary
             sb.Append("　自己 ?（名單裡找不到）");
         }
 
+        sb.Append("　鬥志昂揚最高 ").Append(FrontlineBattleHigh.Label(r.SelfBattleHighMax));
         var len = r.Header.MatchLengthSeconds;
         sb.Append(CultureInfo.InvariantCulture, $"　時長 {len / 60}:{len % 60:00}　人數 {r.Header.PlayerCount}　檔案 {fileName}");
         return sb.ToString();
@@ -401,7 +405,7 @@ public static class FrontlineCsv
     public static string Matches(IEnumerable<FrontlineMatchRecord> records, Func<int, string> jobAbbr)
     {
         var sb = new StringBuilder();
-        sb.Append("時間,地圖,地圖編號,副本編號,時長秒,人數,名次,黑渦團,雙蛇黨,不滅隊,自己職業,擊倒,死亡,協助,傷害,對非玩家傷害,承受,治療,占領\r\n");
+        sb.Append("時間,地圖,地圖編號,副本編號,時長秒,人數,名次,黑渦團,雙蛇黨,不滅隊,自己職業,擊倒,死亡,協助,傷害,對非玩家傷害,承受,治療,占領,鬥志昂揚最高層\r\n");
         foreach (var r in records)
         {
             var s = r.Self;
@@ -410,7 +414,7 @@ public static class FrontlineCsv
                 r.Header.MatchLengthSeconds, r.Header.PlayerCount, r.SelfPlacement?.ToString(CultureInfo.InvariantCulture) ?? "",
                 TeamTotal(r, 0), TeamTotal(r, 1), TeamTotal(r, 2),
                 s == null ? "" : jobAbbr(s.ClassJobId), s?.Kills, s?.Deaths, s?.Assists,
-                s?.DamageDealt, s?.DamageToOther, s?.DamageTaken, s?.HpRestored, s?.Occupations);
+                s?.DamageDealt, s?.DamageToOther, s?.DamageTaken, s?.HpRestored, s?.Occupations, r.SelfBattleHighMax);
         }
 
         return sb.ToString();
