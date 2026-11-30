@@ -214,6 +214,13 @@ public sealed unsafe partial class AutoFCWSDeliver
             return b.All(n => map.TryGetValue(n.ItemId, out var v) && v == n.Remaining);
         }
 
+        /// <summary>本階段這一列還要交多少：（需要組數 − 已交組數）× 每組數量，已交滿或超交為 0。</summary>
+        internal static uint PhaseRemaining(ScreenRow row)
+        {
+            var sets = row.SetsRequired > row.SetsSubmitted ? row.SetsRequired - row.SetsSubmitted : 0;
+            return (uint)Math.Min((ulong)sets * row.QtyPerSet, uint.MaxValue);
+        }
+
         /// <summary>本階段：畫面上的（需要組數 − 已交組數）× 每組數量；之後的階段：資料表的全部需求。</summary>
         internal static List<Need> Remaining(Catalog catalog, Project project, int phase, IReadOnlyList<ScreenRow> rows)
         {
@@ -228,10 +235,7 @@ public sealed unsafe partial class AutoFCWSDeliver
             }
 
             foreach (var row in rows)
-            {
-                var sets = row.SetsRequired > row.SetsSubmitted ? row.SetsRequired - row.SetsSubmitted : 0;
-                Add(row.ItemId, (ulong)sets * row.QtyPerSet);
-            }
+                Add(row.ItemId, PhaseRemaining(row));
 
             foreach (var need in LaterPhases(catalog, project, phase))
                 Add(need.ItemId, need.Remaining);

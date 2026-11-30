@@ -184,7 +184,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
     /// <summary>合建視窗上的一列素材（未過濾）。</summary>
     private sealed record MaterialRow(uint Index, uint ItemId, uint Required, uint Owned, bool Completed);
 
-    /// <summary>一列「還缺」的素材。<c>Missing</c> 恆大於 0。</summary>
+    /// <summary>一列「還缺」的素材：<c>Required</c>＝本階段剩下的需求，<c>Missing</c> 恆大於 0。</summary>
     private sealed record ShortfallItem(uint ItemId, uint Required, uint Owned, uint Missing);
 
     /// <summary>缺料要送進哪一張 AllaganTools 製作清單（固定名稱，不存在就自動建）。</summary>
@@ -198,6 +198,10 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
 
     /// <summary>面板最後一次重算出來的缺料。</summary>
     private readonly List<ShortfallItem> shortfallRows = [];
+
+    private readonly List<ProjectMath.ScreenRow> shortfallScreenScratch = [];
+    private bool shortfallUnreadable;
+    private string shortfallUnreadableReason = string.Empty;
 
     /// <summary>上一次加入的結果（空字串＝還沒按過）。</summary>
     private string shortfallResult = string.Empty;
@@ -386,7 +390,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
     private void RefreshShortfalls(AtkUnitBase* addon)
     {
         shortfallRows.Clear();
-        shortfallRows.AddRange(ParseShortfalls(addon));
+        shortfallUnreadable = !ParseShortfalls(addon, shortfallRows, out shortfallUnreadableReason);
         allaganReady = AllaganToolsIpc.IsReady(out allaganReason);
         RefreshProject(addon);
 
@@ -410,7 +414,14 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         if (Throttle.Pass("AutoFCWSDeliver-ShortfallRefresh", 1_000))
             RefreshShortfalls(addon);
 
-        if (shortfallRows.Count == 0)
+        if (shortfallUnreadable)
+        {
+            ImGui.TextDisabled("這個階段的缺料：讀不懂合建視窗");
+            ImGui.SameLine();
+            ImGui.TextDisabled("(?)");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(shortfallUnreadableReason);
+        }
+        else if (shortfallRows.Count == 0)
             ImGui.TextDisabled("這個階段沒有「數量不足」的素材。");
         else
             DrawPhaseShortfallRows();
@@ -425,7 +436,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         foreach (var row in shortfallRows)
         {
             var include = !shortfallExcluded.Contains(row.ItemId);
-            var label = $"{ItemNames.Get(row.ItemId)}　還缺 {row.Missing}（需要 {row.Required}、身上 {row.Owned}）##fcwsgap{row.ItemId}";
+            var label = $"{ItemNames.Get(row.ItemId)}　還缺 {row.Missing}（本階段剩下需要 {row.Required}、身上 {row.Owned}）##fcwsgap{row.ItemId}";
 
             if (ImGui.Checkbox(label, ref include))
             {
@@ -1082,20 +1093,27 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         return result;
     }
 
-    /// <summary>解析「還沒交滿、而且身上不夠」的素材（與可交納清單互斥）。</summary>
-    private static List<ShortfallItem> ParseShortfalls(AtkUnitBase* addon)
+    /// <summary>缺料面板用：本階段剩下的需求（與整件區塊同一套算法）扣掉背包數量後還缺的素材。</summary>
+    /// <remarks>
+    /// 只給面板顯示與送清單用；自動交納迴圈判「能不能交下一組」走 <see cref="ParseDeliverables"/>，不經這裡。
+    /// 回 false＝合建視窗版面讀不懂，<paramref name="result"/> 為空、原因在 <paramref name="why"/>。
+    /// </remarks>
+    private bool ParseShortfalls(AtkUnitBase* addon, List<ShortfallItem> result, out string why)
     {
-        var result = new List<ShortfallItem>();
+        if (!TryReadPhaseRows(addon, shortfallScreenScratch, out _, out why)) return false;
 
-        foreach (var row in ParseRows(addon))
+        foreach (var row in shortfallScreenScratch)
         {
-            if (row.Completed) continue;
-            if (row.Owned >= row.Required) continue;
+            var need = ProjectMath.PhaseRemaining(row);
+            if (need == 0) continue;
 
-            result.Add(new ShortfallItem(row.ItemId, row.Required, row.Owned, row.Required - row.Owned));
+            var owned = CountInBags(row.ItemId);
+            if (owned >= need) continue;
+
+            result.Add(new ShortfallItem(row.ItemId, need, owned, need - owned));
         }
 
-        return result;
+        return true;
     }
 
     /// <summary>解析合建視窗上的素材列（不過濾）。空清單＝視窗還沒準備好。</summary>
