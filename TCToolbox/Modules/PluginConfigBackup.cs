@@ -10,15 +10,18 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using TCToolbox.Core;
+using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
 namespace TCToolbox.Modules;
 
 /// <summary>
 /// 插件設定自動備份：載入時與每天一次把 pluginConfigs 壓成 zip，同時檢查設定檔有沒有受損，引導使用者還原。
+/// 子選項另備份遊戲本體的使用者設定資料夾（<c>Framework-&gt;UserPath</c>）。
 /// </summary>
 /// <remarks>
 /// 🔴 執行緒：所有檔案 I/O 都在 <see cref="Task.Run(Action)"/> 裡、整段 try/catch；框架執行緒只排工作、讀快照、畫 UI。
 /// 🔴 不自動還原（＝改使用者設定）。還原只在所屬插件沒載入時准按：載入中的插件關閉時會把記憶體裡的設定整份寫回。
+/// 🔴 遊戲設定資料夾只讀不寫：遊戲執行中就握著這些設定、關閉時寫回，從插件裡寫回去會被蓋掉；只提供解開到備份資料夾。
 /// </remarks>
 public sealed class PluginConfigBackup : TcModule
 {
@@ -27,6 +30,10 @@ public sealed class PluginConfigBackup : TcModule
 
     /// <summary>給人看的備份位置（不展開成含帳號名的實際路徑，log 也用這個）。</summary>
     private const string BackupDirDisplay = @"%LOCALAPPDATA%\TCToolbox\PluginConfigBackups";
+
+    private const string GameBackupDirDisplay = @"%LOCALAPPDATA%\TCToolbox\GameConfigBackups";
+
+    private const string GameSourceDisplay = "<遊戲設定資料夾>";
 
     /// <summary>載入後等多久才掃：讓同時載入的插件先把各自的設定讀完、該重寫的重寫完。</summary>
     private const int LoadDelayMs = 20_000;
@@ -42,7 +49,9 @@ public sealed class PluginConfigBackup : TcModule
         "每次載入與每天一次，把所有插件的設定檔壓成 zip，存在插件設定資料夾以外（" + BackupDirDisplay + "）。" +
         "同時檢查設定檔有沒有變成全 NUL、空檔、JSON 不完整，或比上次完好時小很多（可能被重置成預設值）；" +
         "發現就在這裡列出、聊天提示一次。還原要你自己按，而且只在該插件停用時能按。" +
-        "戰鬥錄影、導航網格快取、記錄檔等大型可重建的資料不備份。";
+        "戰鬥錄影、導航網格快取、記錄檔等大型可重建的資料不備份。" +
+        "也一併備份遊戲本體的設定（熱鍵列、巨集、按鍵、介面配置等，可在設定裡關掉），存在 " + GameBackupDirDisplay + "；" +
+        "這部分不從插件裡寫回，要還原時解開到資料夾、關掉遊戲後自己複製回去。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
@@ -82,7 +91,23 @@ public sealed class PluginConfigBackup : TcModule
     private volatile string? pendingChat;
     private volatile string chatSignature = string.Empty;
 
+    private volatile ConfigBackupEngine? gameEngine;
+    private volatile string? gameSetupError;
+    private volatile ConfigBackupScanResult? gameLastScan;
+    private volatile ConfigBackupRotation? gameLastRotation;
+    private volatile string? gameLastError;
+    private volatile string? gameActionMessage;
+    private long gameLastBackupUtcTicks;
+    private int gameFailureLogged;
+    private volatile string? pendingGameChat;
+    private volatile string gameChatSignature = string.Empty;
+
+    /// <summary>背景解開完成後要開的資料夾；框架執行緒開。</summary>
+    private volatile string? pendingOpenFolder;
+
     // ↓ 只在框架執行緒讀寫。
+    private bool gameSetupTried;
+    private bool gameKickPending;
     private long nextTickMs;
     private long loadScanAtMs;
     private bool loadScanPending;
@@ -103,6 +128,7 @@ public sealed class PluginConfigBackup : TcModule
         banner = null;
         pendingChat = null;
         chatSignature = string.Empty;
+        ResetGameState();
 
         engine = CreateEngine(out setupError);
         if (engine == null)
@@ -123,6 +149,74 @@ public sealed class PluginConfigBackup : TcModule
         engine = null;
         banner = null;
         pendingChat = null;
+        ResetGameState();
+    }
+
+    private void ResetGameState()
+    {
+        gameEngine = null;
+        gameSetupError = null;
+        gameSetupTried = false;
+        gameKickPending = false;
+        gameLastScan = null;
+        gameLastRotation = null;
+        gameLastError = null;
+        gameActionMessage = null;
+        Interlocked.Exchange(ref gameLastBackupUtcTicks, 0);
+        gameFailureLogged = 0;
+        pendingGameChat = null;
+        gameChatSignature = string.Empty;
+        pendingOpenFolder = null;
+    }
+
+    /// <summary>框架執行緒：第一次需要時讀遊戲的使用者設定資料夾位置（只抄字串，不留指標）。</summary>
+    private unsafe void EnsureGameEngine()
+    {
+        if (gameSetupTried || !Config.BackupGameUserData) return;
+        gameSetupTried = true;
+
+        string? error;
+        try
+        {
+            var fw = CSFramework.Instance();
+            var userPath = fw == null ? null : fw->UserPathString;
+            gameEngine = CreateGameEngine(userPath, out error);
+        }
+        catch (Exception ex)
+        {
+            error = $"讀不到遊戲設定資料夾的位置（{ex.GetType().Name}）";
+        }
+
+        gameSetupError = error;
+        if (error != null) Svc.Log.Warning($"[{ModuleInternalName}] 無法備份遊戲設定：{error}");
+    }
+
+    private static ConfigBackupEngine? CreateGameEngine(string? userPath, out string? error)
+    {
+        error = null;
+        // 位置讀錯（偏移不對、字串是垃圾）時不會剛好有 FFXIV.cfg：用它確認真的是遊戲的設定資料夾。
+        if (string.IsNullOrWhiteSpace(userPath) || !Path.IsPathFullyQualified(userPath) || !Directory.Exists(userPath) ||
+            !File.Exists(Path.Combine(userPath, "FFXIV.cfg")))
+        {
+            error = "認不出遊戲的設定資料夾（找不到 FFXIV.cfg）";
+            return null;
+        }
+
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrEmpty(local))
+        {
+            error = "取不到 %LOCALAPPDATA%";
+            return null;
+        }
+
+        var backupDir = Path.Combine(local, "TCToolbox", "GameConfigBackups");
+        if (ConfigBackupEngine.IsInside(backupDir, userPath) || ConfigBackupEngine.IsInside(userPath, backupDir))
+        {
+            error = "備份位置和遊戲設定資料夾重疊";
+            return null;
+        }
+
+        return new ConfigBackupEngine(userPath, backupDir, ConfigBackupProfile.GameUserData);
     }
 
     private static ConfigBackupEngine? CreateEngine(out string? error)
@@ -164,7 +258,22 @@ public sealed class PluginConfigBackup : TcModule
             Svc.Chat.Print(chat);
         }
 
+        if (pendingGameChat is { } gameChat && Svc.ClientState.IsLoggedIn)
+        {
+            pendingGameChat = null;
+            Svc.Chat.Print(gameChat);
+        }
+
+        if (Interlocked.Exchange(ref pendingOpenFolder, null) is { } folder) OpenFolder(folder);
+
         if (engine == null) return;
+
+        EnsureGameEngine();
+        if (gameKickPending && gameEngine != null && !loadScanPending)
+        {
+            if (StartWork(Work.GameBackup, "manual")) gameKickPending = false;
+            return;
+        }
 
         if (loadScanPending)
         {
@@ -191,15 +300,24 @@ public sealed class PluginConfigBackup : TcModule
         Backup,
         ScanOnly,
         Restore,
+
+        /// <summary>只備份遊戲設定（剛打開子選項時）。</summary>
+        GameBackup,
+
+        /// <summary>把一份遊戲設定備份解開到備份資料夾。</summary>
+        GameExtract,
     }
 
     /// <summary>框架執行緒：排一件背景工作。已有工作在跑就回 false（呼叫端下一秒再試）。</summary>
-    private bool StartWork(Work kind, string trigger, ConfigBackupIssue? restoreTarget = null)
+    private bool StartWork(Work kind, string trigger, ConfigBackupIssue? restoreTarget = null, string? extractZip = null)
     {
         var eng = engine;
         var tokenSource = cts;
         if (eng == null || tokenSource == null) return false;
+        var gameEng = Config.BackupGameUserData ? gameEngine : null;
+        if (kind is Work.GameBackup or Work.GameExtract && gameEng == null) return false;
         if (Interlocked.CompareExchange(ref busy, 1, 0) != 0) return false;
+        if (kind == Work.Backup && gameEng != null) gameKickPending = false;
 
         // 設定只在框架執行緒碰：這裡抄一份快照帶進背景。
         // 逐筆用索引子抄：大小寫不同的重複鍵用建構子抄會擲例外，而這裡在 Framework.Update 上。
@@ -210,7 +328,24 @@ public sealed class PluginConfigBackup : TcModule
         var gen = Volatile.Read(ref generation);
         var token = tokenSource.Token;
 
-        _ = Task.Run(() => RunWork(eng, kind, trigger, restoreTarget, acks, keepRecent, keepDays, gen, token));
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (kind == Work.GameExtract) RunGameExtract(gameEng!, extractZip, gen);
+                else if (kind == Work.GameBackup) RunGameWork(gameEng!, true, trigger, keepRecent, keepDays, gen, token);
+                else
+                {
+                    RunWork(eng, kind, trigger, restoreTarget, acks, keepRecent, keepDays, gen, token);
+                    if (gameEng != null && kind != Work.Restore)
+                        RunGameWork(gameEng, kind == Work.Backup, trigger, keepRecent, keepDays, gen, token);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref busy, 0);
+            }
+        });
         return true;
     }
 
@@ -261,11 +396,70 @@ public sealed class PluginConfigBackup : TcModule
             if (Interlocked.Exchange(ref failureLogged, 1) == 0)
                 Svc.Log.Warning($"[{ModuleInternalName}] {(kind == Work.Restore ? "還原" : "備份")}失敗（之後同類失敗不再記）：{text}");
         }
-        finally
+    }
+
+    /// <summary>背景執行緒：遊戲設定的備份／檢查。失敗只記一次 log、不另外重試（下一次每日或手動備份會再跑）。</summary>
+    private void RunGameWork(
+        ConfigBackupEngine eng, bool writeZip, string trigger, int keepRecent, int keepDays, int gen, CancellationToken token)
+    {
+        try
         {
-            Interlocked.Exchange(ref busy, 0);
+            var result = eng.Scan(writeZip, trigger, NoAcks, DateTime.UtcNow, token);
+            var rotation = result.WroteBackup ? eng.Rotate(keepRecent, keepDays, DateTime.UtcNow) : gameLastRotation;
+
+            if (gen != Volatile.Read(ref generation)) return;
+
+            gameLastScan = result;
+            gameLastRotation = rotation;
+            gameLastError = null;
+            if (result.WroteBackup)
+                Interlocked.Exchange(ref gameLastBackupUtcTicks, result.Manifest.CreatedUtcTicks);
+            else if (Interlocked.Read(ref gameLastBackupUtcTicks) == 0)
+                Interlocked.Exchange(ref gameLastBackupUtcTicks, NewestBackupTicks(eng));
+
+            LogResult(result, rotation, "遊戲設定", GameBackupDirDisplay);
+            PublishGameIssues(result.Issues);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            var text = $"{ex.GetType().Name}：{Sanitize(eng, ex.Message)}";
+            if (gen == Volatile.Read(ref generation)) gameLastError = $"遊戲設定備份失敗：{text}";
+            if (Interlocked.Exchange(ref gameFailureLogged, 1) == 0)
+                Svc.Log.Warning($"[{ModuleInternalName}] 遊戲設定備份失敗（之後同類失敗不再記）：{text}");
         }
     }
+
+    private void RunGameExtract(ConfigBackupEngine eng, string? zipName, int gen)
+    {
+        try
+        {
+            zipName ??= eng.LoadManifests().FirstOrDefault(m => m.IsClean)?.ZipName;
+            if (zipName == null)
+            {
+                if (gen == Volatile.Read(ref generation)) gameActionMessage = "找不到沒有問題的遊戲設定備份。";
+                return;
+            }
+
+            var dest = eng.ExtractBackup(zipName, DateTime.UtcNow);
+            var shown = Sanitize(eng, dest);
+            Svc.Log.Information($"[{ModuleInternalName}] 已把遊戲設定備份 {zipName} 解開到 {shown}");
+            if (gen != Volatile.Read(ref generation)) return;
+            gameActionMessage = $"已解開到 {shown}。請關掉遊戲後，把需要的檔複製回遊戲設定資料夾；" +
+                                "複製前先把原本的檔另存一份。";
+            pendingOpenFolder = dest;
+        }
+        catch (Exception ex)
+        {
+            var text = $"解開失敗：{ex.GetType().Name}：{Sanitize(eng, ex.Message)}";
+            Svc.Log.Warning($"[{ModuleInternalName}] 遊戲設定備份{text}");
+            if (gen == Volatile.Read(ref generation)) gameActionMessage = text;
+        }
+    }
+
+    private static readonly IReadOnlyDictionary<string, ConfigBackupAck> NoAcks = new Dictionary<string, ConfigBackupAck>();
 
     private static long NewestBackupTicks(ConfigBackupEngine eng)
     {
@@ -273,36 +467,55 @@ public sealed class PluginConfigBackup : TcModule
         return newest?.CreatedUtcTicks ?? 0;
     }
 
+    private static bool IsGame(ConfigBackupEngine eng) => ReferenceEquals(eng.Profile, ConfigBackupProfile.GameUserData);
+
     /// <summary>例外訊息可能帶完整路徑（含帳號名），寫進 log／畫面前換成代稱。</summary>
     private static string Sanitize(ConfigBackupEngine eng, string message)
     {
-        var s = message.Replace(eng.BackupDir, BackupDirDisplay, StringComparison.OrdinalIgnoreCase)
-            .Replace(eng.SourceDir, "<pluginConfigs>", StringComparison.OrdinalIgnoreCase);
+        var s = message.Replace(eng.BackupDir, IsGame(eng) ? GameBackupDirDisplay : BackupDirDisplay, StringComparison.OrdinalIgnoreCase)
+            .Replace(eng.SourceDir, IsGame(eng) ? GameSourceDisplay : "<pluginConfigs>", StringComparison.OrdinalIgnoreCase);
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return string.IsNullOrEmpty(profile) ? s : s.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void LogResult(ConfigBackupScanResult result, ConfigBackupRotation? rotation)
+    private static void LogResult(ConfigBackupScanResult result, ConfigBackupRotation? rotation) =>
+        LogResult(result, rotation, string.Empty, BackupDirDisplay);
+
+    private static void LogResult(ConfigBackupScanResult result, ConfigBackupRotation? rotation, string label, string location)
     {
         var m = result.Manifest;
         var raw = m.Files.Sum(f => f.Size);
         var excluded = m.Excluded.Sum(e => e.Bytes);
         var head = result.WroteBackup
-            ? $"備份完成（{TriggerText(m.Trigger)}）：{m.Files.Count} 個檔 {FormatBytes(raw)} → zip {FormatBytes(m.ZipSize)}"
-            : $"重新檢查：{m.Files.Count} 個檔 {FormatBytes(raw)}";
+            ? $"{label}備份完成（{TriggerText(m.Trigger)}）：{m.Files.Count} 個檔 {FormatBytes(raw)} → zip {FormatBytes(m.ZipSize)}"
+            : $"{label}重新檢查：{m.Files.Count} 個檔 {FormatBytes(raw)}";
         Svc.Log.Information(
             $"[{ModuleInternalName}] {head}；排除 {FormatBytes(excluded)}；略過 {m.Skipped.Count} 個；問題檔 {result.Issues.Count} 個"
             + (rotation != null ? $"；保留 {rotation.Kept} 份共 {FormatBytes(rotation.TotalBytes)}、本次刪 {rotation.Deleted} 份" : string.Empty)
-            + $"；位置 {BackupDirDisplay}");
+            + $"；位置 {location}");
 
         foreach (var s in m.Skipped.Take(20))
-            Svc.Log.Information($"[{ModuleInternalName}] 略過 {s.Path}（{FormatBytes(s.Size)}）：{s.Reason}");
+            Svc.Log.Information($"[{ModuleInternalName}] {label}略過 {s.Path}（{FormatBytes(s.Size)}）：{s.Reason}");
         if (m.Skipped.Count > 20)
-            Svc.Log.Information($"[{ModuleInternalName}] 另有 {m.Skipped.Count - 20} 個略過的檔沒列出");
+            Svc.Log.Information($"[{ModuleInternalName}] {label}另有 {m.Skipped.Count - 20} 個略過的檔沒列出");
 
         foreach (var i in result.Issues)
             Svc.Log.Information(
-                $"[{ModuleInternalName}] 問題檔 {i.Path}：{StatusText(i)}；最近完好備份 {FormatLocal(i.GoodBackupUtc)}");
+                $"[{ModuleInternalName}] {label}問題檔 {i.Path}：{StatusText(i)}；最近完好備份 {FormatLocal(i.GoodBackupUtc)}");
+    }
+
+    /// <summary>背景執行緒：同一組遊戲設定問題檔一場只排一次聊天提示。</summary>
+    private void PublishGameIssues(IReadOnlyList<ConfigBackupIssue> issues)
+    {
+        if (issues.Count == 0) return;
+
+        var signature = string.Join("|", issues.Select(i => $"{i.Path}:{(int)i.Status}").OrderBy(x => x, StringComparer.Ordinal));
+        if (signature == gameChatSignature) return;
+        gameChatSignature = signature;
+
+        pendingGameChat = $"[TC Toolbox] 偵測到 {issues.Count} 個遊戲設定檔變成空檔或全 NUL（例如 {issues[0].Path}），"
+                          + "這次沒有收進備份，之前的備份還在。"
+                          + $"輸入 {Plugin.Command} 到「介面 · 雜項」→「插件設定自動備份」查看與解開備份。";
     }
 
     /// <summary>背景執行緒：更新頂端提示、需要時排一次聊天提示。</summary>
@@ -341,6 +554,17 @@ public sealed class PluginConfigBackup : TcModule
                     "展開設定查看是哪些檔、最近一份完好備份是什麼時候。");
             if (lastError is { } err)
                 return new ModuleNotice(ModuleNoticeLevel.Warning, "上次備份失敗", err);
+            if (Config.BackupGameUserData)
+            {
+                if (gameLastScan is { Issues.Count: > 0 } gameScan)
+                    return new ModuleNotice(ModuleNoticeLevel.Warning, $"{gameScan.Issues.Count} 個遊戲設定檔可能受損",
+                        "展開設定查看是哪些檔，可把最近一份完好的備份解開到資料夾。");
+                if (gameSetupError is { } gameSetup)
+                    return new ModuleNotice(ModuleNoticeLevel.Warning, "無法備份遊戲設定", gameSetup);
+                if (gameLastError is { } gameErr)
+                    return new ModuleNotice(ModuleNoticeLevel.Warning, "上次遊戲設定備份失敗", gameErr);
+            }
+
             if (scan == null)
                 return new ModuleNotice(ModuleNoticeLevel.Unknown, "尚未檢查", "載入後約 20 秒做第一次備份與檢查。");
             return null;
@@ -365,6 +589,130 @@ public sealed class PluginConfigBackup : TcModule
         ImGui.Separator();
         DrawRetention();
         DrawExclusions();
+        ImGui.Separator();
+        DrawGameSection();
+    }
+
+    private void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Util.OpenLink(path);
+        }
+        catch (Exception ex)
+        {
+            gameActionMessage = $"開啟資料夾失敗：{ex.GetType().Name}";
+        }
+    }
+
+    private void DrawGameSection()
+    {
+        var on = Config.BackupGameUserData;
+        if (ImGui.Checkbox("同時備份遊戲本體的設定##cfgbakGame", ref on))
+        {
+            Config.BackupGameUserData = on;
+            Plugin.Instance.Config.Save();
+            if (on) gameKickPending = true;
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("熱鍵列、巨集、按鍵、介面配置、角色設定等（遊戲設定資料夾根目錄與每個 FFXIV_CHR 資料夾裡的 .cfg、.dat）。\n" +
+                             "只讀、不鎖檔；讀的同時遊戲正在寫的檔這次不收。截圖與聊天記錄不備份。\n" +
+                             "保留份數與上面的插件設定共用。");
+        if (!on) return;
+
+        var eng = gameEngine;
+        if (eng == null)
+        {
+            if (gameSetupError is { } err) ImGui.TextColored(WarnColor, $"無法備份遊戲設定：{err}");
+            else ImGui.TextDisabled("準備中…");
+            return;
+        }
+
+        ImGui.TextUnformatted($"遊戲設定備份位置：{GameBackupDirDisplay}");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("開啟資料夾##cfgbakGameOpen")) OpenFolder(eng.BackupDir);
+        ImGui.SameLine();
+        if (ImGui.SmallButton("開啟遊戲設定資料夾##cfgbakGameSrc")) OpenFolder(eng.SourceDir);
+
+        var running = Volatile.Read(ref busy) == 1;
+        var scan = gameLastScan;
+        var last = Interlocked.Read(ref gameLastBackupUtcTicks);
+        if (running) ImGui.TextDisabled("備份／檢查中…");
+        else if (last == 0) ImGui.TextDisabled("遊戲設定尚未備份（和插件設定一起備份）。");
+        else
+        {
+            var text = $"上次備份：{FormatLocal(new DateTime(last, DateTimeKind.Utc))}";
+            if (scan is { WroteBackup: true } s)
+                text += $" · {s.Manifest.Files.Count} 個檔 {FormatBytes(s.Manifest.Files.Sum(f => f.Size))} → zip {FormatBytes(s.Manifest.ZipSize)}";
+            ImGui.TextUnformatted(text);
+        }
+
+        if (gameLastRotation is { } rotation)
+            ImGui.TextDisabled($"目前保留 {rotation.Kept} 份，共 {FormatBytes(rotation.TotalBytes)}。");
+        if (gameLastError is { } gameErr) ImGui.TextColored(WarnColor, gameErr);
+
+        if (scan is { Manifest.Skipped.Count: > 0 })
+        {
+            ImGui.TextDisabled($"這次略過 {scan.Manifest.Skipped.Count} 個檔");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(string.Join("\n", scan.Manifest.Skipped.Take(20).Select(x => $"{x.Path}：{x.Reason}")));
+        }
+
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
+        ImGui.TextDisabled("遊戲設定不會從這裡寫回：遊戲執行中就握著這些設定，關閉時會整份寫回，寫進去也會被蓋掉。" +
+                           "要還原時按「解開」，把備份解到備份資料夾裡的新資料夾；關掉遊戲後，" +
+                           "先把遊戲設定資料夾裡原本的檔另存一份，再把需要的檔複製回去。");
+        ImGui.PopTextWrapPos();
+
+        using (ImRaii.Disabled(running || last == 0))
+        {
+            if (ImGui.Button("解開最新一份完好的備份##cfgbakGameExtract"))
+                StartGameExtract(null);
+        }
+
+        if (scan is { Issues.Count: > 0 })
+        {
+            ImGui.TextColored(WarnColor, $"{scan.Issues.Count} 個遊戲設定檔可能受損（這次沒有收進備份）：");
+            for (var idx = 0; idx < scan.Issues.Count; idx++)
+            {
+                var issue = scan.Issues[idx];
+                using var id = ImRaii.PushId($"game{idx}");
+                ImGui.BulletText($"{issue.Path}：{StatusText(issue)}；最近完好備份 {FormatLocal(issue.GoodBackupUtc)}");
+                if (issue.GoodZipName is not { } zip) continue;
+                ImGui.SameLine();
+                using (ImRaii.Disabled(running))
+                {
+                    if (ImGui.SmallButton("解開那份備份")) StartGameExtract(zip);
+                }
+            }
+        }
+
+        if (gameActionMessage is { } msg) ImGui.TextWrapped(msg);
+
+        if (!ImGui.TreeNodeEx("遊戲設定沒有備份的東西##cfgbakGameExcluded")) return;
+        try
+        {
+            var manifest = scan?.Manifest;
+            foreach (var rule in ConfigBackupEngine.GameExclusions)
+            {
+                var total = manifest?.Excluded.FirstOrDefault(e => e.Pattern == rule.Pattern);
+                var size = total == null ? "?" : total.Files == 0 ? "本次沒有" : $"{total.Files} 個檔 {FormatBytes(total.Bytes)}";
+                ImGui.BulletText($"{rule.Pattern}：{rule.Reason}（{size}）");
+            }
+        }
+        finally
+        {
+            ImGui.TreePop();
+        }
+    }
+
+    /// <param name="zipName"><c>null</c>＝最新一份沒有問題的備份（在背景找，不在繪製時讀檔）。</param>
+    private void StartGameExtract(string? zipName)
+    {
+        if (!StartWork(Work.GameExtract, "extract", extractZip: zipName))
+            gameActionMessage = "有備份／檢查正在進行，請稍候再按一次。";
     }
 
     private void DrawStatus(ConfigBackupEngine eng)

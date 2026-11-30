@@ -4,7 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace TCToolbox.Core;
@@ -13,7 +15,8 @@ namespace TCToolbox.Core;
 // - 純檔案邏輯，不碰任何 Dalamud 服務，任何執行緒都能呼叫（離線探針直接連結本檔測）。
 // - 相對路徑一律以 '/' 分隔，大小寫照檔案系統原樣保存；比對規則一律忽略大小寫。
 // - 備份＝一個 zip＋同名 .json 清單；清單最後寫，所以「沒有清單的 zip」＝沒寫完。
-// - 對來源目錄只讀；唯一會寫來源目錄的是 RestoreFile（呼叫端負責先確認所屬插件沒載入）。
+// - 對來源目錄只讀；唯一會寫來源目錄的是 RestoreFile（呼叫端負責先確認所屬插件沒載入），
+//   而且只有 Profile.AllowRestoreIntoSource 的來源准用（遊戲設定資料夾不准）。
 
 /// <summary>單一檔案在一次掃描中的判定。</summary>
 public enum ConfigFileStatus
@@ -50,6 +53,63 @@ public sealed class ConfigBackupFileEntry
 
     /// <summary>判 <see cref="ConfigFileStatus.Shrunk"/> 時拿來比的大小（0＝沒有參考）。</summary>
     public long ReferenceSize { get; set; }
+
+    /// <summary>存進備份的內容的 SHA-256（小寫十六進位）；<c>null</c>＝這類備份不算雜湊，或內容沒存進去。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Sha256 { get; set; }
+}
+
+/// <summary>判一個檔的內容（相對路徑、讀到的內容、最近一次完好時的大小）。</summary>
+public delegate ConfigFileStatus ConfigBackupClassifier(string relPath, ReadOnlySpan<byte> data, long referenceSize);
+
+/// <summary>一種備份來源的規則：收哪些檔、怎麼判壞、讀檔與寫入的嚴格程度。</summary>
+public sealed class ConfigBackupProfile
+{
+    public required string ZipPrefix { get; init; }
+    public required IReadOnlyList<ConfigBackupExclusion> Exclusions { get; init; }
+    public required Func<string, bool, string?> ExclusionFor { get; init; }
+    public required Func<string, string> OwnerOf { get; init; }
+    public required ConfigBackupClassifier Classify { get; init; }
+
+    /// <summary>有問題的內容（全 NUL、空檔…）不存進備份，只在清單記下狀態。</summary>
+    public bool RejectProblemContent { get; init; }
+
+    /// <summary>讀檔前後大小或修改時間不同＝讀到寫一半的檔，這次不收。</summary>
+    public bool RequireStableRead { get; init; }
+
+    /// <summary>記 SHA-256，並在搬入前把暫存 zip 整份讀回比對。</summary>
+    public bool VerifyArchive { get; init; }
+
+    /// <summary><see cref="ConfigBackupEngine.RestoreFile"/> 准不准寫回來源資料夾。</summary>
+    public bool AllowRestoreIntoSource { get; init; }
+
+    /// <summary>插件設定（pluginConfigs）：既有行為，原樣保留。</summary>
+    public static readonly ConfigBackupProfile PluginConfigs = new()
+    {
+        ZipPrefix = ConfigBackupEngine.ZipPrefix,
+        Exclusions = ConfigBackupEngine.Exclusions,
+        ExclusionFor = ConfigBackupEngine.ExclusionFor,
+        OwnerOf = ConfigBackupEngine.OwnerOf,
+        Classify = ConfigBackupEngine.Classify,
+        AllowRestoreIntoSource = true,
+    };
+
+    /// <summary>
+    /// 遊戲本體的使用者設定資料夾（<c>Framework-&gt;UserPath</c>）：只收根目錄與 <c>FFXIV_CHR*</c> 第一層的 .cfg／.dat。
+    /// </summary>
+    /// <remarks>🔴 遊戲執行中會改寫這些檔、關閉時也會寫回，所以永遠不寫回來源；還原只解開到備份資料夾讓使用者關遊戲後自己複製。</remarks>
+    public static readonly ConfigBackupProfile GameUserData = new()
+    {
+        ZipPrefix = ConfigBackupEngine.GameZipPrefix,
+        Exclusions = ConfigBackupEngine.GameExclusions,
+        ExclusionFor = ConfigBackupEngine.GameExclusionFor,
+        OwnerOf = ConfigBackupEngine.GameOwnerOf,
+        Classify = ConfigBackupEngine.ClassifyGame,
+        RejectProblemContent = true,
+        RequireStableRead = true,
+        VerifyArchive = true,
+        AllowRestoreIntoSource = false,
+    };
 }
 
 /// <summary>沒放進備份的檔案與原因。</summary>
@@ -130,7 +190,9 @@ public sealed class ConfigBackupEngine
     public const double ShrinkRatio = 0.20;
 
     public const string ZipPrefix = "cfgbak-";
+    public const string GameZipPrefix = "gamebak-";
     public const string SavedBeforeRestoreDir = "restore-saved";
+    public const string ExtractedDir = "extracted";
 
     private const int HeadProbeBytes = 4096;
 
@@ -162,12 +224,25 @@ public sealed class ConfigBackupEngine
     public string BackupDir { get; }
     public long MaxFileBytes { get; init; } = DefaultMaxFileBytes;
     public long MaxTotalBytes { get; init; } = DefaultMaxTotalBytes;
+    public ConfigBackupProfile Profile { get; }
 
     public ConfigBackupEngine(string sourceDir, string backupDir)
+        : this(sourceDir, backupDir, ConfigBackupProfile.PluginConfigs)
+    {
+    }
+
+    public ConfigBackupEngine(string sourceDir, string backupDir, ConfigBackupProfile profile)
     {
         SourceDir = Path.GetFullPath(sourceDir);
         BackupDir = Path.GetFullPath(backupDir);
+        Profile = profile;
     }
+
+    /// <summary>測試用：讀完一個檔、還沒複查大小與修改時間之前呼叫（模擬讀的同時被別人寫）。</summary>
+    internal Action<string>? AfterReadForTest { get; set; }
+
+    /// <summary>測試用：暫存 zip 寫完、讀回驗證之前呼叫（參數是暫存 zip 路徑，模擬寫壞）。</summary>
+    internal Action<string>? BeforeVerifyForTest { get; set; }
 
     /// <summary>備份位置落在來源目錄裡（會把自己備份進去）就是設定錯誤。</summary>
     public static bool IsInside(string child, string parent)
@@ -236,6 +311,64 @@ public sealed class ConfigBackupEngine
             return Exclusions[8].Pattern;
 
         return null;
+    }
+
+    /// <summary>遊戲設定資料夾的排除規則。收錄是白名單：不在這兩處的 .cfg／.dat 一律算「其他」。</summary>
+    public static readonly ConfigBackupExclusion[] GameExclusions =
+    [
+        new("screenshots/", "截圖"),
+        new("FFXIV_CHR*/log/", "聊天記錄"),
+        new("其他", "不是遊戲設定的檔案與資料夾（只收根目錄與 FFXIV_CHR* 裡的 .cfg、.dat）"),
+    ];
+
+    private const string CharacterDirPrefix = "FFXIV_CHR";
+
+    private static bool IsGameConfigExt(string relPath)
+    {
+        var ext = Path.GetExtension(relPath);
+        return ext.Equals(".cfg", StringComparison.OrdinalIgnoreCase) || ext.Equals(".dat", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>遊戲設定資料夾版的 <see cref="ExclusionFor"/>。</summary>
+    public static string? GameExclusionFor(string relPath, bool isDirectory)
+    {
+        var segments = relPath.Split('/');
+        var inCharDir = segments.Length >= 2 && segments[0].StartsWith(CharacterDirPrefix, StringComparison.OrdinalIgnoreCase);
+
+        if (isDirectory)
+        {
+            if (segments.Length == 1)
+            {
+                if (segments[0].StartsWith(CharacterDirPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+                return segments[0].Equals("screenshots", StringComparison.OrdinalIgnoreCase)
+                    ? GameExclusions[0].Pattern
+                    : GameExclusions[2].Pattern;
+            }
+
+            return inCharDir && segments.Length == 2 && segments[1].Equals("log", StringComparison.OrdinalIgnoreCase)
+                ? GameExclusions[1].Pattern
+                : GameExclusions[2].Pattern;
+        }
+
+        if (segments.Length == 1 || (inCharDir && segments.Length == 2))
+            return IsGameConfigExt(relPath) ? null : GameExclusions[2].Pattern;
+        return GameExclusions[2].Pattern;
+    }
+
+    /// <summary>遊戲設定檔屬於哪個角色資料夾；根目錄的檔歸「共用」。</summary>
+    public static string GameOwnerOf(string relPath)
+    {
+        var slash = relPath.IndexOf('/');
+        return slash >= 0 ? relPath[..slash] : "共用";
+    }
+
+    /// <summary>遊戲設定檔的判定：.cfg／.dat 變成空檔或開頭全 NUL 就是壞的；遊戲的設定檔不會合法地長這樣。</summary>
+    public static ConfigFileStatus ClassifyGame(string relPath, ReadOnlySpan<byte> data, long referenceSize)
+    {
+        if (!IsGameConfigExt(relPath)) return ConfigFileStatus.Ok;
+        if (data.Length == 0) return ConfigFileStatus.Empty;
+        var head = data[..Math.Min(HeadProbeBytes, data.Length)];
+        return head.IndexOfAnyExcept((byte)0) < 0 ? ConfigFileStatus.Nul : ConfigFileStatus.Ok;
     }
 
     private static bool StartsWithPath(string relPath, string prefix) =>
@@ -406,7 +539,7 @@ public sealed class ConfigBackupEngine
         var result = new List<ConfigBackupManifest>();
         if (!Directory.Exists(BackupDir)) return result;
 
-        foreach (var path in Directory.EnumerateFiles(BackupDir, ZipPrefix + "*.json"))
+        foreach (var path in Directory.EnumerateFiles(BackupDir, Profile.ZipPrefix + "*.json"))
         {
             try
             {
@@ -441,7 +574,7 @@ public sealed class ConfigBackupEngine
         var excluded = new Dictionary<string, ConfigBackupExcludedTotal>();
         var candidates = new List<(string Rel, FileInfo Info)>();
         CollectFiles(new DirectoryInfo(SourceDir), string.Empty, candidates, excluded, manifest.Skipped);
-        manifest.Excluded = Exclusions
+        manifest.Excluded = Profile.Exclusions
             .Select(e => excluded.TryGetValue(e.Pattern, out var t) ? t : new ConfigBackupExcludedTotal { Pattern = e.Pattern })
             .ToList();
 
@@ -455,7 +588,7 @@ public sealed class ConfigBackupEngine
             {
                 Directory.CreateDirectory(BackupDir);
                 var stamp = nowUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
-                manifest.ZipName = $"{ZipPrefix}{stamp}-{trigger}.zip";
+                manifest.ZipName = $"{Profile.ZipPrefix}{stamp}-{trigger}.zip";
                 tmpZip = System.IO.Path.Combine(BackupDir, manifest.ZipName + ".tmp");
                 zipStream = new FileStream(tmpZip, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 zip = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true);
@@ -480,13 +613,26 @@ public sealed class ConfigBackupEngine
 
                 byte[] data;
                 DateTime writeUtc;
+                var unstable = false;
                 try
                 {
+                    var before = Profile.RequireStableRead ? Stat(info.FullName) : default;
+
                     // 對方可能正開著這個檔：只要它允許讀就讀，不允許就跳過，絕不搶鎖。
-                    using var fs = new FileStream(info.FullName, FileMode.Open, FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete);
-                    data = ReadAll(fs, MaxFileBytes);
+                    using (var fs = new FileStream(info.FullName, FileMode.Open, FileAccess.Read,
+                               FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        data = ReadAll(fs, MaxFileBytes);
+                    }
+
                     writeUtc = File.GetLastWriteTimeUtc(info.FullName);
+                    if (Profile.RequireStableRead)
+                    {
+                        AfterReadForTest?.Invoke(rel);
+                        var after = Stat(info.FullName);
+                        unstable = after != before || after.Length != data.Length;
+                        writeUtc = after.WriteUtc;
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -504,19 +650,29 @@ public sealed class ConfigBackupEngine
                     continue;
                 }
 
+                if (unstable)
+                {
+                    manifest.Skipped.Add(new ConfigBackupSkip
+                        { Path = rel, Size = data.Length, Reason = "讀取時檔案正在被寫入，這次不收（下次備份再收）" });
+                    continue;
+                }
+
                 reference.TryGetValue(rel, out var refSize);
-                var status = Classify(rel, data, refSize);
+                var status = Profile.Classify(rel, data, refSize);
                 if (IsProblem(status) && acks.TryGetValue(rel, out var ack) &&
                     ack.Size == data.Length && ack.WriteUtcTicks == writeUtc.Ticks)
                     status = ConfigFileStatus.Acknowledged;
 
-                manifest.Files.Add(new ConfigBackupFileEntry
+                var store = !(Profile.RejectProblemContent && IsProblem(status));
+                var fileEntry = new ConfigBackupFileEntry
                 {
                     Path = rel, Size = data.Length, WriteUtcTicks = writeUtc.Ticks, Status = status, ReferenceSize = refSize,
-                });
+                    Sha256 = Profile.VerifyArchive && store ? Convert.ToHexStringLower(SHA256.HashData(data)) : null,
+                };
+                manifest.Files.Add(fileEntry);
                 total += data.Length;
 
-                if (zip != null)
+                if (zip != null && store)
                 {
                     var entry = zip.CreateEntry(rel, CompressionLevel.Optimal);
                     if (writeUtc.Year is >= 1980 and < 2107) entry.LastWriteTime = writeUtc.ToLocalTime();
@@ -534,6 +690,12 @@ public sealed class ConfigBackupEngine
                 zipStream.Dispose();
                 zipStream = null;
 
+                if (Profile.VerifyArchive)
+                {
+                    BeforeVerifyForTest?.Invoke(tmpZip!);
+                    VerifyArchive(tmpZip!, manifest);
+                }
+
                 var finalZip = System.IO.Path.Combine(BackupDir, manifest.ZipName);
                 File.Move(tmpZip!, finalZip);
                 tmpZip = null;
@@ -550,6 +712,43 @@ public sealed class ConfigBackupEngine
 
         var issues = BuildIssues(manifest, history);
         return new ConfigBackupScanResult(DateTime.UtcNow, manifest, issues, wrote, null);
+    }
+
+    private readonly record struct FileStamp(long Length, DateTime WriteUtc);
+
+    private static FileStamp Stat(string path)
+    {
+        var fi = new FileInfo(path);
+        return new FileStamp(fi.Length, fi.LastWriteTimeUtc);
+    }
+
+    /// <summary>暫存 zip 寫完後整份讀回：清單裡有雜湊的檔必須在、長度與 SHA-256 都對；多出的項目也算壞。失敗擲例外。</summary>
+    private static void VerifyArchive(string zipPath, ConfigBackupManifest manifest)
+    {
+        var expected = manifest.Files.Where(f => f.Sha256 != null)
+            .ToDictionary(f => f.Path, f => f, StringComparer.Ordinal);
+        using var zip = ZipFile.OpenRead(zipPath);
+        if (zip.Entries.Count != expected.Count)
+            throw new InvalidDataException($"備份寫入後驗證失敗：應有 {expected.Count} 個檔，讀回 {zip.Entries.Count} 個");
+
+        foreach (var entry in zip.Entries)
+        {
+            if (!expected.TryGetValue(entry.FullName, out var f))
+                throw new InvalidDataException($"備份寫入後驗證失敗：多出 {entry.FullName}");
+            var data = ReadEntry(entry);
+            if (data.Length != f.Size || Convert.ToHexStringLower(SHA256.HashData(data)) != f.Sha256)
+                throw new InvalidDataException($"備份寫入後驗證失敗：{entry.FullName} 內容對不上");
+        }
+    }
+
+    private static byte[] ReadEntry(ZipArchiveEntry entry)
+    {
+        using var es = entry.Open();
+        using var ms = new MemoryStream();
+        es.CopyTo(ms);
+        var data = ms.ToArray();
+        if (data.Length != entry.Length) throw new InvalidDataException("備份內容長度對不上");
+        return data;
     }
 
     private static byte[] ReadAll(FileStream fs, long cap)
@@ -595,7 +794,7 @@ public sealed class ConfigBackupEngine
         return map;
     }
 
-    private static List<ConfigBackupIssue> BuildIssues(ConfigBackupManifest current, List<ConfigBackupManifest> history)
+    private List<ConfigBackupIssue> BuildIssues(ConfigBackupManifest current, List<ConfigBackupManifest> history)
     {
         var issues = new List<ConfigBackupIssue>();
         foreach (var f in current.Files)
@@ -612,7 +811,7 @@ public sealed class ConfigBackupEngine
                 }
             }
 
-            issues.Add(new ConfigBackupIssue(f.Path, OwnerOf(f.Path), f.Status, f.Size, f.ReferenceSize, f.WriteUtcTicks,
+            issues.Add(new ConfigBackupIssue(f.Path, Profile.OwnerOf(f.Path), f.Status, f.Size, f.ReferenceSize, f.WriteUtcTicks,
                 good?.ZipName, good?.CreatedUtc));
         }
 
@@ -642,7 +841,7 @@ public sealed class ConfigBackupEngine
             // 目錄連結可能指回自己或別處，不跟進去。
             if ((child.Attributes & FileAttributes.ReparsePoint) != 0) continue;
 
-            var rule = ExclusionFor(rel, isDir);
+            var rule = Profile.ExclusionFor(rel, isDir);
             if (rule != null)
             {
                 if (!excluded.TryGetValue(rule, out var t)) excluded[rule] = t = new ConfigBackupExcludedTotal { Pattern = rule };
@@ -724,7 +923,7 @@ public sealed class ConfigBackupEngine
         if (Directory.Exists(BackupDir))
         {
             // 沒有清單的 zip 不刪：清單可能是被非正常關機弄壞的，zip 本身仍可手動解開。
-            foreach (var f in new DirectoryInfo(BackupDir).EnumerateFiles(ZipPrefix + "*"))
+            foreach (var f in new DirectoryInfo(BackupDir).EnumerateFiles(Profile.ZipPrefix + "*"))
             {
                 if (f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                 {
@@ -746,8 +945,9 @@ public sealed class ConfigBackupEngine
     /// <remarks>🔴 呼叫端負責先確認所屬插件沒有載入；這裡無從得知。</remarks>
     public string RestoreFile(string zipName, string relPath, DateTime nowUtc)
     {
-        if (zipName.Contains('/') || zipName.Contains('\\') || !zipName.StartsWith(ZipPrefix, StringComparison.Ordinal))
-            throw new InvalidOperationException("備份檔名不合法");
+        if (!Profile.AllowRestoreIntoSource)
+            throw new InvalidOperationException("這類備份不寫回原資料夾，請用「解開到資料夾」");
+        if (!IsOwnZipName(zipName)) throw new InvalidOperationException("備份檔名不合法");
 
         var target = Path.GetFullPath(Path.Combine(SourceDir, relPath));
         if (!IsInside(target, SourceDir) || SameDir(target, SourceDir))
@@ -764,7 +964,7 @@ public sealed class ConfigBackupEngine
             if (data.Length != entry.Length) throw new InvalidDataException("備份內容長度對不上");
         }
 
-        if (IsProblem(Classify(relPath, data, 0)))
+        if (IsProblem(Profile.Classify(relPath, data, 0)))
             throw new InvalidDataException("備份裡的這份也不完整，沒有還原");
 
         var saved = string.Empty;
@@ -786,6 +986,67 @@ public sealed class ConfigBackupEngine
 
         File.Move(tmp, target, overwrite: true);
         return saved;
+    }
+
+    private bool IsOwnZipName(string zipName) =>
+        !zipName.Contains('/') && !zipName.Contains('\\') && zipName.StartsWith(Profile.ZipPrefix, StringComparison.Ordinal) &&
+        zipName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 把一份備份整份解開到 <see cref="BackupDir"/>/<see cref="ExtractedDir"/>/ 底下的新資料夾，回傳該資料夾。
+    /// 先解到暫存資料夾、逐檔對清單的長度與雜湊，全部對上才改名成正式名稱。
+    /// </summary>
+    /// <remarks>🔴 只寫備份資料夾，永遠不碰來源資料夾。</remarks>
+    public string ExtractBackup(string zipName, DateTime nowUtc)
+    {
+        if (!IsOwnZipName(zipName)) throw new InvalidOperationException("備份檔名不合法");
+
+        var manifest = LoadManifests().FirstOrDefault(m => string.Equals(m.ZipName, zipName, StringComparison.Ordinal))
+                       ?? throw new FileNotFoundException("找不到這份備份的清單", zipName);
+        var hashes = manifest.Files.Where(f => f.Sha256 != null)
+            .ToDictionary(f => f.Path, f => f.Sha256!, StringComparer.Ordinal);
+
+        var stamp = nowUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        var dest = Path.Combine(BackupDir, ExtractedDir, $"{Path.GetFileNameWithoutExtension(zipName)}_解開於{stamp}");
+        var staging = dest + ".tmp";
+        if (IsInside(dest, SourceDir)) throw new InvalidOperationException("解開位置落在原資料夾裡");
+
+        try
+        {
+            Directory.CreateDirectory(staging);
+            using (var zip = ZipFile.OpenRead(Path.Combine(BackupDir, zipName)))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    var target = Path.GetFullPath(Path.Combine(staging, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!IsInside(target, staging) || SameDir(target, staging))
+                        throw new InvalidDataException($"備份裡的路徑不合法：{entry.FullName}");
+
+                    var data = ReadEntry(entry);
+                    if (hashes.TryGetValue(entry.FullName, out var sha) && Convert.ToHexStringLower(SHA256.HashData(data)) != sha)
+                        throw new InvalidDataException($"備份裡的 {entry.FullName} 和清單記的雜湊對不上");
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.WriteAllBytes(target, data);
+                    if (entry.LastWriteTime.Year >= 1980) File.SetLastWriteTime(target, entry.LastWriteTime.DateTime);
+                }
+            }
+
+            Directory.Move(staging, dest);
+            return dest;
+        }
+        catch
+        {
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
     }
 
     private static void TryDelete(string path)
