@@ -27,8 +27,11 @@ public sealed partial class Configuration : IPluginConfiguration
     /// <para>
     /// v6 → v7：預設開啟插件設定自動備份（見 <see cref="DefaultOnModulesV7"/>）。
     /// </para>
+    /// <para>
+    /// v7 → v8：預設開啟 6級黑暗物質備料提示（見 <see cref="DefaultOnModulesV8"/>）。
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public int Version { get; set; } = 1;
 

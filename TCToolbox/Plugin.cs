@@ -66,6 +66,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new OptimizedFreeShop());
         Modules.Add(new ShopDisplayRealItemIcon());
         Modules.Add(new AutoShopPurchase());
+        Modules.Add(new DarkMatterRestockHint());
         Modules.Add(new QuickSplitStacks());
         Modules.Add(new QuickTrade());
         Modules.Add(new CopyItemNameContextMenu());

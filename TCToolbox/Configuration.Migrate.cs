@@ -21,6 +21,7 @@ public sealed partial class Configuration
         var seeded = from < 4 ? SeedDefaultOnModules(DefaultOnModules) : [];
         if (from < 6) seeded.AddRange(SeedDefaultOnModules(DefaultOnModulesV6));
         if (from < 7) seeded.AddRange(SeedDefaultOnModules(DefaultOnModulesV7));
+        if (from < 8) seeded.AddRange(SeedDefaultOnModules(DefaultOnModulesV8));
 
         Version = CurrentVersion;
         Save();
@@ -48,6 +49,12 @@ public sealed partial class Configuration
     private static readonly string[] DefaultOnModulesV7 =
     [
         Modules.PluginConfigBackup.ModuleInternalName,
+    ];
+
+    /// <summary>v8 起預設開著的模組（純顯示：商店開著時的備料提示，不買不按）。</summary>
+    private static readonly string[] DefaultOnModulesV8 =
+    [
+        Modules.DarkMatterRestockHint.ModuleInternalName,
     ];
 
     /// <summary>把 <paramref name="names"/> 寫進 <see cref="EnabledModules"/>，回傳真的加進去的名字。</summary>
