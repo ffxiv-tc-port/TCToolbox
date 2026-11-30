@@ -105,6 +105,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new WeeklyBingoAdvisor());
         Modules.Add(new ContentFinderCommand());
         Modules.Add(new FastContentsFinderRegister());
+        Modules.Add(new RouletteRoleBonusNotice());
         Modules.Add(new AutoRefreshPartyFinder());
         Modules.Add(new AutoJoinPartyFinder());
         Modules.Add(new PFPageSizeCustomize());
