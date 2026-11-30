@@ -10,6 +10,7 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Command;
 using Dalamud.Hooking;
+using Dalamud.Plugin.Ipc;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
@@ -24,6 +25,7 @@ namespace TCToolbox.Modules;
 // - 讀原生記憶體只有兩處：detour 裡依人數有界複製結算緩衝區、FrontlineRecord 的 PostSetup 讀 AtkValues。兩處都在框架執行緒、當場抄成 managed 資料，不留指標。
 // - detour 裡的原生讀取一律 SafeMemory（讀不到回 false）、不直接解參；讀不到＝這場不記，原函式照常呼叫。
 // - 解析、寫檔、載入報表都在背景；失敗各記一次。
+// - 分數走勢只訂 BMR 的 DirectorUpdate（不自己掛 hook）；recorder 只在持有 scoreGate 時碰，換區即 Reset，結算時抄一份複本帶進背景。
 
 /// <summary>前線戰績：每場紛爭前線結算時記一份 JSON＋一行摘要，並提供報表視窗。只讀、零自動化。</summary>
 public sealed unsafe partial class PvpFrontlineRecords : TcModule
@@ -33,7 +35,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
 
     public override string Description =>
         "紛爭前線每場結算時，把全部玩家的計分（職業、隊伍、擊倒／死亡／協助、傷害、治療、占領）與三隊分數存成一份紀錄，" +
-        "並在 Dalamud 記錄檔寫一行不含角色名的摘要。報表視窗可看最近一場的計分板、依地圖與職業的彙總，也能匯出 CSV。" +
+        "並在 Dalamud 記錄檔寫一行不含角色名的摘要。報表視窗可看每一場的計分板與三隊分數走勢（走勢需要 BossModReborn 載入）、依地圖與職業的彙總、名次走勢，可只看最近 7／30 天，也能匯出 CSV。" +
         "只記錄與顯示，不會替你做任何操作。";
 
     public override ModuleCategory Category => ModuleCategory.Combat;
@@ -52,6 +54,8 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private const int MaxAddonValues = 1024;
     private const ulong MinUserAddress = 0x10000;
     private const ulong MaxUserAddress = 0x00007FFFFFFFFFFF;
+    private const string BmrInternalName = "BossModReborn";
+    private const string DirectorUpdateIpc = "BossMod.WorldState.DirectorUpdate";
     private static readonly TimeSpan PairWindow = TimeSpan.FromMinutes(5);
 
     private delegate void ResultHandlerDelegate(nint director, nint data);
@@ -86,6 +90,13 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private string recordsDir = string.Empty;
     private string pluginVersion = string.Empty;
     private PvpFrontlineRecordsWindow? window;
+
+    private readonly object scoreGate = new();
+    private readonly FrontlineScoreRecorder scoreRecorder = new();
+    private ICallGateSubscriber<uint, uint, uint, uint, uint, uint, object>? directorSubscriber;
+    private int scoreFeedFailLogged;
+
+    private static double MonotonicSeconds => Environment.TickCount64 / 1000.0;
 
     public override ModuleNotice? RowNotice
     {
@@ -123,6 +134,12 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         hook = Svc.Hooks.HookFromAddress<ResultHandlerDelegate>(address, ResultHandlerDetour);
         capturing = true;
         hook.Enable();
+
+        lock (scoreGate)
+            scoreRecorder.Reset(Svc.ClientState.TerritoryType);
+        Svc.ClientState.TerritoryChanged += OnTerritoryChanged;
+        directorSubscriber = Svc.PluginInterface.GetIpcSubscriber<uint, uint, uint, uint, uint, uint, object>(DirectorUpdateIpc);
+        directorSubscriber.Subscribe(OnDirectorUpdate);
         Svc.Log.Information($"[{InternalName}] 已掛上前線結算處理函式（ffxiv_dx11.exe+0x{address - Svc.SigScanner.Module.BaseAddress:X}）。");
     }
 
@@ -130,6 +147,12 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     {
         capturing = false;
         hook?.Dispose();
+
+        directorSubscriber?.Unsubscribe(OnDirectorUpdate);
+        directorSubscriber = null;
+        Svc.ClientState.TerritoryChanged -= OnTerritoryChanged;
+        lock (scoreGate)
+            scoreRecorder.Reset(0);
 
         Svc.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, ResultAddonName, OnResultAddonSetup);
         Svc.Commands.RemoveHandler(Command);
@@ -207,6 +230,11 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
             return;
         }
 
+        FrontlineScoreTimeline timeline;
+        var bmrLoaded = PluginPresence.IsLoaded(BmrInternalName);
+        lock (scoreGate)
+            timeline = scoreRecorder.Snapshot(MonotonicSeconds, territory, bmrLoaded);
+
         var now = DateTimeOffset.Now;
         var stem = FrontlineRecordJson.Stem(now, territory);
         var ctx = new FrontlineCaptureContext(now, territory, cachedCfc, cachedMapName,
@@ -223,7 +251,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
 
         var jobs = jobAbbr;
         var dir = recordsDir;
-        _ = Task.Run(() => WriteRecord(buffer, ctx, stem, addonFile, jobs, dir));
+        _ = Task.Run(() => WriteRecord(buffer, ctx, stem, addonFile, timeline, jobs, dir));
     }
 
     /// <summary>只在框架執行緒呼叫；隔 <see cref="PairWindow"/> 才再記一次＝每場最多一行（一場前線遠長於它）。</summary>
@@ -233,6 +261,30 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         if (now - lastReadFailLogUtc < PairWindow) return;
         lastReadFailLogUtc = now;
         Svc.Log.Information($"[{InternalName}] 這場不記錄：{reason}（人數 {count?.ToString() ?? "?"}、要讀 0x{length:X} 位元組）。");
+    }
+
+    private void OnTerritoryChanged(ushort territory)
+    {
+        lock (scoreGate)
+            scoreRecorder.Enter(territory);
+    }
+
+    /// <summary>BMR 在它那一幀的 ops 迴圈裡同步呼叫進來。</summary>
+    /// <remarks>🔴 不得擲例外：Dalamud 的 SendMessage 會把例外丟回 BMR 並跳過其他訂閱者。</remarks>
+    private void OnDirectorUpdate(uint directorId, uint updateId, uint p1, uint p2, uint p3, uint p4)
+    {
+        try
+        {
+            if (updateId is not (0x3 or 0x4 or 0x8)) return;
+            var territory = (uint)Svc.ClientState.TerritoryType;
+            lock (scoreGate)
+                scoreRecorder.Feed(MonotonicSeconds, territory, directorId, updateId, p1, p2);
+        }
+        catch (Exception ex)
+        {
+            if (Interlocked.Exchange(ref scoreFeedFailLogged, 1) == 0)
+                Svc.Log.Warning(ex, $"[{InternalName}] 記錄分數走勢時發生例外（本次載入只記這一次），已略過。");
+        }
     }
 
     private bool IsFrontline(uint territory)
@@ -250,14 +302,16 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     }
 
     private void WriteRecord(byte[] buffer, FrontlineCaptureContext ctx, string stem, string? addonFile,
-        IReadOnlyDictionary<int, string> jobs, string dir)
+        FrontlineScoreTimeline timeline, IReadOnlyDictionary<int, string> jobs, string dir)
     {
         try
         {
             var record = FrontlineResultParser.Parse(buffer, ctx);
             record.AddonFile = addonFile;
+            record.ScoreTimeline = timeline;
             var path = WriteAtomic(dir, ctx.CapturedLocal, stem, ".json", FrontlineRecordJson.Serialize(record));
             Svc.Log.Information($"[{InternalName}] {FrontlineSummary.Line(record, id => JobAbbr(jobs, id), Path.GetFileName(path))}");
+            Svc.Log.Information($"[{InternalName}] {timeline.Summary()}");
             window?.MarkDirty();
         }
         catch (Exception ex)
@@ -416,6 +470,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         else
         {
             ImGui.TextDisabled("每場紛爭前線結算時自動記錄；不必開著報表。");
+            ImGui.TextDisabled("三隊分數走勢由 BossModReborn 轉發；它沒載入時那場只記結算，報表上會標「沒有分數走勢資料」。");
         }
 
         if (ImGui.Button("開啟前線戰績報表")) OpenReport();

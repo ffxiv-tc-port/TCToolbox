@@ -113,7 +113,7 @@ public sealed class FrontlineObjectiveTracker
     };
 
     // 錄影 27 場每圖固定一個值；用精確比對擋掉換區當幀還在派送的上一區事件。
-    private static uint DirectorOf(FrontlineMap map) => map switch
+    internal static uint DirectorOf(FrontlineMap map) => map switch
     {
         FrontlineMap.SealRock => 0x8003C354,
         FrontlineMap.FieldsOfGlory => 0x8003C355,

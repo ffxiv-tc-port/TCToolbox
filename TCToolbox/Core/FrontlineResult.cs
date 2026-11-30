@@ -136,6 +136,9 @@ public sealed class FrontlineMatchRecord
     /// <summary>同場 <c>FrontlineRecord</c> 視窗的 AtkValues 旁檔（檔名；沒有＝null）。</summary>
     public string? AddonFile { get; set; }
 
+    /// <summary>三隊分數走勢；null＝紀錄比這功能舊。零點＝這場沒收到分數（看 <see cref="FrontlineScoreTimeline.BmrLoaded"/>）。</summary>
+    public FrontlineScoreTimeline? ScoreTimeline { get; set; }
+
     [JsonIgnore]
     public FrontlinePlayerResult? Self => SelfIndex >= 0 && SelfIndex < Players.Count ? Players[SelfIndex] : null;
 

@@ -28,6 +28,15 @@ internal sealed class FrontlineReportSnapshot
     public bool Loaded { get; init; }
 }
 
+internal sealed record FilteredReport(
+    FrontlineReportSnapshot Source,
+    int Days,
+    DateTime Day,
+    List<FrontlineMatchRecord> Records,
+    List<FrontlineAggregateRow> ByMap,
+    List<FrontlineAggregateRow> ByJob,
+    List<FrontlinePlacementPoint> Trend);
+
 public sealed partial class PvpFrontlineRecords
 {
     private static readonly Vector4 WarnColor = new(1f, 0.6f, 0.3f, 1f);
@@ -46,6 +55,11 @@ public sealed partial class PvpFrontlineRecords
     private List<FrontlinePlayerResult> scoreSorted = [];
     private string exportMessage = string.Empty;
     private readonly Dictionary<int, string> worldNames = [];
+
+    /// <summary>報表範圍（天）；0＝全部。只存在這次載入，預設全部＝與加篩選前相同。</summary>
+    private int dayFilter;
+
+    private FilteredReport? filtered;
 
     /// <summary>已有一次載入在跑就回 false（呼叫端要自己留著「還要再載一次」）。</summary>
     internal bool RequestReload()
@@ -147,9 +161,10 @@ public sealed partial class PvpFrontlineRecords
             if (tab) DrawScoreboardTab(snap);
         }
 
+        var view = FilteredView(snap);
         using (var tab = Dalamud.Interface.Utility.Raii.ImRaii.TabItem("依地圖"))
         {
-            if (tab) DrawAggregate("##pvpByMap", "地圖", snap.ByMap);
+            if (tab) DrawAggregate("##pvpByMap", "地圖", view.ByMap);
         }
 
         using (var tab = Dalamud.Interface.Utility.Raii.ImRaii.TabItem("依職業"))
@@ -157,9 +172,29 @@ public sealed partial class PvpFrontlineRecords
             if (tab)
             {
                 ImGui.TextDisabled("以自己那一場用的職業分組；名單裡找不到自己的場次不計。");
-                DrawAggregate("##pvpByJob", "職業", snap.ByJob);
+                DrawAggregate("##pvpByJob", "職業", view.ByJob);
             }
         }
+
+        using (var tab = Dalamud.Interface.Utility.Raii.ImRaii.TabItem("名次走勢"))
+        {
+            if (tab) DrawPlacementTrend(view);
+        }
+    }
+
+    /// <summary>依目前範圍篩過的場次與彙總；快照、範圍或今天的日期變了才重算。</summary>
+    private FilteredReport FilteredView(FrontlineReportSnapshot snap)
+    {
+        var now = DateTimeOffset.Now;
+        if (filtered is { } f && ReferenceEquals(f.Source, snap) && f.Days == dayFilter && f.Day == now.Date) return f;
+
+        var records = dayFilter == 0 ? snap.Records : FrontlineDayFilter.Apply(snap.Records, dayFilter, now);
+        var jobs = jobAbbr;
+        filtered = new FilteredReport(snap, dayFilter, now.Date, records,
+            dayFilter == 0 ? snap.ByMap : FrontlineStats.Aggregate(records, r => r.MapName.Length > 0 ? r.MapName : $"地圖 {r.TerritoryId}"),
+            dayFilter == 0 ? snap.ByJob : FrontlineStats.Aggregate(records, r => r.Self is { } s ? JobAbbr(jobs, s.ClassJobId) : null),
+            FrontlinePlacementTrend.Build(records));
+        return filtered;
     }
 
     private void DrawReportHeader(FrontlineReportSnapshot snap)
@@ -171,6 +206,7 @@ public sealed partial class PvpFrontlineRecords
 
         ImGui.TextUnformatted(snap.Loaded ? $"共 {snap.Records.Count} 場" : "共 ? 場");
         Tip($"紀錄位置：{recordsDir}");
+        DrawDayFilter(snap);
         if (snap.Unreadable > 0)
         {
             ImGui.SameLine();
@@ -200,6 +236,24 @@ public sealed partial class PvpFrontlineRecords
         {
             ImGui.SameLine();
             ImGui.TextDisabled(exportMessage);
+        }
+    }
+
+    private void DrawDayFilter(FrontlineReportSnapshot snap)
+    {
+        const string why = "以本機日期算，含今天：最近 7 天＝今天加前 6 天，從那天 0 點起。\n套用在「依地圖」「依職業」「名次走勢」；計分板與匯出仍列全部場次。";
+        foreach (var days in FrontlineDayFilter.Choices)
+        {
+            ImGui.SameLine();
+            if (ImGui.RadioButton(FrontlineDayFilter.Label(days), dayFilter == days)) dayFilter = days;
+            Tip(why);
+        }
+
+        if (dayFilter != 0 && snap.Loaded)
+        {
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"範圍內 {FilteredView(snap).Records.Count} 場");
+            Tip(why);
         }
     }
 
@@ -263,6 +317,8 @@ public sealed partial class PvpFrontlineRecords
         }
 
         ImGui.NewLine();
+        if (ImGui.CollapsingHeader("分數走勢", ImGuiTreeNodeFlags.DefaultOpen))
+            DrawScoreTimeline(r);
         DrawScoreTable(r);
     }
 
