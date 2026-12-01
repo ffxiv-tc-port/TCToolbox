@@ -89,6 +89,9 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private uint pendingAddonTerritory;
 
     private IReadOnlyDictionary<int, string> jobAbbr = new Dictionary<int, string>();
+
+    /// <summary>「依職業」彙總的鍵是英文簡稱（分組、排序照舊），只在畫面上換回列號查中文。</summary>
+    private IReadOnlyDictionary<string, int> jobIdByAbbr = new Dictionary<string, int>();
     private string recordsDir = string.Empty;
     private string pluginVersion = string.Empty;
     private PvpFrontlineRecordsWindow? window;
@@ -122,6 +125,8 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         recordsDir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "PvpRecords");
         pluginVersion = typeof(PvpFrontlineRecords).Assembly.GetName().Version?.ToString() ?? string.Empty;
         jobAbbr = BuildJobAbbreviations();
+        jobIdByAbbr = jobAbbr.Where(kv => kv.Value.Length > 0).GroupBy(kv => kv.Value)
+            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
         ResetState();
 
         window = new PvpFrontlineRecordsWindow(this);

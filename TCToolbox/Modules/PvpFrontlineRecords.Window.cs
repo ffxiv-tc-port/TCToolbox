@@ -60,6 +60,7 @@ public sealed partial class PvpFrontlineRecords
     private int dayFilter;
 
     private FilteredReport? filtered;
+    private Func<string, JobNameText?>? jobKeyLabel;
 
     /// <summary>已有一次載入在跑就回 false（呼叫端要自己留著「還要再載一次」）。</summary>
     internal bool RequestReload()
@@ -172,7 +173,7 @@ public sealed partial class PvpFrontlineRecords
             if (tab)
             {
                 ImGui.TextDisabled("以自己那一場用的職業分組；名單裡找不到自己的場次不計。");
-                DrawAggregate("##pvpByJob", "職業", view.ByJob);
+                DrawAggregate("##pvpByJob", "職業", view.ByJob, jobKeyLabel ??= JobForAggregateKey);
             }
         }
 
@@ -369,7 +370,9 @@ public sealed partial class PvpFrontlineRecords
                 Cell(1, p.Alliance.ToString(CultureInfo.InvariantCulture), color);
                 Cell(2, p.Index == r.SelfIndex ? $"{p.Name}（自己）" : p.Name, color);
                 Cell(3, WorldName(p.WorldId), color);
-                Cell(4, JobAbbr(p.ClassJobId), color);
+                // 14 欄放不下四字全名：列上用單字簡稱，全名與英文簡稱放 tooltip。
+                var job = JobNames.Get(p.ClassJobId);
+                if (Cell(4, job.Short, color)) Tip(job.Tooltip);
                 Cell(5, p.Kills.ToString(CultureInfo.InvariantCulture), color);
                 Cell(6, p.Deaths.ToString(CultureInfo.InvariantCulture), color);
                 Cell(7, p.Assists.ToString(CultureInfo.InvariantCulture), color);
@@ -440,7 +443,9 @@ public sealed partial class PvpFrontlineRecords
         scoreSorted = list;
     }
 
-    private static void DrawAggregate(string id, string keyHeader, List<FrontlineAggregateRow> rows)
+    /// <param name="keyLabel">把彙總鍵換成畫面上的職業名；回 null＝照鍵原樣顯示。</param>
+    private static void DrawAggregate(string id, string keyHeader, List<FrontlineAggregateRow> rows,
+        Func<string, JobNameText?>? keyLabel = null)
     {
         if (rows.Count == 0)
         {
@@ -470,7 +475,15 @@ public sealed partial class PvpFrontlineRecords
             {
                 ImGui.TableNextRow();
                 ImGui.TableSetColumnIndex(0);
-                ImGui.TextUnformatted(row.Key);
+                if (keyLabel?.Invoke(row.Key) is { } job)
+                {
+                    ImGui.TextUnformatted(job.Full);
+                    Tip(job.Tooltip);
+                }
+                else
+                {
+                    ImGui.TextUnformatted(row.Key);
+                }
                 ImGui.TableSetColumnIndex(1);
                 ImGui.TextUnformatted(row.Matches.ToString(CultureInfo.InvariantCulture));
                 Stat(2, row.FirstRate, "P0", row.Placed);
@@ -501,11 +514,16 @@ public sealed partial class PvpFrontlineRecords
         ImGui.TextUnformatted($"{v.ToString(format, CultureInfo.InvariantCulture)} ({samples})");
     }
 
-    private static void Cell(int column, string text, Vector4 color)
+    /// <returns>這格有畫（欄位沒被隱藏）才是 true；呼叫端據此決定要不要掛 tooltip。</returns>
+    private static bool Cell(int column, string text, Vector4 color)
     {
-        if (!ImGui.TableSetColumnIndex(column)) return;
+        if (!ImGui.TableSetColumnIndex(column)) return false;
         ImGui.TextColored(color, text);
+        return true;
     }
+
+    private JobNameText? JobForAggregateKey(string key) =>
+        jobIdByAbbr.TryGetValue(key, out var id) ? JobNames.Get(id) : null;
 
     private string MatchLabel(FrontlineMatchRecord r) =>
         $"{r.CapturedLocal:MM-dd HH:mm} {r.MapName} {(r.SelfPlacement is { } p ? $"第 {p} 名" : "名次 ?")}";
