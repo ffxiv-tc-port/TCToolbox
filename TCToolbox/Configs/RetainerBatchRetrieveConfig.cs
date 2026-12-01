@@ -8,6 +8,9 @@ public enum RetainerBatchRetrieveScope
 
     /// <summary>作用中製作清單還缺、而且打算從僱員取回的那幾款；取夠就停。</summary>
     ActiveCraftShortage = 1,
+
+    /// <summary>只取可在市場布告板上架的道具，最多取到上限格數就停。</summary>
+    MarketableOnly = 2,
 }
 
 /// <summary>「僱員：批次取回」的設定。</summary>
@@ -52,4 +55,10 @@ public sealed class RetainerBatchRetrieveConfig
 
     /// <summary>手打的清單名稱或 key。</summary>
     public string CustomFilterName { get; set; } = string.Empty;
+
+    /// <summary>「只取可上市場」的上限改用這個角色所有僱員的市場空位合計；讀不到時退回 <see cref="MarketableManualCap"/>。</summary>
+    public bool MarketableAutoCap { get; set; } = true;
+
+    /// <summary>「只取可上市場」的手動上限（格）。</summary>
+    public int MarketableManualCap { get; set; } = 20;
 }

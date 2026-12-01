@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 
 namespace TCToolbox.Modules;
@@ -29,7 +30,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
     public override string Description =>
         "手動按鈕：把目前開著的僱員道具欄整批取回背包，省下逐格按修飾鍵右鍵。" +
-        "可以選一份 AllaganTools 清單只取符合的道具，或改成只取「作用中的製作清單還缺、而且在僱員身上」的那幾款（取夠就停）。" +
+        "可以選一份 AllaganTools 清單只取符合的道具，或改成只取「作用中的製作清單還缺、而且在僱員身上」的那幾款（取夠就停），" +
+        "或只取能上市場的道具、最多取到所有僱員市場空位合計那麼多格。" +
         "需要 AutoRetainer 提供取回端點；" +
         "一次一款、每一件都確認真的到手，背包不夠時會停下來說停在哪。" +
         "另有「整輪取回」：按一次，請 AutoRetainer 依序幫你開關每一位僱員的道具欄，一輪跑完。不會自動執行。";
@@ -152,6 +154,26 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <summary>本輪每一款已<b>確認</b>取回的件數，拿來跟 <see cref="retrieveTargets"/> 比。</summary>
     private readonly Dictionary<uint, int> retrievedPerItem = [];
 
+    /// <summary>本輪最多取幾格；<c>null</c>＝不限（只有「可上市場」範圍會設）。整輪時是整輪剩下的額度。</summary>
+    private int? runSlotCap;
+
+    /// <summary>上限怎麼來的，寫進記錄與摘要。</summary>
+    private string runCapSource = string.Empty;
+
+    /// <summary>道具能不能上市場的查表快取。</summary>
+    private readonly Dictionary<uint, bool> marketableCache = [];
+
+    private Func<uint, bool>? marketableFilter;
+
+    /// <summary>面板用的自動上限預估；<c>null</c>＝讀不到或沒在用自動（原因另存），不是 0。</summary>
+    private int? previewAutoCap;
+
+    private int previewAutoCapRetainers;
+    private string previewAutoCapReason = string.Empty;
+
+    /// <summary>面板用：符合範圍的格數。</summary>
+    private int previewSlots;
+
     /// <summary>面板上的預估款數。⚠️ 算不出來時是 <c>null</c>（畫成「？」），不是 0。</summary>
     private int? previewCount;
 
@@ -246,6 +268,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         inFlightStreak = 0;
         retrieveTargets = null;
         retrievedPerItem.Clear();
+        runSlotCap = null;
+        runCapSource = string.Empty;
     }
 
     /// <summary>
@@ -373,6 +397,13 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (pendingItemId != 0)
         {
             WaitForPending(now);
+            return;
+        }
+
+        // 以「已確認」的格數判上限：沒確認的那幾次若其實落地了，多取的留在背包。
+        if (runSlotCap is { } cap && confirmedCommands >= cap)
+        {
+            FinishRun($"已取到上限 {cap} 格");
             return;
         }
 
@@ -638,8 +669,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// </summary>
     /// <param name="allow">白名單；<c>null</c>＝不篩選。</param>
     /// <param name="slots">符合條件的<b>格子</b>數（不是款數），純粹拿來寫報告。</param>
+    /// <param name="accept">另一道篩選（例如只取可上市場的）；<c>null</c>＝不篩。</param>
     /// <returns>讀不到任何一個容器時回 <c>null</c>——這與「僱員是空的」是不同的答案。</returns>
-    private static List<uint>? BuildPlan(HashSet<uint>? allow, bool includeCrystals, out int slots)
+    private static List<uint>? BuildPlan(HashSet<uint>? allow, bool includeCrystals, out int slots, Func<uint, bool>? accept = null)
     {
         slots = 0;
 
@@ -667,6 +699,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
                 var id = item->ItemId;
                 if (allow != null && !allow.Contains(id)) continue;
+                if (accept != null && !accept(id)) continue;
 
                 slots++;
                 if (seen.Add(id)) result.Add(id);
@@ -699,6 +732,82 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         return free;
     }
 
+    /// <summary>這款道具能不能在市場布告板上架（查台服 Item 表；查不到列＝不能）。</summary>
+    private bool IsMarketableItem(uint itemId)
+    {
+        if (marketableCache.TryGetValue(itemId, out var known)) return known;
+
+        var row = Svc.Data.GetExcelSheet<Item>().GetRowOrDefault(itemId);
+        var ok = row is { } r && RetainerMarketBudget.IsMarketable(r.ItemSearchCategory.RowId, r.IsUntradable);
+        marketableCache[itemId] = ok;
+        return ok;
+    }
+
+    /// <summary>這個角色所有可用僱員的市場空位合計；讀不到回 <c>null</c>（原因在 <paramref name="reason"/>）。</summary>
+    /// <remarks>
+    /// 🔴 只在 framework tick 上叫：同一幀把純量抄完，不留任何原生指標。
+    /// ⚠️ 上架數是僱員結構上的計數器，剛上架或剛賣掉時會落後；多取的留在背包，可以接受。
+    /// </remarks>
+    private static int? ReadMarketFreeSlots(out int counted, out string reason)
+    {
+        counted = 0;
+
+        RetainerManager* manager;
+        try
+        {
+            manager = RetainerManager.Instance();
+        }
+        catch (InvalidOperationException)
+        {
+            reason = "找不到僱員資料的位置";
+            return null;
+        }
+
+        if (manager == null)
+        {
+            reason = "找不到僱員資料";
+            return null;
+        }
+
+        var slots = new List<RetainerMarketBudget.RetainerMarketSlot>(10);
+        var retainers = manager->Retainers;
+        for (var i = 0; i < retainers.Length; i++)
+        {
+            var retainer = retainers[i];
+            slots.Add(new(retainer.RetainerId, retainer.Available, retainer.MarketItemCount));
+        }
+
+        return RetainerMarketBudget.SumFreeSlots(manager->IsReady, slots, out counted, out reason);
+    }
+
+    /// <summary>決定「只取可上市場」這次的上限格數；自動讀不到就退回手動，並在聊天欄說一次。</summary>
+    private int ResolveMarketCap(out string source)
+    {
+        var useAuto = Config.MarketableAutoCap;
+        var counted = 0;
+        var why = string.Empty;
+        var auto = useAuto ? ReadMarketFreeSlots(out counted, out why) : null;
+        var cap = RetainerMarketBudget.ResolveCap(useAuto, auto, Config.MarketableManualCap, out var fellBack);
+
+        if (!useAuto)
+        {
+            source = "手動";
+        }
+        else if (!fellBack)
+        {
+            source = $"自動：{counted} 位僱員的市場空位合計";
+        }
+        else
+        {
+            source = $"手動（自動讀不到：{why}）";
+            var text = $"讀不到僱員的市場上架數（{why}），這次改用手動上限 {cap} 格。";
+            Svc.Log.Information($"[{InternalName}] {text}");
+            Svc.Chat.Print($"[TC Toolbox] 僱員批次取回：{text}");
+        }
+
+        return cap;
+    }
+
     /// <summary>現在不能取回的原因；<c>null</c>＝可以。</summary>
     private static string? GetBlockedReason()
     {
@@ -722,13 +831,21 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <summary>下拉裡那個「作用中的製作清單缺料」選項的字。標籤與選項要同一份字才對得起來。</summary>
     private const string CraftShortageLabel = "作用中的製作清單缺料";
 
+    /// <summary>下拉裡「只取可上市場」那個選項的字。</summary>
+    private const string MarketableLabel = "只取可上市場的道具（有上限）";
+
     /// <summary>白名單來源是不是「作用中的製作清單缺料」。</summary>
     private bool UsesCraftShortage => Config.Scope == RetainerBatchRetrieveScope.ActiveCraftShortage;
 
+    private bool UsesMarketable => Config.Scope == RetainerBatchRetrieveScope.MarketableOnly;
+
+    /// <summary>AllaganTools 清單（含「全部」）；認不得的列舉值也落在這裡，與加新範圍之前一樣。</summary>
+    private bool UsesFilterList => !UsesCraftShortage && !UsesMarketable;
+
     /// <summary>目前實際生效的清單鍵／名稱；空字串＝不篩選（整批取回）。</summary>
-    /// <remarks>缺料模式一律回空字串：那條路徑的白名單來自製作清單，與這兩個設定欄位無關。</remarks>
+    /// <remarks>缺料與可上市場範圍一律回空字串：那兩條路徑的白名單與這兩個設定欄位無關。</remarks>
     private string EffectiveFilter() =>
-        UsesCraftShortage
+        !UsesFilterList
             ? string.Empty
             : Config.UseCustomFilterName ? Config.CustomFilterName.Trim() : Config.FilterKey;
 
@@ -736,6 +853,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private string DescribeScope()
     {
         if (UsesCraftShortage) return CraftShortageLabel;
+        if (UsesMarketable) return "只取可上市場的道具";
 
         var filter = EffectiveFilter();
         return filter.Length > 0 ? DescribeFilter(filter) : "全部";
@@ -855,7 +973,33 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 }
             }
 
-            var built = BuildPlan(allow, Config.IncludeCrystals, out var slots);
+            Func<uint, bool>? accept = null;
+            if (UsesMarketable)
+            {
+                // 整輪時所有僱員共用開跑那一刻算的上限，這一位只拿剩下的額度。
+                int cap;
+                if (roundActive && roundSlotCap is { } roundCap)
+                {
+                    cap = RetainerMarketBudget.Remaining(roundCap, roundConfirmedSlots);
+                    runCapSource = $"整輪剩下的額度，{roundCapSource}";
+                }
+                else
+                {
+                    cap = ResolveMarketCap(out runCapSource);
+                }
+
+                if (cap <= 0)
+                {
+                    lastSummary = $"上限是 0 格（{runCapSource}），沒有要取的。";
+                    Svc.Log.Information($"[{InternalName}] 不開始批次取回：{lastSummary}");
+                    return;
+                }
+
+                runSlotCap = cap;
+                accept = marketableFilter ??= IsMarketableItem;
+            }
+
+            var built = BuildPlan(allow, Config.IncludeCrystals, out var slots, accept);
             if (built == null)
             {
                 lastSummary = "讀不到僱員道具欄，請確認視窗已經開好再按一次。";
@@ -866,6 +1010,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             {
                 lastSummary = UsesCraftShortage
                     ? "這位僱員身上沒有這張製作清單缺的東西。"
+                    : UsesMarketable
+                    ? "這位僱員身上沒有能上市場的道具。"
                     : filter.Length > 0
                         ? "僱員身上沒有符合這份清單的道具。"
                         : "僱員道具欄是空的。";
@@ -885,6 +1031,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             Svc.Log.Information(
                 $"[{InternalName}] 開始批次取回：{built.Count} 款、{slots} 格，" +
                 $"範圍＝{DescribeScope()}，" +
+                (runSlotCap is { } startCap ? $"上限 {startCap} 格（{runCapSource}），" : string.Empty) +
                 $"水晶頁{(Config.IncludeCrystals ? "納入" : "不納入")}，" +
                 $"間隔 {Config.StepIntervalMs}ms，背包空格 {GetPlayerFreeSlots()}。");
         }
@@ -909,6 +1056,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             (unconfirmedCommands > 0 ? $"，其中 {unconfirmedCommands} 次沒能確認落地" : string.Empty) +
             (skippedUnique > 0 ? $"，跳過 {skippedUnique} 款獨占道具（身上已有一個，遊戲永遠拒絕）" : string.Empty) +
             (skippedOther > 0 ? $"，另跳過 {skippedOther} 款" : string.Empty) +
+            (runSlotCap is { } cap ? $"，可上市場上限 {cap} 格（{runCapSource}）已取 {confirmedCommands} 格" : string.Empty) +
             $"，耗時 {elapsed / 1000.0:0.0} 秒。";
 
         lastSummary = summary;
@@ -918,6 +1066,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (roundActive)
         {
             roundConfirmedQuantity += confirmedQuantity;
+            roundConfirmedSlots += confirmedCommands;
             RecordRoundResult(summary);
         }
         else if (Config.NotifyOnFinish)
@@ -944,6 +1093,17 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// </remarks>
     private void RefreshPreview()
     {
+        // 僱員資料不必開著道具欄也讀得到，所以放在「視窗沒開」的早退之前。
+        if (UsesMarketable && Config.MarketableAutoCap)
+        {
+            previewAutoCap = ReadMarketFreeSlots(out previewAutoCapRetainers, out previewAutoCapReason);
+        }
+        else
+        {
+            previewAutoCap = null;
+            previewAutoCapReason = string.Empty;
+        }
+
         if (GetBlockedReason() is { } blocked)
         {
             previewCount = null;
@@ -988,7 +1148,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             allow = filterItems;
         }
 
-        var built = BuildPlan(allow, Config.IncludeCrystals, out _);
+        Func<uint, bool>? accept = UsesMarketable ? (marketableFilter ??= IsMarketableItem) : null;
+        var built = BuildPlan(allow, Config.IncludeCrystals, out var slots, accept);
         if (built == null)
         {
             previewCount = null;
@@ -998,6 +1159,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         previewReason = string.Empty;
         previewCount = built.Count;
+        previewSlots = slots;
     }
 
     // ── UI ───────────────────────────────────────────────────────────────────
@@ -1027,10 +1189,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             craftShortageRequested = true;
         }
 
-        var useCustom = !UsesCraftShortage && Config.UseCustomFilterName;
+        var useCustom = UsesFilterList && Config.UseCustomFilterName;
 
         var label = UsesCraftShortage
             ? CraftShortageLabel
+            : UsesMarketable
+            ? MarketableLabel
             : useCustom
                 ? (Config.CustomFilterName.Trim().Length > 0 ? $"自訂：{Config.CustomFilterName.Trim()}" : "自訂：（還沒填名稱）")
                 : Config.FilterKey.Length == 0
@@ -1042,7 +1206,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.SetNextItemWidth(UiScale.Px(320f));
         if (ImGui.BeginCombo("取回範圍##retainerBatchRetrieveScope", label))
         {
-            if (ImGui.Selectable("全部（不篩選）", !UsesCraftShortage && !useCustom && Config.FilterKey.Length == 0))
+            if (ImGui.Selectable("全部（不篩選）", UsesFilterList && !useCustom && Config.FilterKey.Length == 0))
             {
                 Config.Scope = RetainerBatchRetrieveScope.FilterList;
                 Config.FilterKey = string.Empty;
@@ -1060,9 +1224,17 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 craftShortageRequested = true;
             }
 
+            if (ImGui.Selectable(MarketableLabel, UsesMarketable))
+            {
+                Config.Scope = RetainerBatchRetrieveScope.MarketableOnly;
+                Config.UseCustomFilterName = false;
+                Plugin.Instance.Config.Save();
+                Throttle.Reset("RetainerBatchRetrieve-Preview");
+            }
+
             foreach (var pair in filterChoices)
             {
-                if (!ImGui.Selectable(pair.Value, !UsesCraftShortage && !useCustom && Config.FilterKey == pair.Key))
+                if (!ImGui.Selectable(pair.Value, UsesFilterList && !useCustom && Config.FilterKey == pair.Key))
                     continue;
 
                 Config.Scope = RetainerBatchRetrieveScope.FilterList;
@@ -1086,6 +1258,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (UsesCraftShortage)
         {
             DrawCraftShortageStatus();
+            return;
+        }
+
+        if (UsesMarketable)
+        {
+            DrawMarketableStatus();
             return;
         }
 
@@ -1190,6 +1368,60 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         }
     }
 
+    /// <summary>「只取可上市場」的上限設定列。數字一律讀 framework tick 算好的快取。</summary>
+    private void DrawMarketableStatus()
+    {
+        var auto = Config.MarketableAutoCap;
+        if (ImGui.Checkbox("上限＝所有僱員的市場空位合計##retainerBatchRetrieveAutoCap", ref auto))
+        {
+            Config.MarketableAutoCap = auto;
+            Plugin.Instance.Config.Save();
+            Throttle.Reset("RetainerBatchRetrieve-Preview");
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(
+                "開始時讀這個角色每位僱員目前掛了幾件，用 20 減掉再加總。\n" +
+                "這個數字是遊戲僱員資料上的計數器，剛上架或剛賣掉時可能還沒更新，\n" +
+                "所以可能和實際差幾格——多取的留在背包，少取的再按一次就好。\n" +
+                "讀不到時改用下面的手動上限，並在聊天欄說一次。");
+        }
+
+        if (auto)
+        {
+            ImGui.SameLine();
+            if (previewAutoCap is { } free)
+                ImGui.TextDisabled($"目前 {free} 格（{previewAutoCapRetainers} 位僱員）");
+            else
+                ImGui.TextDisabled($"？（{(previewAutoCapReason.Length > 0 ? previewAutoCapReason : "還沒讀取")}）");
+        }
+
+        var manual = Config.MarketableManualCap;
+        ImGui.SetNextItemWidth(UiScale.Px(120f));
+        if (ImGui.InputInt("手動上限（格）##retainerBatchRetrieveManualCap", ref manual))
+        {
+            Config.MarketableManualCap = RetainerMarketBudget.ClampManual(manual);
+            Plugin.Instance.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(auto
+                ? "自動讀不到僱員的上架數時才用這個值。"
+                : $"最多取這麼多格就停（{RetainerMarketBudget.ManualCapMin}～{RetainerMarketBudget.ManualCapMax}）。");
+        }
+
+        ImGui.TextDisabled("只取能在市場布告板上架的道具（有市場分類、不是不可交易），取到上限格數就停。");
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(
+                "上限以「格」計：同一款分成好幾疊就算好幾格。\n" +
+                "整輪取回時，所有僱員共用開始那一刻算出來的同一個上限。\n" +
+                "水晶頁照下面「連水晶頁一起取回」那一格決定。");
+        }
+    }
+
     private void DrawRunControls()
     {
         // 「不知道」要在列上看得見：算不出來時畫「？」與原因，不畫 0。
@@ -1198,6 +1430,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             ImGui.TextDisabled($"可取回：？（{previewReason}）");
         else if (count == 0 && previewReason.Length > 0)
             ImGui.TextDisabled($"可取回：0 款（{previewReason}）");
+        else if (UsesMarketable)
+            ImGui.TextUnformatted($"可取回：{count} 款（{previewSlots} 格）");
         else
             ImGui.TextUnformatted($"可取回：{count} 款");
 
@@ -1219,7 +1453,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             ImGui.TextColored(
                 new Vector4(1f, 0.85f, 0.35f, 1f),
                 $"進行中 {Math.Min(planIndex + 1, plan.Count)}/{plan.Count} 款" +
-                $"（已確認取回 {confirmedQuantity} 件）");
+                $"（已確認取回 {confirmedQuantity} 件" +
+                (runSlotCap is { } cap ? $"，{confirmedCommands}/{cap} 格）" : "）"));
             return;
         }
 
@@ -1346,6 +1581,14 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private long roundStartTick;
     private bool roundMarketLockHeld;
     private int roundConfirmedQuantity;
+
+    /// <summary>整輪已確認取回的格數，給「可上市場」的共用上限扣。</summary>
+    private int roundConfirmedSlots;
+
+    /// <summary>「可上市場」整輪共用的上限；<c>null</c>＝這一輪開始時不是這個範圍。</summary>
+    private int? roundSlotCap;
+
+    private string roundCapSource = string.Empty;
     private string roundCurrentRetainer = string.Empty;
     private readonly List<string> roundResults = [];
 
@@ -1412,6 +1655,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             roundResults.Clear();
             roundResultsText = string.Empty;
             roundConfirmedQuantity = 0;
+            roundConfirmedSlots = 0;
+            roundSlotCap = null;
+            roundCapSource = string.Empty;
             roundCurrentRetainer = string.Empty;
             roundIndex = 0;
             roundQueue = [];
@@ -1465,6 +1711,20 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 return;
             }
 
+            // 上限在開跑時算一次、整輪共用；放在掛市場鎖之前，拒絕時不必收鎖。
+            if (UsesMarketable)
+            {
+                var cap = ResolveMarketCap(out roundCapSource);
+                if (cap <= 0)
+                {
+                    roundSummary = $"上限是 0 格（{roundCapSource}），沒有要取的。";
+                    Svc.Log.Information($"[{InternalName}] 不開始整輪取回：{roundSummary}");
+                    return;
+                }
+
+                roundSlotCap = cap;
+            }
+
             if (!TryTakeMarketLock(out var lockProblem))
             {
                 roundSummary = lockProblem;
@@ -1478,7 +1738,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
             Svc.Log.Information(
                 $"[{InternalName}] 開始整輪取回：{roundQueue.Length} 位僱員（{string.Join("、", roundQueue)}），" +
-                $"範圍＝{DescribeScope()}，市場停止鎖{(roundMarketLockHeld ? "已掛上" : "沒掛上（Marketbuddy 不在）")}。");
+                $"範圍＝{DescribeScope()}，" +
+                (roundSlotCap is { } startCap ? $"上限 {startCap} 格（{roundCapSource}），" : string.Empty) +
+                $"市場停止鎖{(roundMarketLockHeld ? "已掛上" : "沒掛上（Marketbuddy 不在）")}。");
         }
         catch (Exception ex)
         {
@@ -1571,6 +1833,13 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (roundIndex >= roundQueue.Length)
         {
             FinishRound("完成");
+            return;
+        }
+
+        // 額度用完就不必再開下一位的道具欄。
+        if (UsesMarketable && roundSlotCap is { } cap && roundConfirmedSlots >= cap)
+        {
+            FinishRound($"已取到上限 {cap} 格");
             return;
         }
 
@@ -1699,6 +1968,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         var done = Math.Min(roundIndex, roundQueue.Length);
         roundSummary =
             $"{reason}（{done}/{roundQueue.Length} 位僱員）：整輪已確認取回 {roundConfirmedQuantity} 件，" +
+            (roundSlotCap is { } cap ? $"可上市場上限 {cap} 格（{roundCapSource}）已取 {roundConfirmedSlots} 格，" : string.Empty) +
             $"耗時 {elapsed / 1000.0:0.0} 秒。";
 
         Svc.Log.Information(
@@ -1714,6 +1984,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         roundIndex = 0;
         roundCurrentRetainer = string.Empty;
         roundStartRequested = false;
+        roundSlotCap = null;
     }
 
     private void RecordRoundResult(string summary)
