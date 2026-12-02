@@ -29,6 +29,9 @@ public sealed class NativeShortcutDockConfig
     /// <summary>ICE 那條的「執行腳本」要送的指令（例：<c>/snd run 腳本名</c>）；空字串＝不顯示那顆按鈕。</summary>
     public string IceScriptCommand { get; set; } = string.Empty;
 
+    /// <summary>製作筆記下方：Artisan。右外側是 Artisan 自己的迷你選單，所以預設放下方。</summary>
+    public DockAnchorConfig RecipeNote { get; set; } = new();
+
     /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
     public bool ShowStopAll = true;
 

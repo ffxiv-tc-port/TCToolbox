@@ -25,7 +25,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
 
     public override string Description =>
         "在遊戲原生視窗外側貼一排快捷鈕：任務搜尋器下方「AutoDuty 跑選中的副本」與「開 AutoDuty」；" +
-        "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）。" +
+        "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）；" +
+        "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -56,9 +57,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         ContentsFinder = 0,
         CosmicHud = 1,
+        RecipeNote = 2,
     }
 
-    private const int WindowCount = 2;
+    private const int WindowCount = 3;
 
     /// <summary>按鈕按下去之後要做的事（下一次 Update 才做）。</summary>
     private enum DockAction
@@ -127,12 +129,14 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         verbsPolled = false;
         ResetContentsFinder();
         ResetIce();
+        artisanListRunning = null;
     }
 
     private static string Title(DockWindow window) => window switch
     {
         DockWindow.ContentsFinder => "任務搜尋器",
         DockWindow.CosmicHud => "宇宙探索",
+        DockWindow.RecipeNote => "製作筆記",
         _ => "?",
     };
 
@@ -140,12 +144,14 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         DockWindow.ContentsFinder => "ContentsFinder",
         DockWindow.CosmicHud => "WKSHud",
+        DockWindow.RecipeNote => "RecipeNote",
         _ => string.Empty,
     };
 
     private static DockAnchorConfig AnchorConfig(DockWindow window) => window switch
     {
         DockWindow.CosmicHud => Config.CosmicHud,
+        DockWindow.RecipeNote => Config.RecipeNote,
         _ => Config.ContentsFinder,
     };
 
@@ -153,6 +159,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         DockWindow.ContentsFinder => "###TCToolboxDock-ContentsFinder",
         DockWindow.CosmicHud => "###TCToolboxDock-CosmicHud",
+        DockWindow.RecipeNote => "###TCToolboxDock-RecipeNote",
         _ => "###TCToolboxDock-Unknown",
     };
 
@@ -253,6 +260,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockWindow.CosmicHud:
                 DrawIceButtons();
+                break;
+            case DockWindow.RecipeNote:
+                DrawArtisanButtons();
                 break;
         }
     }
@@ -366,6 +376,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
 
         if (anchorSeenLastFrame[(int)DockWindow.ContentsFinder]) PollContentsFinder();
         if (anchorSeenLastFrame[(int)DockWindow.CosmicHud]) PollIce();
+        if (anchorSeenLastFrame[(int)DockWindow.RecipeNote]) PollArtisan();
     }
 
     private void RefreshRegisteredVerbs()
@@ -388,6 +399,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         var all = new HashSet<string>(StringComparer.Ordinal);
         all.UnionWith(AutoDutyVerbs);
         all.UnionWith(NativeShortcutRules.ScriptVerbs);
+        all.UnionWith(ArtisanVerbs);
         return [.. all];
     }
 
@@ -467,6 +479,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DrawAnchorConfig("任務搜尋器：AutoDuty 跑選中的副本／開 AutoDuty", Config.ContentsFinder, "cf");
         DrawAnchorConfig("宇宙探索：ICE 開始／停止、執行腳本（機甲行動期間不出現）", Config.CosmicHud, "wks");
         if (Config.CosmicHud.Enabled) DrawIceScriptConfig();
+        DrawAnchorConfig("製作筆記：Artisan、停止清單（清單跑著時）", Config.RecipeNote, "recipe");
 
         ImGui.Separator();
 
