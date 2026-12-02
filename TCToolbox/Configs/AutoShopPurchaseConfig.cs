@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace TCToolbox;
 
-/// <summary>商店快速購買（預設）。</summary>
+/// <summary>商店常買品項快速購買。</summary>
 public sealed class AutoShopPurchaseConfig
 {
     /// <summary>已擷取的購買預設清單。</summary>

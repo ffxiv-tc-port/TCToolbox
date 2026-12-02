@@ -9,7 +9,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 目標情報界面最佳化：在目標／焦點目標情報上疊出實際體力數值與詠唱剩餘秒數，
+/// 目標情報顯示體力與詠唱：在目標／焦點目標情報上疊出實際體力數值與詠唱剩餘秒數，
 /// 並提供一鍵清除焦點目標。
 /// 機制：資料讀 ObjectTable（遊戲已算好的體力與詠唱時間），UI 預設走 ImGui 疊圖定位在
 /// 對應 addon 的螢幕座標上；選用「以原生文字顯示（實驗）」時改掛 KamiToolKit 文字節點。零 hook、不寫記憶體。
@@ -19,7 +19,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class OptimizedTargetInfo : TcModule
 {
     public override string InternalName => "OptimizedTargetInfo";
-    public override string DisplayName => "目標情報界面最佳化";
+    public override string DisplayName => "目標情報顯示體力與詠唱";
 
     public override string Description =>
         "在目標情報上顯示實際體力數值（可用萬／億簡寫）與百分比，以及目標正在詠唱技能的剩餘秒數；" +

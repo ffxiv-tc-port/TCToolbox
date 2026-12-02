@@ -32,7 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     /// </summary>
     private readonly GardeningCommand gardeningCommand;
 
-    /// <summary>背包一鍵清倉的聊天指令。同樣<b>恆常註冊</b>，理由見 <see cref="gardeningCommand"/>。</summary>
+    /// <summary>背包一鍵收納的聊天指令。同樣<b>恆常註冊</b>，理由見 <see cref="gardeningCommand"/>。</summary>
     private readonly DeclutterCommand declutterCommand;
 
     public Plugin(IDalamudPluginInterface pluginInterface)
@@ -63,7 +63,6 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new RepairAllContainers());
         Modules.Add(new MoveGearsNotInSet());
         Modules.Add(new OptimizedFreeCompanyChest());
-        Modules.Add(new ShopDefaults());
         Modules.Add(new OptimizedFreeShop());
         Modules.Add(new ShopDisplayRealItemIcon());
         Modules.Add(new AutoShopPurchase());
@@ -122,12 +121,12 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new HuntTrainOnMappy());
         Modules.Add(new PalacePalOnMappy());
         Modules.Add(new AutoVeryEasyFirstBattle());
-        Modules.Add(new MovementSpeedMultiplier());
 
         // ③ 公會 · 生活
         Modules.Add(new AutoFCWSDeliver());
         Modules.Add(new FcActionAutoUse());
         Modules.Add(new FastGrandCompanyExchange());
+        Modules.Add(new ShopDefaults());
         Modules.Add(new AutoGardensWork());
         Modules.Add(new AutoGysahlGreens());
         Modules.Add(new CustomDeliveriesOverview());
@@ -155,6 +154,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new NearbyInteractables());
         Modules.Add(new ClickToMove());
         Modules.Add(new FlagCommands());
+        Modules.Add(new MovementSpeedMultiplier());
         Modules.Add(new AchievementProgressTracker());
         Modules.Add(new ChatCoordsOpenMap());
         Modules.Add(new LoginCommands());

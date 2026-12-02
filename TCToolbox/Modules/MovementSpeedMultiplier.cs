@@ -39,7 +39,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         "在你指定的地圖裡把移動速度乘上一個倍率（副本內外都算）。預設關、白名單預設是空的——" +
         "沒加地圖就完全不會動作。白名單以外的地圖與 PvP 區域一律原速。";
 
-    public override ModuleCategory Category => ModuleCategory.Combat;
+    public override ModuleCategory Category => ModuleCategory.Misc;
 
     public override bool HasConfigUI => true;
 

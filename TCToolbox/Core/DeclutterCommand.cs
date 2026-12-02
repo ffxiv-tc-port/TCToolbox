@@ -6,7 +6,7 @@ using TCToolbox.Modules;
 namespace TCToolbox.Core;
 
 /// <summary>
-/// 背包一鍵清倉的聊天指令（<c>/tcdeclutter</c>）。
+/// 背包一鍵收納的聊天指令（<c>/tcdeclutter</c>）。
 /// </summary>
 /// <remarks>
 /// 🔴 <b>刻意註冊在外掛層而不是模組的 <c>OnEnable</c> 裡</b>（同 <see cref="GardeningCommand"/>）：
@@ -24,7 +24,7 @@ public sealed class DeclutterCommand : IDisposable
         Svc.Commands.AddHandler(Command, new CommandInfo(OnCommand)
         {
             HelpMessage =
-                $"背包一鍵清倉：{Command}＝開始一輪，正在跑時再打一次＝停止；"
+                $"背包一鍵收納：{Command}＝開始一輪，正在跑時再打一次＝停止；"
                 + $"{Command} ui／stop／status",
         });
     }
@@ -38,7 +38,7 @@ public sealed class DeclutterCommand : IDisposable
         var module = Module;
         if (module == null)
         {
-            Svc.Chat.PrintError("[TC Toolbox] 找不到背包一鍵清倉模組（這是內部錯誤，請回報）。");
+            Svc.Chat.PrintError("[TC Toolbox] 找不到背包一鍵收納模組（這是內部錯誤，請回報）。");
             return;
         }
 
@@ -61,7 +61,7 @@ public sealed class DeclutterCommand : IDisposable
             case "config":
                 Plugin.Instance.OpenMainWindow();
                 if (!module.IsEnabled)
-                    Svc.Chat.Print("[TC Toolbox] 背包一鍵清倉目前是關閉的，請在「背包 · 裝備」分頁把它打開。");
+                    Svc.Chat.Print("[TC Toolbox] 背包一鍵收納目前是關閉的，請在「背包 · 裝備」分頁把它打開。");
                 return;
 
             case "stop":
@@ -92,7 +92,7 @@ public sealed class DeclutterCommand : IDisposable
     /// </remarks>
     private static void PrintDisabled() =>
         Svc.Chat.PrintError(
-            "[TC Toolbox] 背包一鍵清倉模組沒有啟用，這個指令不會做任何事。"
+            "[TC Toolbox] 背包一鍵收納模組沒有啟用，這個指令不會做任何事。"
             + $"請用 {Command} ui 打開設定視窗，在「背包 · 裝備」分頁把它開起來。");
 
     private static void PrintUsage()

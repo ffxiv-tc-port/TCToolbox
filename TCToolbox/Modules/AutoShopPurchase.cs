@@ -9,7 +9,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 商店快速購買（預設）：把「開哪個商店、點清單裡第幾項」記成一個預設，之後一鍵重播那次點擊，
+/// 商店常買品項快速購買：把「開哪個商店、點清單裡第幾項」記成一個預設，之後一鍵重播那次點擊，
 /// 直接叫出該道具的購買對話框，省去每次翻頁找同一件東西。
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ public sealed unsafe class AutoShopPurchase : TcModule
 {
     public override string InternalName => "AutoShopPurchase";
 
-    public override string DisplayName => "商店快速購買（預設）";
+    public override string DisplayName => "商店常買品項快速購買";
 
     public override string Description =>
         "把「開哪個商店、點清單第幾項」記成預設，之後一鍵重播那次點擊叫出購買對話框。" +

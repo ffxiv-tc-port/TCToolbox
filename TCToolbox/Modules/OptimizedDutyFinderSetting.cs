@@ -10,7 +10,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 任務搜索器設置最佳化：把「任務設定」二級選單的每個開關做成搜索器視窗上方的一排圖示按鈕。
+/// 任務搜尋器設定一鍵切換：把「任務設定」二級選單的每個開關做成搜索器視窗上方的一排圖示按鈕。
 /// 機制：讀取目前設定（<see cref="ContentsFinder"/> 結構 + UiConfig），呼叫遊戲自己的
 /// 「套用搜索器設定」函式送出（與原生設定視窗按確定同一條路徑），不寫任何記憶體、不做 patch。
 /// UI 走 ImGui 疊圖（不注入原生節點），tooltip 文字全部取自 Lumina Addon 表（台服自帶繁中）。
@@ -19,7 +19,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class OptimizedDutyFinderSetting : TcModule
 {
     public override string InternalName => "OptimizedDutyFinderSetting";
-    public override string DisplayName => "任務搜索器設置最佳化";
+    public override string DisplayName => "任務搜尋器設定一鍵切換";
 
     public override string Description =>
         "在任務搜索器／討伐殲滅戰搜索器視窗上方直接顯示各項設定的圖示按鈕（中途參戰、解除限制、等級同步、" +

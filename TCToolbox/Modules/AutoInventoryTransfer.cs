@@ -20,7 +20,7 @@ using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 自動物品頁面轉移：按住指定鍵右鍵點物品，直接把它搬到對應的另一個頁面。
+/// 右鍵快速搬移道具：按住指定鍵右鍵點物品，直接把它搬到對應的另一個頁面。
 /// 零封包偽造、不寫記憶體、不做 patch。
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe partial class AutoInventoryTransfer : TcModule
 {
     public override string InternalName => "AutoInventoryTransfer";
-    public override string DisplayName => "自動物品頁面轉移";
+    public override string DisplayName => "右鍵快速搬移道具";
 
     public override string Description =>
         "按住指定鍵右鍵點物品，直接把它搬去對應頁面：背包⇄僱員、背包⇄公會儲物櫃、背包⇄陸行鳥鞍袋、" +

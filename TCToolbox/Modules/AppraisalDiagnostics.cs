@@ -27,7 +27,7 @@ public sealed unsafe class AppraisalDiagnostics : TcModule
     public const string ModuleInternalName = "AppraisalDiagnostics";
 
     public override string InternalName => ModuleInternalName;
-    public override string DisplayName => "寶藏鑑定紀錄（只記錄）";
+    public override string DisplayName => "寶藏鑑定紀錄（開發用）";
 
     public override string Description =>
         "只記錄、不操作：深層迷宮寶藏（死者宮殿／天之御柱／正統優雷卡）等鑑定相關的視窗出現時，" +

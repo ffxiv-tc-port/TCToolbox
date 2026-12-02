@@ -10,7 +10,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 僱員存取加速：在背包／僱員背包的道具右鍵選單補上「同款一次全部寄放／取回」。
+/// 僱員：同款道具一次存取：在背包／僱員背包的道具右鍵選單補上「同款一次全部寄放／取回」。
 /// 走遊戲自己的僱員道具命令（<see cref="RetainerItemTransfer"/>），一次一格、逐格送到伺服器。
 /// 零封包偽造、零記憶體 patch。參考 DailyRoutines <c>FastRetainerStore</c> 重寫。
 /// </summary>
@@ -23,7 +23,7 @@ public sealed unsafe class FastRetainerStore : TcModule
 {
     public override string InternalName => "FastRetainerStore";
 
-    public override string DisplayName => "僱員存取加速（同款全部）";
+    public override string DisplayName => "僱員：同款道具一次存取";
 
     public override string Description =>
         "同時開著背包與僱員背包時，對道具按右鍵會多出「同款一次全部寄放／取回」。" +

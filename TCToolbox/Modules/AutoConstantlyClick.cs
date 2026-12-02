@@ -22,7 +22,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class AutoConstantlyClick : TcModule
 {
     public override string InternalName => "AutoConstantlyClick";
-    public override string DisplayName => "自動重複點擊";
+    public override string DisplayName => "快速鍵長按連發";
 
     public override string Description =>
         "長按任一快捷欄按鍵（滑鼠點住或鍵盤按住）時，自動以設定的間隔重複觸發該按鍵，不必連續手動點擊。" +

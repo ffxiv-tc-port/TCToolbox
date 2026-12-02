@@ -16,7 +16,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 深宮寶箱鎖定：一顆熱鍵（或一個指令）把最近的寶箱設成目標；另可選「新寶箱出現就自動鎖定」。
+/// 深層迷宮：選中最近寶箱：一顆熱鍵（或一個指令）把最近的寶箱設成目標；另可選「新寶箱出現就自動鎖定」。
 /// </summary>
 /// <remarks>
 /// 🔴 <b>絕不跨幀保存原生指標。</b>掃描與設定目標在同一幀內完成；自動模式記的是
@@ -30,7 +30,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
 
     public override string InternalName => "DeepDungeonChestTarget";
 
-    public override string DisplayName => "深宮寶箱鎖定";
+    public override string DisplayName => "深層迷宮：選中最近寶箱";
 
     public override string Description =>
         $"深宮（死者宮殿／天之御柱／正統優雷卡／巡禮道）裡按一下就把最近的寶箱設成目標。" +

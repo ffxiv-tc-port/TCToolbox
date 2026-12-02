@@ -359,7 +359,7 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         if (Config.ModifierKeyCode == 0) return;
 
-        // 交易視窗開著時右鍵屬於「快速交易」，同一顆鍵不兩邊都接。
+        // 交易視窗開著時右鍵屬於「交易視窗右鍵放入道具」，同一顆鍵不兩邊都接。
         if (Svc.Condition[ConditionFlag.TradeOpen]) return;
 
         if (!CommonNativeReady(userAction: true)) return;

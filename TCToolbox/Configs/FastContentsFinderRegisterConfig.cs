@@ -15,7 +15,7 @@ public sealed class FavoriteDuty
     public string Name { get; set; } = string.Empty;
 }
 
-/// <summary>任務搜尋器快速登記。</summary>
+/// <summary>任務搜尋器常用副本面板。</summary>
 public sealed class FastContentsFinderRegisterConfig
 {
     /// <summary>是否在任務搜尋器旁顯示快速登記面板。</summary>

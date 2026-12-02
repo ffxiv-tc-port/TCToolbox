@@ -11,7 +11,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 商店介面預設值。目前只有一項：<b>軍票商店開啟時自動切到指定分頁</b>。
+/// 軍票交換所預設分頁。目前只有一項：<b>軍票商店開啟時自動切到指定分頁</b>。
 /// </summary>
 /// <remarks>
 /// 🔴 <b>與公會儲物櫃那個模組的關鍵差異：這裡不寫死節點 id。</b>
@@ -24,13 +24,13 @@ namespace TCToolbox.Modules;
 public sealed unsafe class ShopDefaults : TcModule
 {
     public override string InternalName => "ShopDefaults";
-    public override string DisplayName => "商店介面預設值";
+    public override string DisplayName => "軍票交換所預設分頁";
 
     public override string Description =>
         "開啟軍票商店（軍票交換）時自動切到你指定的分頁。走的是視窗上原生的分頁按鈕，" +
         "跟自己動手點一樣。預設「不切換」＝維持遊戲原本的行為。";
 
-    public override ModuleCategory Category => ModuleCategory.Inventory;
+    public override ModuleCategory Category => ModuleCategory.Company;
 
     public override bool HasConfigUI => true;
 

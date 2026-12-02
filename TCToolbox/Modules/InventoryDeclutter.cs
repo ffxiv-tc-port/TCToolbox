@@ -21,7 +21,7 @@ public sealed class InventoryDeclutter : TcModule
 {
     public override string InternalName => "InventoryDeclutter";
 
-    public override string DisplayName => "背包一鍵清倉";
+    public override string DisplayName => "背包一鍵收納";
 
     public override string Description =>
         "按一顆按鈕，依序跑完「陸行鳥鞍囊：寄放重複道具」與「收藏櫃：可收納裝備一鍵存入」，" +
@@ -144,7 +144,7 @@ public sealed class InventoryDeclutter : TcModule
 
         var where = RoundProgressText;
         RequestRoundStop();
-        return $"背包一鍵清倉（已要求中止於{where}）";
+        return $"背包一鍵收納（已要求中止於{where}）";
     }
 
     protected override void OnDisable()

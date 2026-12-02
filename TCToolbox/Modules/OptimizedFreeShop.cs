@@ -15,7 +15,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 報酬界面最佳化：在「報酬」視窗（FreeShop）上加一排一鍵領取按鈕，並在領取時自動按掉確認對話框。
+/// 報酬視窗一鍵領取：在「報酬」視窗（FreeShop）上加一排一鍵領取按鈕，並在領取時自動按掉確認對話框。
 /// 機制：直接讀 addon 自己的 AtkValues 取得清單（第 3 格＝筆數、第 65 格起＝各筆的道具 ID），
 /// 領取用 <c>AgentFreeShop</c> 的 ReceiveEvent——與點擊清單項目同一條路徑。
 /// 不 hook、不寫記憶體、不做 patch。
@@ -24,7 +24,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class OptimizedFreeShop : TcModule
 {
     public override string InternalName => "OptimizedFreeShop";
-    public override string DisplayName => "報酬界面最佳化";
+    public override string DisplayName => "報酬視窗一鍵領取";
 
     public override string Description =>
         "開啟「報酬」視窗時，上方會多出一排依職業分類的一鍵領取按鈕（該職業的裝備一次領完），" +

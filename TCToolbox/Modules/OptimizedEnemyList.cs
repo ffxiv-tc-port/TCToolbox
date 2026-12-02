@@ -14,7 +14,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 敵對列表界面最佳化：在敵對列表每一列的**外側**疊上體力數值／百分比、詠唱剩餘秒數，
+/// 敵對列表顯示體力與詠唱：在敵對列表每一列的**外側**疊上體力數值／百分比、詠唱剩餘秒數，
 /// 以及「這隻正在打你」的標示。
 /// 版面原則：疊圖只畫在整列矩形之外（預設右側），不覆蓋原生的名稱、體力條、體力%與詠唱列。
 /// ⚠️ 刻意不抄 DR 原版的 3 個 MemoryPatch（改寫遊戲程式碼，屬紅線）：本模組只顯示已存在的資訊，
@@ -24,7 +24,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class OptimizedEnemyList : TcModule
 {
     public override string InternalName => "OptimizedEnemyList";
-    public override string DisplayName => "敵對列表界面最佳化";
+    public override string DisplayName => "敵對列表顯示體力與詠唱";
 
     public override string Description =>
         "在敵對列表每列的外側顯示體力數值／百分比與詠唱剩餘秒數，並標示哪一隻正以你為目標。" +

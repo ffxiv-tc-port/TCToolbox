@@ -1,6 +1,6 @@
 namespace TCToolbox;
 
-/// <summary>僱員存取加速（同款全部）。</summary>
+/// <summary>僱員：同款道具一次存取。</summary>
 public sealed class FastRetainerStoreConfig
 {
     /// <summary>每搬一格之間的最短間隔（毫秒）。每一格都是真的送到伺服器的命令。</summary>

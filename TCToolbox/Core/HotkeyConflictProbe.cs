@@ -140,12 +140,12 @@ public static class HotkeyConflictProbe
 
         new("TC Toolbox", string.Empty,
             ["InventoryTransfer", "ModifierKeyCode"],
-            "背包快速搬運", Trigger: HotkeyTrigger.WithAction,
+            "右鍵快速搬移道具", Trigger: HotkeyTrigger.WithAction,
             InMemory: () => Plugin.Instance?.Config.InventoryTransfer.ModifierKeyCode),
 
         new("TC Toolbox", string.Empty,
             ["QuickTrade", "ModifierKeyCode"],
-            "快速交易", Trigger: HotkeyTrigger.WithAction,
+            "交易視窗右鍵放入道具", Trigger: HotkeyTrigger.WithAction,
             InMemory: () => Plugin.Instance?.Config.QuickTrade.ModifierKeyCode),
     ];
 

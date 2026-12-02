@@ -29,7 +29,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
 {
     public override string InternalName => "NearbyOnMinimap";
 
-    public override string DisplayName => "附近的寶箱與風脈泉顯示到小地圖";
+    public override string DisplayName => "寶箱與風脈泉顯示到小地圖";
 
     public override string Description =>
         "把在場的寶箱（含深宮的銅／銀／金寶箱）與還沒共鳴的風脈泉，畫成小地圖上的圓點，"

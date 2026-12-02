@@ -28,7 +28,7 @@ public sealed class QuestionableStepOnMappy : TcModule
 {
     public override string InternalName => "QuestionableStepOnMappy";
 
-    public override string DisplayName => "任務進度顯示到地圖與資訊列";
+    public override string DisplayName => "Questionable 步驟顯示到地圖";
 
     public override string Description =>
         "Questionable 在跑任務時，把它「目前這一步要去哪裡」畫成 Mappy 地圖上的一個標記，"

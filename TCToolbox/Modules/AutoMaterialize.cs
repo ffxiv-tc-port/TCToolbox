@@ -14,7 +14,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 自動精製魔晶石：開著「精製魔晶石」視窗按開始後，把背包＋兵裝庫裡所有精鍊度 100% 的裝備
+/// 一鍵精製魔晶石：開著「精製魔晶石」視窗按開始後，把背包＋兵裝庫裡所有精鍊度 100% 的裝備
 /// 一件一件精製完。
 /// 機制：呼叫遊戲自己的精製函式（與點擊清單同一條路徑，回傳碼直接當成功判定），
 /// 精製確認對話框在流程進行中自動確認。零 hook、不寫記憶體、不做 patch。
@@ -23,7 +23,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class AutoMaterialize : TcModule
 {
     public override string InternalName => "AutoMaterialize";
-    public override string DisplayName => "自動精製魔晶石";
+    public override string DisplayName => "一鍵精製魔晶石";
 
     public override string Description =>
         "開啟「精製魔晶石」視窗後會出現一鍵按鈕：自動把背包與兵裝庫裡精鍊度已滿的裝備逐件精製，" +

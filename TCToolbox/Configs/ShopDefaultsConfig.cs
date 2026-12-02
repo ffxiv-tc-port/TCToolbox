@@ -1,6 +1,6 @@
 namespace TCToolbox;
 
-/// <summary>商店介面預設值。</summary>
+/// <summary>軍票交換所預設分頁。</summary>
 public sealed class ShopDefaultsConfig
 {
     /// <summary>

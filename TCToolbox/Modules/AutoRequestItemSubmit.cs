@@ -31,7 +31,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class AutoRequestItemSubmit : TcModule
 {
     public override string InternalName => "AutoRequestItemSubmit";
-    public override string DisplayName => "自動繳交道具";
+    public override string DisplayName => "任務道具自動交出";
 
     public override string Description =>
         "任務交付視窗開啟時，自動把要求的道具填進格子並按下交出（含優質道具的確認框）。" +

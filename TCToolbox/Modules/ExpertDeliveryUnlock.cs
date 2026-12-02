@@ -9,7 +9,7 @@ using TCToolbox.Core;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 稀有品繳交解鎖：打開「籌備任務」視窗時，把遊戲判定的軍銜解鎖旗標覆寫成「已解鎖」，
+/// 籌備稀有品分頁解鎖：打開「籌備任務」視窗時，把遊戲判定的軍銜解鎖旗標覆寫成「已解鎖」，
 /// 讓軍銜不足時也能打開籌備稀有品分頁。開啟本模組後，每次清單打開（含每繳交一件後遊戲自己重開）都補寫一次；關掉即停。
 /// </summary>
 /// <remarks>
@@ -21,7 +21,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class ExpertDeliveryUnlock : TcModule
 {
     public override string InternalName => "ExpertDeliveryUnlock";
-    public override string DisplayName => "稀有品繳交解鎖";
+    public override string DisplayName => "籌備稀有品分頁解鎖";
 
     public override string Description =>
         "軍銜不足時也能打開籌備稀有品分頁：打開籌備任務視窗時把軍銜解鎖旗標覆寫成已解鎖" +

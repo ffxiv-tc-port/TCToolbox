@@ -21,7 +21,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class FastContentsFinderRegister : TcModule
 {
     public override string InternalName => "FastContentsFinderRegister";
-    public override string DisplayName => "任務搜尋器快速登記";
+    public override string DisplayName => "任務搜尋器常用副本面板";
 
     public override string Description =>
         "在任務搜尋器旁顯示一個小面板：一鍵把搜尋器開到目前選取的副本，或你收藏的常用副本。" +

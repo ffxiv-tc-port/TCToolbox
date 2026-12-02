@@ -12,7 +12,7 @@ using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 快速交易：交易視窗開著時，按住指定鍵右鍵點背包道具，自動選右鍵選單的「交易」。
+/// 交易視窗右鍵放入道具：交易視窗開著時，按住指定鍵右鍵點背包道具，自動選右鍵選單的「交易」。
 /// </summary>
 /// <remarks>
 /// 契約：由使用者那一下右鍵觸發；當幀送不出去只記容器＋格號＋道具 id，<see cref="RetryWindowMs"/> 內
@@ -23,7 +23,7 @@ namespace TCToolbox.Modules;
 public sealed unsafe class QuickTrade : TcModule
 {
     public override string InternalName => "QuickTrade";
-    public override string DisplayName => "快速交易";
+    public override string DisplayName => "交易視窗右鍵放入道具";
 
     public override string Description =>
         "和別人的交易視窗開著、而且還在挑選交易物品時，按住指定鍵再右鍵點背包裡的道具，" +
@@ -406,7 +406,7 @@ public sealed unsafe class QuickTrade : TcModule
             "用法：和對方開好交易視窗後，按住觸發鍵，右鍵點背包裡的道具，就會自動選「交易」放進視窗。"
             + "只在還沒按「確定條件」的挑選階段有效；鎖定之後不動作。\n"
             + "右鍵時除了觸發鍵還按著別的 Shift／Ctrl／Alt 就不動作。"
-            + "交易視窗開著時，「自動物品頁面轉移」不會動作，所以兩者可以設成同一顆鍵。");
+            + "交易視窗開著時，「右鍵快速搬移道具」不會動作，所以兩者可以設成同一顆鍵。");
         ImGui.TextColored(new System.Numerics.Vector4(1f, 0.8f, 0.35f, 1f),
                           "⚠ 觸發鍵請避開 Marketbuddy「快速上架」與 AutoRetainer「快速販賣」使用的鍵。");
     }
