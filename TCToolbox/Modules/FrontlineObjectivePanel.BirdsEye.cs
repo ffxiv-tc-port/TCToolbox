@@ -7,13 +7,15 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Config;
 using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
+using BattalionRow = Lumina.Excel.Sheets.Battalion;
 using CSCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 
 namespace TCToolbox.Modules;
 
 // 本檔：面板裡的俯視小圖（鳥瞰圖）。
-// - 玩家位置每 250 ms 在框架執行緒（Draw）重掃一次物件表、只抄值（座標、Battalion、敵對旗標）；繪製用這份快照。
+// - 玩家位置每 250 ms 在框架執行緒（Draw）重掃一次物件表、只抄值（座標、Battalion、敵對旗標、Battalion 表的敵我）；繪製用這份快照。
 // - 隊伍＝CharacterData.Battalion 相對自己那組的起始值（FrontlineTeamRules）；判不出就畫灰色並在列上標「?」。
+// - 判不出隊伍時霧的敵人備援＝遊戲 Battalion 表判敵對 或 敵對旗標亮（兩者聯集，不比舊版少算）。
 // - 範圍、隊伍、領先、倍率全在 Core/FrontlineBirdsEye.cs，敵人密度霧在 Core/FrontlineEnemyFog.cs（純類別，離線探針）。
 // - 霧只在玩家快照更新時重算；只算物件表裡看得到的敵人（太遠的遊戲不載入），所以圖例上直接寫「附近」與人數。
 public sealed partial class FrontlineObjectivePanel
@@ -24,16 +26,21 @@ public sealed partial class FrontlineObjectivePanel
 
     private readonly FrontlineEnemyFog fog = new();
 
-    // 霧和玩家點同一組陣營色；靠敵對旗標算進來、判不出隊伍的用灰色。
+    // 霧和玩家點同一組陣營色；判不出隊伍、靠敵對判定算進來的用灰色。
     private readonly Vector3[] fogPalette = BuildFogPalette();
 
     /// <summary>圖例上各隊一段（含分隔號），沒有人的那隊是 null；重算霧時才組字串。</summary>
     private readonly string?[] fogLegendParts = new string?[FrontlineEnemyFog.Channels];
 
-    /// <summary>進場多久後才寫每場那行診斷：備戰階段大家都還在自己的基地，人數與分數都還沒意義。</summary>
-    private const double SummaryDelaySeconds = 90;
+    /// <summary>開戰後多久才寫每場那行診斷：開戰前大家都還在自己的基地，敵隊沒載入、人數與分數都還沒意義。</summary>
+    private const double SummaryAfterStartSeconds = 30;
 
-    private readonly record struct PlayerDot(Vector2 Pos, byte Battalion, bool Hostile);
+    /// <summary>一直沒看到開戰訊號時，第一次畫圖後最多等這麼久就照樣寫，並在行內註明。</summary>
+    private const double SummaryNoStartSeconds = 300;
+
+    /// <param name="Flag">CharacterData 的敵對旗標（＝Dalamud StatusFlags.Hostile 同一個位元）。</param>
+    /// <param name="TableHostile">遊戲 Battalion 表判自己對他敵對；null＝表沒載入或在表外。</param>
+    private readonly record struct PlayerDot(Vector2 Pos, byte Battalion, bool Flag, bool? TableHostile);
 
     private readonly List<PlayerDot> players = [];
     private readonly FrontlineViewArea viewArea = new();
@@ -42,7 +49,10 @@ public sealed partial class FrontlineObjectivePanel
     private byte? selfBattalion;
     private FrontlineMap viewMap = FrontlineMap.None;
     private double matchSeenAt = -1;
+    private double startedSeenAt = -1;
     private bool loggedSummary;
+    private BattalionTable? battalionTable;
+    private bool battalionTableTried;
     private bool loggedGrowth;
 
     /// <summary>第一次畫圖起多久快照仍一直是 0 人就寫一行「不該發生」。</summary>
@@ -91,6 +101,7 @@ public sealed partial class FrontlineObjectivePanel
         Array.Clear(fogLegendParts);
         viewMap = FrontlineMap.None;
         matchSeenAt = -1;
+        startedSeenAt = -1;
         loggedSummary = false;
         loggedGrowth = false;
     }
@@ -131,7 +142,9 @@ public sealed partial class FrontlineObjectivePanel
         }
 
         var localId = local.EntityId;
-        selfBattalion = ((CSCharacter*)local.Address)->CharacterData.Battalion;
+        var self = ((CSCharacter*)local.Address)->CharacterData.Battalion;
+        selfBattalion = self;
+        var table = GetBattalionTable();
 
         foreach (var o in Svc.Objects.PlayerObjects)
         {
@@ -164,7 +177,8 @@ public sealed partial class FrontlineObjectivePanel
             }
 
             var pos = o.Position;
-            players.Add(new PlayerDot(new Vector2(pos.X, pos.Z), ch->CharacterData.Battalion, ch->IsHostile));
+            var battalion = ch->CharacterData.Battalion;
+            players.Add(new PlayerDot(new Vector2(pos.X, pos.Z), battalion, ch->IsHostile, table?.Hostile(self, battalion)));
             lastScan.Kept++;
         }
     }
@@ -177,7 +191,7 @@ public sealed partial class FrontlineObjectivePanel
         var battalionBase = selfBattalion is { } sb ? FrontlineTeamRules.BattalionBase(sb) : null;
         var selfTeam = selfBattalion is { } sb2 ? FrontlineTeamRules.TeamOf(sb2, battalionBase) : -1;
         foreach (var p in players)
-            fog.Add(p.Pos, FrontlineEnemyFog.EnemyChannel(p.Battalion, p.Hostile, battalionBase, selfTeam));
+            fog.Add(p.Pos, FrontlineEnemyFog.EnemyChannel(p.Battalion, p.TableHostile == true || p.Flag, battalionBase, selfTeam));
 
         fog.Finish(fogPalette);
         var first = true;
@@ -195,6 +209,60 @@ public sealed partial class FrontlineObjectivePanel
             first = false;
         }
     }
+
+    /// <summary>每個模組實例只讀一次；讀不到或格式不對就回 null（備援退回只看敵對旗標），並寫一行原因。</summary>
+    private BattalionTable? GetBattalionTable()
+    {
+        if (battalionTableTried)
+            return battalionTable;
+        battalionTableTried = true;
+        try
+        {
+            var sheet = Svc.Data.GetExcelSheet<BattalionRow>();
+            var t = new BattalionTable(BattalionColumns);
+            foreach (var row in sheet)
+            {
+                for (var c = 0; c < BattalionColumns; c++)
+                    t.Set((int)row.RowId, c, BattalionColumn(row, c));
+            }
+
+            if (!t.LooksLikeFrontline())
+            {
+                Svc.Log.Information($"[{ModuleInternalName}] 鳥瞰圖：Battalion 表讀到的內容不是預期的三隊互相敵對（{sheet.Count} 列），不拿來判敵我；判不出隊伍時只看敵對旗標。");
+                return null;
+            }
+
+            battalionTable = t;
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Information($"[{ModuleInternalName}] 鳥瞰圖：讀不到 Battalion 表，判不出隊伍時只看敵對旗標：{ex.Message}");
+        }
+
+        return battalionTable;
+    }
+
+    private const int BattalionColumns = 15;
+
+    private static bool BattalionColumn(in BattalionRow r, int c) => c switch
+    {
+        0 => r.Unknown0,
+        1 => r.Unknown1,
+        2 => r.Unknown2,
+        3 => r.Unknown3,
+        4 => r.Unknown4,
+        5 => r.Unknown5,
+        6 => r.Unknown6,
+        7 => r.Unknown7,
+        8 => r.Unknown8,
+        9 => r.Unknown9,
+        10 => r.Unknown10,
+        11 => r.Unknown11,
+        12 => r.Unknown12,
+        13 => r.Unknown13,
+        14 => r.Unknown14,
+        _ => false,
+    };
 
     private static Vector3[] BuildFogPalette()
     {
@@ -230,7 +298,7 @@ public sealed partial class FrontlineObjectivePanel
         }
 
         UiHelperTooltip("霧照陣營顏色（和玩家點同色）標出敵人聚集的地方，人越多越濃；兩隊交戰的地方顏色混在一起。\n"
-            + "灰色＝判不出隊伍、靠遊戲的敵對標記算進來的敵人。我方不算，倒下的不算。\n"
+            + "灰色＝判不出隊伍、靠遊戲的敵我設定算進來的敵人。我方不算，倒下的不算。\n"
             + "只算遊戲有載入的敵人：太遠的玩家不會載入，沒有霧不代表那裡沒有敵人。");
     }
 
@@ -456,28 +524,51 @@ public sealed partial class FrontlineObjectivePanel
         var now = Now;
         if (matchSeenAt < 0)
             matchSeenAt = now;
-        if (now - matchSeenAt < SummaryDelaySeconds || players.Count == 0)
+        // 開戰＝Dalamud DutyState 的任務開始（TataruPraise「任務開始」同一個來源；中途加入時它改看進入戰鬥）。
+        if (startedSeenAt < 0 && Svc.DutyState.IsDutyStarted)
+            startedSeenAt = now;
+        var started = startedSeenAt >= 0;
+        if (started ? now - startedSeenAt < SummaryAfterStartSeconds : now - matchSeenAt < SummaryNoStartSeconds)
+            return;
+        if (players.Count == 0)
             return;
         loggedSummary = true;
 
         var counts = new int[4];
-        var mismatch = 0;
+        int tableHostile = 0, tableFriendly = 0, tableUnknown = 0, flagOnHostile = 0, flagOnFriendly = 0;
         var byBattalion = new SortedDictionary<byte, int>();
         foreach (var p in players)
         {
             var team = FrontlineTeamRules.TeamOf(p.Battalion, battalionBase);
             counts[team >= 0 ? team : 3]++;
             byBattalion[p.Battalion] = byBattalion.GetValueOrDefault(p.Battalion) + 1;
-            if (selfBattalion is { } sb && (p.Battalion != sb) != p.Hostile)
-                mismatch++;
+            switch (p.TableHostile)
+            {
+                case true:
+                    tableHostile++;
+                    if (p.Flag)
+                        flagOnHostile++;
+                    break;
+                case false:
+                    tableFriendly++;
+                    if (p.Flag)
+                        flagOnFriendly++;
+                    break;
+                default:
+                    tableUnknown++;
+                    break;
+            }
         }
+
+        var flagCheck = HostileFlagCheck.Describe(tableHostile, tableFriendly, tableUnknown, flagOnHostile, flagOnFriendly);
+        var timing = started ? $"開戰後 {now - startedSeenAt:0} 秒" : $"沒看到開戰訊號（第一次畫圖後 {now - matchSeenAt:0} 秒）";
 
         var leaders = Enumerable.Range(0, 3).Where(t => (leaderMask & (1 << t)) != 0).Select(FrontlineObjectiveTracker.TeamName).ToList();
         var gc = Svc.PlayerState.GrandCompany.RowId;
         var gcFree = Svc.GameConfig.TryGet(UiConfigOption.PvPFrontlinesGCFree, out uint free) ? free.ToString() : "?";
         Svc.Log.Information(
-            $"[{ModuleInternalName}] 鳥瞰圖：本場（{territory}，{map}）自己 Battalion {selfBattalion?.ToString() ?? "?"}、起始值 {battalionBase?.ToString() ?? "?"}（我方 {FrontlineObjectiveTracker.TeamName(selfTeam)}）；"
-            + $"其他玩家 {players.Count} 人，Battalion 分布 {string.Join(" ", byBattalion.Select(kv => $"{kv.Key}:{kv.Value}"))}，與敵對旗標對不上 {mismatch} 人；"
+            $"[{ModuleInternalName}] 鳥瞰圖：本場（{territory}，{map}）{timing}；自己 Battalion {selfBattalion?.ToString() ?? "?"}、起始值 {battalionBase?.ToString() ?? "?"}（我方 {FrontlineObjectiveTracker.TeamName(selfTeam)}）；"
+            + $"其他玩家 {players.Count} 人，Battalion 分布 {string.Join(" ", byBattalion.Select(kv => $"{kv.Key}:{kv.Value}"))}，{flagCheck}；"
             + $"各隊 黑渦團 {counts[0]}・雙蛇黨 {counts[1]}・不滅隊 {counts[2]}・不明 {counts[3]}；分數 {string.Join("/", scoreCopy)}（勝利 {winScore}），領先 {(leaders.Count > 0 ? string.Join("、", leaders) : "無")}；"
             + $"範圍 X {viewArea.Min.X:0}～{viewArea.Max.X:0}、Z {viewArea.Min.Y:0}～{viewArea.Max.Y:0}（擴大過：{(viewArea.Grown ? "是" : "否")}）；倍率 領先敵隊 {Config.LeaderEnemyScale:0.##}、中立 {Config.NeutralObjectiveScale:0.##}；"
             + $"大國防聯軍 {gc}、前線不限國防聯軍設定 {gcFree}；敵人密度霧 {(Config.ShowEnemyFog ? $"開，算進 {fog.EnemyCount} 名敵人（黑渦團 {fog.CountOf(0)}・雙蛇黨 {fog.CountOf(1)}・不滅隊 {fog.CountOf(2)}・不明 {fog.CountOf(3)}）" : "關")}；"

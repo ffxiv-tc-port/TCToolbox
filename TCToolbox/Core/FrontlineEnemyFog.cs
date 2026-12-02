@@ -31,7 +31,7 @@ public sealed class FrontlineEnemyFog
     /// <summary>淡到看不出來的尾巴直接當 0，少畫幾格。</summary>
     public const float MinAlpha = 0.02f;
 
-    /// <summary>密度通道：0..2＝黑渦團／雙蛇黨／不滅隊，3＝判不出隊伍、靠敵對旗標算進來的。</summary>
+    /// <summary>密度通道：0..2＝黑渦團／雙蛇黨／不滅隊，3＝判不出隊伍、靠呼叫端的敵對判定算進來的。</summary>
     public const int Channels = 4;
 
     public const int UnknownChannel = 3;
@@ -56,7 +56,7 @@ public sealed class FrontlineEnemyFog
     public bool Any { get; private set; }
 
     /// <summary>
-    /// 敵人＝隊伍判得出來而且不是我方（回傳該隊 0..2）；自己或對方的隊伍判不出來時改看遊戲的敵對旗標（敵對＝<see cref="UnknownChannel"/>）。
+    /// 敵人＝隊伍判得出來而且不是我方（回傳該隊 0..2）；自己或對方的隊伍判不出來時改看呼叫端給的敵對判定 hostile（敵對＝<see cref="UnknownChannel"/>）。
     /// </summary>
     /// <returns>-1＝不算敵人。</returns>
     public static int EnemyChannel(byte battalion, bool hostile, int? battalionBase, int selfTeam)

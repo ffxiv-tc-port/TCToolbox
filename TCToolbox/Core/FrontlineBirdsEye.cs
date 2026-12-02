@@ -160,3 +160,67 @@ public static class FrontlineTeamRules
         return (c, c != p);
     }
 }
+
+/// <summary>
+/// 遊戲的 Battalion 表：列＝自己的 Battalion、欄＝對方的，true＝互相敵對（台服表對稱）。
+/// 前線判敵我的備援用這張表，不只靠 CharacterData 的敵對旗標：那個旗標在台服前線實測對敵隊玩家都是 false。
+/// </summary>
+public sealed class BattalionTable
+{
+    private readonly bool?[] cells;
+
+    public BattalionTable(int size)
+    {
+        Size = Math.Max(size, 0);
+        cells = new bool?[Size * Size];
+    }
+
+    public int Size { get; }
+
+    public void Set(int self, int other, bool hostile)
+    {
+        if ((uint)self < (uint)Size && (uint)other < (uint)Size)
+            cells[(self * Size) + other] = hostile;
+    }
+
+    /// <returns>null＝表外或那格沒載入。</returns>
+    public bool? Hostile(byte self, byte other) =>
+        self < Size && other < Size ? cells[(self * Size) + other] : null;
+
+    /// <summary>三隊（0..2）彼此敵對、對自己友好；不符＝讀到的表不是預期的格式，不該拿來判敵我。</summary>
+    public bool LooksLikeFrontline()
+    {
+        for (byte a = 0; a < 3; a++)
+        {
+            for (byte b = 0; b < 3; b++)
+            {
+                if (Hostile(a, b) != (a != b))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+/// <summary>每場摘要裡「Battalion 表 vs 遊戲敵對旗標」的交叉檢查；計數只算有載入、沒倒下的其他玩家。</summary>
+public static class HostileFlagCheck
+{
+    /// <param name="tableHostile">表判敵對的人數。</param>
+    /// <param name="tableFriendly">表判友好的人數。</param>
+    /// <param name="tableUnknown">表裡查不到（表沒載入或 Battalion 在表外）的人數，不參與比對。</param>
+    /// <param name="flagOnHostile">表判敵對、旗標也亮的人數。</param>
+    /// <param name="flagOnFriendly">表判友好、旗標卻亮的人數。</param>
+    public static string Describe(int tableHostile, int tableFriendly, int tableUnknown, int flagOnHostile, int flagOnFriendly)
+    {
+        var unknown = tableUnknown > 0 ? $"（表裡查不到 {tableUnknown} 人，不比對）" : string.Empty;
+        if (tableHostile + tableFriendly == 0)
+            return $"敵對旗標未比對：沒有 Battalion 表判得出敵我的玩家{unknown}";
+        if (tableHostile == 0)
+            return $"敵對旗標未比對：附近沒有表判為敵對的玩家（友好 {tableFriendly} 人中旗標亮 {flagOnFriendly} 人）{unknown}";
+        // 旗標在敵人身上一次都沒亮＝它在這裡不表示敵對；硬比只會把整個敵隊算成對不上。
+        if (flagOnHostile == 0)
+            return $"敵對旗標不可用、未比對（表判敵對 {tableHostile} 人全部沒亮；友好 {tableFriendly} 人中亮 {flagOnFriendly} 人）{unknown}";
+        return $"與敵對旗標對不上 {tableHostile - flagOnHostile + flagOnFriendly} 人（表判敵對 {tableHostile}、友好 {tableFriendly}）{unknown}";
+    }
+}
