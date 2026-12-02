@@ -112,6 +112,9 @@ public sealed class DailyDutyTodo : TcModule
     /// <summary>上次以 Information 記下「已連上」的版本；0＝啟用後還沒記過，或記下斷線之後還沒重新連上。</summary>
     private int announcedVersion;
 
+    /// <summary>換角／重新登入後連回同一版本的次數，每小時一行 Debug 彙總。</summary>
+    private readonly LogTally reconnectTally = new(60 * 60_000);
+
     private readonly List<TodoEntry> entries = [];
 
     /// <summary>有啟用、但 DailyDuty 不知道狀態的任務。對方第 2 版或端點問不到時恆為空。</summary>
@@ -231,6 +234,7 @@ public sealed class DailyDutyTodo : TcModule
         availability = Availability.NotPolled;
         apiVersion = 0;
         announcedVersion = 0;
+        reconnectTally.Reset();
         entries.Clear();
         unknownEntries.Clear();
         travelRunning = false;
@@ -295,6 +299,9 @@ public sealed class DailyDutyTodo : TcModule
         WatchOwnTrip();
 
         var now = Environment.TickCount64;
+        if (reconnectTally.TryFlush(now, out var reconnects))
+            Svc.Log.Debug($"[DailyDutyTodo] 重新登入後連回 DailyDuty 狀態介面（同一版本）：{reconnects}");
+
         if (now - lastPollTick < PollIntervalMs) return;
         lastPollTick = now;
 
@@ -597,7 +604,7 @@ public sealed class DailyDutyTodo : TcModule
     /// <summary>更新可用狀態；只在轉換的那一刻寫一行記錄（未登入那一格不寫，登入登出太頻繁）。</summary>
     /// <remarks>
     /// 「已連上」只在啟用後第一次連上、記下斷線之後重新連上，或版本改變時寫 Information；
-    /// 換角／重新登入回到同一版本只寫 Debug（逐角色換角時每次登入都會走到這裡）。
+    /// 換角／重新登入回到同一版本只計數、每小時一行 Debug 彙總（多角色模式約每分鐘換角一次，每次登入都會走到這裡）。
     /// </remarks>
     private void SetAvailability(Availability state, int version)
     {
@@ -622,7 +629,7 @@ public sealed class DailyDutyTodo : TcModule
                 Svc.Log.Information($"[DailyDutyTodo] 已連上 DailyDuty 狀態介面第 {version} 版。");
                 break;
             case Availability.Ready:
-                Svc.Log.Debug($"[DailyDutyTodo] 重新登入後連回 DailyDuty 狀態介面第 {version} 版。");
+                reconnectTally.Add($"第 {version} 版", Environment.TickCount64);
                 break;
         }
     }
