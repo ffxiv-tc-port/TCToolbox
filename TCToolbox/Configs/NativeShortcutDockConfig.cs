@@ -20,7 +20,7 @@ public sealed class DockAnchorConfig
 /// <summary>原生視窗快捷列。</summary>
 public sealed class NativeShortcutDockConfig
 {
-    /// <summary>任務搜尋器下方：AutoDuty。上方是「任務搜索器設置最佳化」、左側是「快速登記」，所以預設放下方。</summary>
+    /// <summary>任務搜尋器下方：AutoDuty。上方是「任務搜尋器設定一鍵切換」、左側是「任務搜尋器常用副本面板」，所以預設放下方。</summary>
     public DockAnchorConfig ContentsFinder { get; set; } = new();
 
     /// <summary>宇宙探索畫面（WKSHud）下方：ICE。</summary>
@@ -35,8 +35,11 @@ public sealed class NativeShortcutDockConfig
     /// <summary>市場布告板（ItemSearch）下方：Marketbuddy。Marketbuddy 自己的買入統計在另一扇 ItemSearchResult 旁。</summary>
     public DockAnchorConfig ItemSearch { get; set; } = new();
 
-    /// <summary>地圖（AreaMap；被 Mappy 接管時是 Mappy 視窗）下方：寶物地圖小幫手。</summary>
+    /// <summary>地圖（AreaMap；被 Mappy 接管時是 Mappy 視窗）下方：寶物地圖小幫手、飛到旗標。</summary>
     public DockAnchorConfig AreaMap { get; set; } = new();
+
+    /// <summary>地圖那條的「飛到旗標」（<c>/vnav flyflag</c>）。預設開，同各視窗的子開關。</summary>
+    public bool AreaMapFlyToFlag { get; set; } = true;
 
     /// <summary>傳送清單（Teleport）下方：換 World、回自宅。Lifestream 的以太之光面板在另一扇 TelepotTown。</summary>
     public DockAnchorConfig Teleport { get; set; } = new();

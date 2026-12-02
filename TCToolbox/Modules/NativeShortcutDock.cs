@@ -28,7 +28,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）；" +
         "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」；" +
         "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」；" +
-        "地圖旁「寶物地圖小幫手」（地圖被 Mappy 接管時改貼在 Mappy 視窗旁）；" +
+        "地圖旁「寶物地圖小幫手」與「飛到旗標」（vnavmesh；旗標要在目前區域，機甲行動期間不出現；地圖被 Mappy 接管時改貼在 Mappy 視窗旁）；" +
         "傳送清單旁「換 World」（開「換 World 與副本區」面板）與「回自宅」（/li home）。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
@@ -78,6 +78,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         IceStart = 4,
         IceStop = 5,
         OpenWorldTravel = 6,
+        FlyToFlag = 7,
     }
 
     /// <param name="Window">哪一條快捷列。</param>
@@ -136,6 +137,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         verbsPolled = false;
         ResetContentsFinder();
         ResetIce();
+        ResetFlyToFlag();
         artisanListRunning = null;
         mapAnchorKind = MapAnchorKind.Unknown;
     }
@@ -289,7 +291,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 DrawMarketbuddyButtons();
                 break;
             case DockWindow.AreaMap:
-                DrawTreasureButtons();
+                DrawMapButtons();
                 break;
             case DockWindow.Teleport:
                 DrawTeleportButtons();
@@ -407,6 +409,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         if (anchorSeenLastFrame[(int)DockWindow.ContentsFinder]) PollContentsFinder();
         if (anchorSeenLastFrame[(int)DockWindow.CosmicHud]) PollIce();
         if (anchorSeenLastFrame[(int)DockWindow.RecipeNote]) PollArtisan();
+        if (anchorSeenLastFrame[(int)DockWindow.AreaMap]) PollFlyToFlag();
     }
 
     private void RefreshRegisteredVerbs()
@@ -433,6 +436,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         all.UnionWith(MarketbuddyVerbs);
         all.UnionWith(TreasureVerbs);
         all.UnionWith(LifestreamHomeVerbs);
+        all.UnionWith(VnavVerbs);
         return [.. all];
     }
 
@@ -455,6 +459,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockAction.OpenWorldTravel:
                 ExecuteOpenWorldTravel(press);
+                break;
+            case DockAction.FlyToFlag:
+                ExecuteFlyToFlag(press);
                 break;
         }
     }
@@ -517,7 +524,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         if (Config.CosmicHud.Enabled) DrawIceScriptConfig();
         DrawAnchorConfig("製作筆記：Artisan、停止清單（清單跑著時）", Config.RecipeNote, "recipe");
         DrawAnchorConfig("市場布告板：Marketbuddy 巡檢視窗、Marketbuddy 設定", Config.ItemSearch, "market");
-        DrawAnchorConfig("地圖：寶物地圖小幫手（XivTreasureParty）", Config.AreaMap, "map");
+        DrawAnchorConfig("地圖：寶物地圖小幫手（XivTreasureParty）、飛到旗標（vnavmesh）", Config.AreaMap, "map");
+        if (Config.AreaMap.Enabled) DrawFlyToFlagConfig();
         DrawAnchorConfig("傳送清單：換 World、回自宅", Config.Teleport, "teleport");
 
         ImGui.Separator();
@@ -537,6 +545,20 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
             Config.DimWhenNotHovered = dim;
             Plugin.Instance.Config.Save();
         }
+    }
+
+    private static void DrawFlyToFlagConfig()
+    {
+        using var indent = ImRaii.PushIndent();
+
+        var fly = Config.AreaMapFlyToFlag;
+        if (ImGui.Checkbox("地圖旁顯示「飛到旗標」##dockFlyFlag", ref fly))
+        {
+            Config.AreaMapFlyToFlag = fly;
+            Plugin.Instance.Config.Save();
+        }
+
+        HelpText.Fold("送出 /vnav flyflag（需要 vnavmesh）。旗標在別的區域、地圖上沒插旗、導航網格還沒載完時按鈕變灰；機甲行動期間不出現。", sameLine: true);
     }
 
     private static void DrawAnchorConfig(string label, DockAnchorConfig cfg, string id)

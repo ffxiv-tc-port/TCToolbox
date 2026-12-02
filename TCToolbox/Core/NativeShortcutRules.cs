@@ -25,6 +25,15 @@ public enum ShortcutCommandCheck
     Ok = 4,
 }
 
+/// <summary>地圖旗標和目前區域的關係。零值是「不知道」：讀不到時不擋按鈕，交給 vnavmesh 自己判斷。</summary>
+public enum FlagPlace
+{
+    Unknown = 0,
+    None = 1,
+    OtherZone = 2,
+    CurrentZone = 3,
+}
+
 /// <summary>機甲行動期間要不要把 ICE 那條藏起來的判斷材料（每一項都是「這一輪讀到的」）。</summary>
 /// <param name="MechaEventCondition">Condition 96（Dalamud 註記：參與機甲事件時觀察到）。</param>
 /// <param name="PilotingMechCondition">Condition PilotingMech（102）。</param>
@@ -171,6 +180,41 @@ public static class NativeShortcutRules
         reason = string.Empty;
         return false;
     }
+
+    /// <summary>
+    /// 移動型按鈕（飛到旗標）在機甲行動期間要不要藏。和 <see cref="ShouldHideForMecha"/> 只差一點：
+    /// 不在宇宙探索時機甲事件模組本來就不存在，讀不到不算訊號（否則在任何地方都藏）。
+    /// </summary>
+    /// <param name="inCosmicExploration">宇宙探索畫面（WKSHud）存在＝人在宇宙探索區域。</param>
+    public static bool ShouldHideMovementForMecha(MechaSignals signals, bool inCosmicExploration, out string reason)
+    {
+        if (!inCosmicExploration && signals.ModuleJoined is null)
+            signals = signals with { ModuleJoined = false };
+
+        return ShouldHideForMecha(signals, out reason);
+    }
+
+    /// <summary>旗標在哪裡。<paramref name="currentTerritory"/> 為 0（還沒進區域）回「不知道」。</summary>
+    public static FlagPlace ClassifyFlag(int markerCount, uint flagTerritory, uint currentTerritory)
+    {
+        if (markerCount <= 0) return FlagPlace.None;
+        if (currentTerritory == 0) return FlagPlace.Unknown;
+        return flagTerritory == currentTerritory ? FlagPlace.CurrentZone : FlagPlace.OtherZone;
+    }
+
+    /// <summary>「飛到旗標」現在不能按的原因；可以按回 <see langword="null"/>。不知道的項目不擋（vnavmesh 沒旗標時自己什麼都不做）。</summary>
+    /// <param name="vnavLoaded">vnavmesh 有沒有載入；<see langword="null"/>＝還沒問過。</param>
+    /// <param name="navReady">導航網格載完沒；<see langword="null"/>＝問不到。</param>
+    public static string? FlyToFlagBlocker(bool? vnavLoaded, bool? navReady, FlagPlace flag) =>
+        vnavLoaded switch
+        {
+            null => "正在確認 vnavmesh 有沒有載入…",
+            false => "vnavmesh 沒有安裝或沒有載入",
+            _ when navReady == false => "vnavmesh 的導航網格還沒載完，等一下再按",
+            _ when flag == FlagPlace.None => "地圖上沒有插旗",
+            _ when flag == FlagPlace.OtherZone => "旗標在別的區域（vnavmesh 只能在目前所在的區域裡飛）",
+            _ => null,
+        };
 
     private static bool Fits(
         DockPlacement placement, Vector2 anchorPos, Vector2 anchorSize, Vector2 dockSize, float shift, float gap, Vector2 display)
