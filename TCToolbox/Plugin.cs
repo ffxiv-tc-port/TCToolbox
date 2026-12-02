@@ -139,6 +139,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new ExpertDeliveryUnlock());
         Modules.Add(new SquadronRoutine());
         Modules.Add(new CharacterOverview());
+        Modules.Add(new PluginToggleDtr());
 
         // ④ 介面 · 雜項
         Modules.Add(new AutoHideBanners());

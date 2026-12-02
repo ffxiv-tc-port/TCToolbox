@@ -151,6 +151,7 @@ public sealed partial class Configuration : IPluginConfiguration
     public PluginConfigBackupConfig PluginConfigBackup { get; set; } = new();
     public FrontlineObjectivePanelConfig FrontlineObjectivePanel { get; set; } = new();
     public NativeShortcutDockConfig NativeShortcutDock { get; set; } = new();
+    public PluginToggleDtrConfig PluginToggleDtr { get; set; } = new();
 
     public void Save() => Svc.PluginInterface.SavePluginConfig(this);
 }

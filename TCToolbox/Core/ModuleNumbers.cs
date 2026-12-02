@@ -129,6 +129,7 @@ public static class ModuleNumbers
         ("DailyDutyTodo", 111),
         ("PluginConfigBackup", 112),
         ("NativeShortcutDock", 113),
+        ("PluginToggleDtr", 114),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);
