@@ -227,6 +227,10 @@ public sealed unsafe partial class SquadronRoutine : TcModule
     private int diagFailures;
     private bool diagDisabled;
 
+    /// <summary>本次啟用已照寫過「全部符合」細節的窗；之後同一扇窗全部符合只計數，每 30 分鐘一行彙總。</summary>
+    private readonly HashSet<string> diagPassWritten = [];
+    private readonly LogTally diagPassTally = new(30 * 60_000);
+
     #endregion
 
     private SquadronRoutineConfig Config => Plugin.Instance.Config.SquadronRoutine;
@@ -235,6 +239,8 @@ public sealed unsafe partial class SquadronRoutine : TcModule
     {
         LoadAnchors();
         LoadDiagTables();
+        diagPassWritten.Clear();
+        diagPassTally.Reset();
         NavStop.Acquire();
         queue.OnTimeout = step => EndRun($"步驟「{step}」逾時，已停手", false, true);
         Svc.Framework.Update += OnUpdate;
@@ -1205,6 +1211,9 @@ public sealed unsafe partial class SquadronRoutine : TcModule
 
     private void DiagnosticsTick()
     {
+        if (diagPassTally.TryFlush(diagClock.ElapsedMilliseconds, out var passLine))
+            Svc.Log.Information($"[{InternalName}] 分隊診斷彙總｜全部符合、細節與本次啟用第一筆同類未重寫：{passLine}");
+
         if (!TryGetBarracks(out _))
         {
             CloseDiagGates();
@@ -1312,6 +1321,15 @@ public sealed unsafe partial class SquadronRoutine : TcModule
 
     private static ulong ProblemKey(string problem) => SquadronDiag.Hash([problem.GetHashCode(), problem.Length]);
 
+    /// <summary>有不符一律寫；全部符合時每扇窗本次啟用只寫第一筆細節，其餘記進 <see cref="diagPassTally"/>。</summary>
+    private bool ShouldWriteDiag(string window, SquadronVerdict v, string title, long now)
+    {
+        if (v.Bad.Count > 0 || diagPassWritten.Add(window)) return true;
+
+        diagPassTally.Add(window, now, title);
+        return false;
+    }
+
     private void DiagExpedition(AtkUnitBase* addon, long now)
     {
         Span<int> na = stackalloc int[SquadronDiag.NumberArrayReadLength];
@@ -1327,13 +1345,12 @@ public sealed unsafe partial class SquadronRoutine : TcModule
 
         var v = new SquadronVerdict();
         SquadronExpeditionList? list = null;
+        string? listDetail = null;
+        string? runs = null;
         if (hasCells)
         {
-            list = SquadronDiag.CheckExpeditionList(cells, diagTables, expeditionGate.LoggedThisOpen == 1, v, out var listDetail);
-            var runs = SquadronDiag.TypeRuns(cells);
-            var runsText = runs == expeditionLastRuns ? string.Empty : $"；型別序列（{SquadronDiag.TypeLegend}）{runs}";
-            expeditionLastRuns = runs;
-            Svc.Log.Information($"[{InternalName}] 分隊診斷｜任務清單 AtkValues：{listDetail}{runsText}");
+            list = SquadronDiag.CheckExpeditionList(cells, diagTables, expeditionGate.LoggedThisOpen == 1, v, out listDetail);
+            runs = SquadronDiag.TypeRuns(cells);
         }
         else
         {
@@ -1351,11 +1368,23 @@ public sealed unsafe partial class SquadronRoutine : TcModule
         if (read != null)
         {
             SquadronDiag.CheckExpeditionNa(read, diagTables, list, ref expeditionVariants, TrainingRef(windowTraining, cid), v);
-            Svc.Log.Information(
-                $"[{InternalName}] 分隊診斷｜任務清單 NA{SquadronDiag.ExpeditionNumberArray}：{SquadronDiag.DescribeExpeditionNa(read, diagTables, expeditionFirstFrameMission)}");
             if (cid != 0) naTraining[cid] = (read.Training, DateTime.UtcNow);
             title = $"任務清單 #{read.MissionId}";
         }
+
+        if (!ShouldWriteDiag("任務清單", v, title, now)) return;
+
+        if (listDetail != null && runs != null)
+        {
+            // 型別序列只在和上一筆「寫出來的」不同時附上。
+            var runsText = runs == expeditionLastRuns ? string.Empty : $"；型別序列（{SquadronDiag.TypeLegend}）{runs}";
+            expeditionLastRuns = runs;
+            Svc.Log.Information($"[{InternalName}] 分隊診斷｜任務清單 AtkValues：{listDetail}{runsText}");
+        }
+
+        if (read != null)
+            Svc.Log.Information(
+                $"[{InternalName}] 分隊診斷｜任務清單 NA{SquadronDiag.ExpeditionNumberArray}：{SquadronDiag.DescribeExpeditionNa(read, diagTables, expeditionFirstFrameMission)}");
 
         Svc.Log.Information($"[{InternalName}] 分隊診斷結論｜{v.Format(title)}");
     }
@@ -1383,6 +1412,8 @@ public sealed unsafe partial class SquadronRoutine : TcModule
             : null;
 
         SquadronDiag.CheckMemberList(cells, diagTables, read, DiagClassName, v, out var detail);
+        if (!ShouldWriteDiag("編組名單", v, "編組名單", now)) return;
+
         Svc.Log.Information(
             $"[{InternalName}] 分隊診斷｜編組名單 AtkValues：{detail}" +
             (memberGate.LoggedThisOpen == 1 ? $"；型別序列（{SquadronDiag.TypeLegend}）{SquadronDiag.TypeRuns(cells)}" : string.Empty));
@@ -1419,6 +1450,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
         var cid = Svc.PlayerState.ContentId;
         var read = SquadronDiag.CheckTraining(cells, TrainingRef(naTraining, cid), v, out var detail);
         if (read.Complete && cid != 0) windowTraining[cid] = (read.Current, DateTime.UtcNow);
+        if (!ShouldWriteDiag("訓練窗", v, "訓練窗", now)) return;
 
         Svc.Log.Information(
             $"[{InternalName}] 分隊診斷｜訓練窗 AtkValues：{detail}" +
