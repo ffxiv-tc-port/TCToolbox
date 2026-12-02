@@ -28,7 +28,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）；" +
         "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」；" +
         "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」；" +
-        "地圖旁「寶物地圖小幫手」（地圖被 Mappy 接管時改貼在 Mappy 視窗旁）。" +
+        "地圖旁「寶物地圖小幫手」（地圖被 Mappy 接管時改貼在 Mappy 視窗旁）；" +
+        "傳送清單旁「換 World」（開「換 World 與副本區」面板）與「回自宅」（/li home）。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -62,9 +63,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         RecipeNote = 2,
         ItemSearch = 3,
         AreaMap = 4,
+        Teleport = 5,
     }
 
-    private const int WindowCount = 5;
+    private const int WindowCount = 6;
 
     /// <summary>按鈕按下去之後要做的事（下一次 Update 才做）。</summary>
     private enum DockAction
@@ -75,6 +77,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         AutoDutyRun = 3,
         IceStart = 4,
         IceStop = 5,
+        OpenWorldTravel = 6,
     }
 
     /// <param name="Window">哪一條快捷列。</param>
@@ -144,6 +147,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.RecipeNote => "製作筆記",
         DockWindow.ItemSearch => "市場布告板",
         DockWindow.AreaMap => "地圖",
+        DockWindow.Teleport => "傳送",
         _ => "?",
     };
 
@@ -154,6 +158,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.RecipeNote => "RecipeNote",
         DockWindow.ItemSearch => "ItemSearch",
         DockWindow.AreaMap => "AreaMap",
+        DockWindow.Teleport => "Teleport",
         _ => string.Empty,
     };
 
@@ -163,6 +168,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.RecipeNote => Config.RecipeNote,
         DockWindow.ItemSearch => Config.ItemSearch,
         DockWindow.AreaMap => Config.AreaMap,
+        DockWindow.Teleport => Config.Teleport,
         _ => Config.ContentsFinder,
     };
 
@@ -173,6 +179,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.RecipeNote => "###TCToolboxDock-RecipeNote",
         DockWindow.ItemSearch => "###TCToolboxDock-ItemSearch",
         DockWindow.AreaMap => "###TCToolboxDock-AreaMap",
+        DockWindow.Teleport => "###TCToolboxDock-Teleport",
         _ => "###TCToolboxDock-Unknown",
     };
 
@@ -283,6 +290,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockWindow.AreaMap:
                 DrawTreasureButtons();
+                break;
+            case DockWindow.Teleport:
+                DrawTeleportButtons();
                 break;
         }
     }
@@ -422,6 +432,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         all.UnionWith(ArtisanVerbs);
         all.UnionWith(MarketbuddyVerbs);
         all.UnionWith(TreasureVerbs);
+        all.UnionWith(LifestreamHomeVerbs);
         return [.. all];
     }
 
@@ -441,6 +452,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
             case DockAction.IceStart:
             case DockAction.IceStop:
                 ExecuteIce(press);
+                break;
+            case DockAction.OpenWorldTravel:
+                ExecuteOpenWorldTravel(press);
                 break;
         }
     }
@@ -504,6 +518,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DrawAnchorConfig("製作筆記：Artisan、停止清單（清單跑著時）", Config.RecipeNote, "recipe");
         DrawAnchorConfig("市場布告板：Marketbuddy 巡檢視窗、Marketbuddy 設定", Config.ItemSearch, "market");
         DrawAnchorConfig("地圖：寶物地圖小幫手（XivTreasureParty）", Config.AreaMap, "map");
+        DrawAnchorConfig("傳送清單：換 World、回自宅", Config.Teleport, "teleport");
 
         ImGui.Separator();
 

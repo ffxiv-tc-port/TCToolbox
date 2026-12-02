@@ -239,13 +239,17 @@ public sealed partial class WorldTravelPanel : TcModule
         ResetState();
     }
 
-    private void OnCommand(string command, string arguments)
+    private void OnCommand(string command, string arguments) => OpenPanel();
+
+    /// <summary>打開獨立面板（指令與原生視窗快捷列共用）；模組沒開時回 <see langword="false"/>。只在框架執行緒呼叫。</summary>
+    internal bool OpenPanel()
     {
-        if (window == null) return;
+        if (window == null) return false;
 
         // 指令打開面板的那一刻先讓輪詢醒過來，免得視窗開起來是一片「還不知道」。
         lastUiTick = Environment.TickCount64;
         window.IsOpen = true;
+        return true;
     }
 
     private void ResetState()

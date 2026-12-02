@@ -38,6 +38,9 @@ public sealed class NativeShortcutDockConfig
     /// <summary>地圖（AreaMap；被 Mappy 接管時是 Mappy 視窗）下方：寶物地圖小幫手。</summary>
     public DockAnchorConfig AreaMap { get; set; } = new();
 
+    /// <summary>傳送清單（Teleport）下方：換 World、回自宅。Lifestream 的以太之光面板在另一扇 TelepotTown。</summary>
+    public DockAnchorConfig Teleport { get; set; } = new();
+
     /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
     public bool ShowStopAll = true;
 
