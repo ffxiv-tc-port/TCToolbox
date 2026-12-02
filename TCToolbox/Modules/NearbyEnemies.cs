@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -51,6 +52,11 @@ public sealed class NearbyEnemies : NearbyObjectListModule
     private long statsSince;
     private bool statsLogged = true;
 
+    /// <summary>本次啟用已寫過的換區統計整行；同一行再出現只計數，每小時一行彙總。只在框架執行緒讀寫。</summary>
+    private readonly HashSet<string> statsSeen = [];
+    private readonly LogTally statsRepeats = new(60 * 60_000);
+    private const int StatsSeenCap = 256;
+
     private NearbyEnemiesConfig Config => Plugin.Instance.Config.NearbyEnemies;
 
     protected override string DtrTitle => "TC Toolbox 周邊敵人";
@@ -69,6 +75,8 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         targetingMe = 0;
         statsTerritory = 0;
         statsLogged = true;
+        statsSeen.Clear();
+        statsRepeats.Reset();
         base.OnEnable();
     }
 
@@ -127,13 +135,16 @@ public sealed class NearbyEnemies : NearbyObjectListModule
     }
 
     /// <summary>
-    /// 每換一區寫一行本區戰鬥 NPC 的子類別／敵對旗標計數（Information，使用者回報用）。
+    /// 每換一區寫一行本區戰鬥 NPC 的子類別／敵對旗標計數（Information，使用者回報用）；整行和本次啟用寫過的相同就只計數。
     /// 子類別值與敵對旗標在台服的語意只能靠實機確認，清單「靜默變空」時這行能分辨是哪一條篩掉的。
     /// </summary>
     private void MaybeLogZoneStats()
     {
         var territory = Svc.ClientState.TerritoryType;
         var now = Environment.TickCount64;
+        if (statsRepeats.TryFlush(now, out var repeats))
+            Svc.Log.Information($"[{InternalName}] 換區統計與本次啟用已寫過的某一行相同、未重寫：{repeats}");
+
         if (territory != statsTerritory)
         {
             statsTerritory = territory;
@@ -174,10 +185,21 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         }
 
         statsLogged = true;
-        Svc.Log.Information(
+        var line =
             $"[{InternalName}] 地圖 {territory}：戰鬥 NPC {total}（敵人子類別 {enemies}，其中敵對 {hostile}、可選取 {targetable}；" +
             $"部位 {parts}；其他 {others}），清單列出 {Rows.Count}（半徑 {MaxDistance:0} 米" +
-            $"{(Config.IncludeParts ? "，含部位" : string.Empty)}{(Config.IncludeNonHostile ? "，含非敵對" : string.Empty)}）。");
+            $"{(Config.IncludeParts ? "，含部位" : string.Empty)}{(Config.IncludeNonHostile ? "，含非敵對" : string.Empty)}）。";
+
+        // 只有數字和先前完全一樣才不重寫：任何一個計數不同都是新的一行，鑑別力不變。
+        if (statsSeen.Contains(line))
+        {
+            statsRepeats.Add($"地圖 {territory}", now);
+            return;
+        }
+
+        if (statsSeen.Count >= StatsSeenCap) statsSeen.Clear();
+        statsSeen.Add(line);
+        Svc.Log.Information(line);
     }
 
     protected override SeString BuildDtrText(string countText) =>
