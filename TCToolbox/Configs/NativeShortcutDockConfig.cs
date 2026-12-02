@@ -32,6 +32,9 @@ public sealed class NativeShortcutDockConfig
     /// <summary>製作筆記下方：Artisan。右外側是 Artisan 自己的迷你選單，所以預設放下方。</summary>
     public DockAnchorConfig RecipeNote { get; set; } = new();
 
+    /// <summary>市場布告板（ItemSearch）下方：Marketbuddy。Marketbuddy 自己的買入統計在另一扇 ItemSearchResult 旁。</summary>
+    public DockAnchorConfig ItemSearch { get; set; } = new();
+
     /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
     public bool ShowStopAll = true;
 

@@ -26,7 +26,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     public override string Description =>
         "在遊戲原生視窗外側貼一排快捷鈕：任務搜尋器下方「AutoDuty 跑選中的副本」與「開 AutoDuty」；" +
         "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）；" +
-        "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」。" +
+        "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」；" +
+        "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -58,9 +59,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         ContentsFinder = 0,
         CosmicHud = 1,
         RecipeNote = 2,
+        ItemSearch = 3,
     }
 
-    private const int WindowCount = 3;
+    private const int WindowCount = 4;
 
     /// <summary>按鈕按下去之後要做的事（下一次 Update 才做）。</summary>
     private enum DockAction
@@ -137,6 +139,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.ContentsFinder => "任務搜尋器",
         DockWindow.CosmicHud => "宇宙探索",
         DockWindow.RecipeNote => "製作筆記",
+        DockWindow.ItemSearch => "市場布告板",
         _ => "?",
     };
 
@@ -145,6 +148,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.ContentsFinder => "ContentsFinder",
         DockWindow.CosmicHud => "WKSHud",
         DockWindow.RecipeNote => "RecipeNote",
+        DockWindow.ItemSearch => "ItemSearch",
         _ => string.Empty,
     };
 
@@ -152,6 +156,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         DockWindow.CosmicHud => Config.CosmicHud,
         DockWindow.RecipeNote => Config.RecipeNote,
+        DockWindow.ItemSearch => Config.ItemSearch,
         _ => Config.ContentsFinder,
     };
 
@@ -160,6 +165,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.ContentsFinder => "###TCToolboxDock-ContentsFinder",
         DockWindow.CosmicHud => "###TCToolboxDock-CosmicHud",
         DockWindow.RecipeNote => "###TCToolboxDock-RecipeNote",
+        DockWindow.ItemSearch => "###TCToolboxDock-ItemSearch",
         _ => "###TCToolboxDock-Unknown",
     };
 
@@ -263,6 +269,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockWindow.RecipeNote:
                 DrawArtisanButtons();
+                break;
+            case DockWindow.ItemSearch:
+                DrawMarketbuddyButtons();
                 break;
         }
     }
@@ -400,6 +409,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         all.UnionWith(AutoDutyVerbs);
         all.UnionWith(NativeShortcutRules.ScriptVerbs);
         all.UnionWith(ArtisanVerbs);
+        all.UnionWith(MarketbuddyVerbs);
         return [.. all];
     }
 
@@ -480,6 +490,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DrawAnchorConfig("宇宙探索：ICE 開始／停止、執行腳本（機甲行動期間不出現）", Config.CosmicHud, "wks");
         if (Config.CosmicHud.Enabled) DrawIceScriptConfig();
         DrawAnchorConfig("製作筆記：Artisan、停止清單（清單跑著時）", Config.RecipeNote, "recipe");
+        DrawAnchorConfig("市場布告板：Marketbuddy 巡檢視窗、Marketbuddy 設定", Config.ItemSearch, "market");
 
         ImGui.Separator();
 
