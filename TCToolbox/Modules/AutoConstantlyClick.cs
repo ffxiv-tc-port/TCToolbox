@@ -25,9 +25,9 @@ public sealed unsafe class AutoConstantlyClick : TcModule
     public override string DisplayName => "快速鍵長按連發";
 
     public override string Description =>
-        "長按任一快捷欄按鍵（滑鼠點住或鍵盤按住）時，自動以設定的間隔重複觸發該按鍵，不必連續手動點擊。" +
+        "長按任一快速鍵按鍵（滑鼠點住或鍵盤按住）時，自動以設定的間隔重複觸發該按鍵，不必連續手動點擊。" +
         "另可選擇讓手把的十字熱鍵也一樣連發（預設關閉）。" +
-        "只在遊戲處理快捷欄輸入的期間生效，其他按鍵與介面操作完全不受影響。";
+        "只在遊戲處理快速鍵輸入的期間生效，其他按鍵與介面操作完全不受影響。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 

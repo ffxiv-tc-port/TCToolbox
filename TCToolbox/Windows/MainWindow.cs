@@ -507,7 +507,7 @@ public sealed class MainWindow : Window
 
     private static string BuildHaystack(TcModule module)
     {
-        var parts = new[]
+        var parts = new List<string>
         {
             ModuleNumbers.Label(module.InternalName),
             module.DisplayName,
@@ -517,6 +517,7 @@ public sealed class MainWindow : Window
             ModuleCategoryInfo.Id(module.Category),
             module.Description,
         };
+        parts.AddRange(ModuleAliases.Get(module.InternalName));
 
         return string.Join("\n", parts).ToLowerInvariant();
     }
