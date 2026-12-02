@@ -217,11 +217,10 @@ public sealed unsafe class ExpertDeliveryUnlock : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextWrapped(
-            "開啟後，打開「籌備任務」視窗即生效：軍銜不足時也能打開籌備稀有品分頁；關掉本模組即停。");
-        ImGui.TextWrapped(
-            "只在籌備任務視窗打開的那一刻覆寫解鎖旗標（每繳交一件，遊戲會自己重開清單，那時會再覆寫一次），" +
-            "不自動化、不每幀輪詢、不送封包、不改設定檔。");
+        HelpText.Fold(
+            "開啟後，打開「籌備任務」視窗即生效：軍銜不足時也能打開籌備稀有品分頁；關掉本模組即停。\n"
+            + "只在籌備任務視窗打開的那一刻覆寫解鎖旗標（每繳交一件，遊戲會自己重開清單，那時會再覆寫一次），"
+            + "不自動化、不每幀輪詢、不送封包、不改設定檔。");
     }
 
     /// <summary>特徵碼或偏移對不上而停用時，在模組列上就要看得見。</summary>

@@ -455,7 +455,8 @@ public sealed unsafe class OptimizedTargetInfo : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("DR 原版的「放大自身狀態效果」與整組節點外觀改寫未移植（需要重排原生節點）。\n" +
-                           "偏移值請依自己的 HUD 版面微調——目標情報的位置與大小每個人都不一樣。");
+        HelpText.Fold(
+            "DR 原版的「放大自身狀態效果」與整組節點外觀改寫未移植（需要重排原生節點）。\n"
+            + "偏移值請依自己的 HUD 版面微調——目標情報的位置與大小每個人都不一樣。");
     }
 }

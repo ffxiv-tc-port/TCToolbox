@@ -364,14 +364,12 @@ public sealed class IconReference : TcModule
         ImGui.SameLine();
         ImGui.TextDisabled($"或用指令 {Command}");
 
-        ImGui.TextWrapped(
+        HelpText.Fold(
             "三個分頁：點陣圖示（BitmapFontIcon，只能放進 SeString，例如 DTR 欄位）、"
             + "符號字元（SeIconChar，遊戲字型私有區的真字元，可直接塞進任何字串）、"
-            + "Unicode 常用符號（標準字元，能不能顯示看字型）。");
-
-        ImGui.TextWrapped(
-            "每一列可以複製識別字，也可以按「DTR」把該圖示放到資訊列上實地看效果——"
-            + "同時間只會有一格，關掉視窗或停用本模組時會自動收回。");
+            + "Unicode 常用符號（標準字元，能不能顯示看字型）。\n"
+            + "每一列可以複製識別字，也可以按「DTR」把該圖示放到資訊列上實地看效果——"
+            + "同時間只會有一格，關掉視窗或停用本模組時會自動收回。", sameLine: true);
 
         if (dtrCurrent != null)
         {

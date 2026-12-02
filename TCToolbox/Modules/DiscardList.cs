@@ -353,11 +353,9 @@ public sealed unsafe class DiscardList : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
-            "維護一份「想丟的道具」清單，模組會列出背包（主四袋）裡符合的道具讓你發起丟棄。" +
-            "走的是遊戲原生的「捨棄」：每一件都會跳出遊戲自己的確認框，是/否一律由你親自按。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold(
+            "維護一份「想丟的道具」清單，模組會列出背包（主四袋）裡符合的道具讓你發起丟棄。"
+            + "走的是遊戲原生的「捨棄」：每一件都會跳出遊戲自己的確認框，是/否一律由你親自按。");
 
         ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
             "本模組永遠不會替你按確認框，也不會匯入別人的清單。丟掉的道具無法復原。");

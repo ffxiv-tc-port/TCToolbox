@@ -6,7 +6,7 @@ namespace TCToolbox.Core;
 /// <summary>固定說明文字的收合顯示：平常收成一行「(?) 說明」，滑鼠移上看全文、點一下展開。</summary>
 /// <remarks>
 /// 只給「不會變的說明」用。狀態、警告、「不知道」類的文字是要掃視的，照舊直接畫，不要包進來。
-/// 主視窗頂端的「顯示全部說明」打開時一律展開，畫法與收合前完全相同。
+/// 主視窗頂端的「顯示全部說明」打開時一律展開（灰字、在可用寬度內換行）。
 /// </remarks>
 public static class HelpText
 {
@@ -17,7 +17,9 @@ public static class HelpText
     public static bool ShowAll => Plugin.Instance?.Config.ShowAllDescriptions ?? true;
 
     /// <summary>畫一段可收合的固定說明。</summary>
-    public static void Fold(string text)
+    /// <param name="text">說明全文；同時當展開狀態的鍵（同一段字在兩處會一起展開）。</param>
+    /// <param name="sameLine">收起時把「(?)」接在上一個元件同一行（給選項底下的補充說明用）。</param>
+    public static void Fold(string text, bool sameLine = false)
     {
         if (string.IsNullOrEmpty(text)) return;
 
@@ -28,7 +30,15 @@ public static class HelpText
         }
 
         var open = Expanded.Contains(text);
-        ImGui.TextDisabled(open ? "(?) 收起說明" : "(?) 說明");
+        if (sameLine)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled("(?)");
+        }
+        else
+        {
+            ImGui.TextDisabled(open ? "(?) 收起說明" : "(?) 說明");
+        }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {

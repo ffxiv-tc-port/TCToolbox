@@ -446,7 +446,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
             ImGui.SetTooltip(AutoDutyConfigTooltip);
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("預設關。需要另外安裝 AutoDuty；只有劇情輔助器進得去的副本才有按鈕，不會替你排任務搜尋器。");
+            HelpText.Fold("預設關。需要另外安裝 AutoDuty；只有劇情輔助器進得去的副本才有按鈕，不會替你排任務搜尋器。", sameLine: true);
     }
 
     /// <summary>「下一個印花貼哪一格」表上方的 AutoDuty 狀態與上一次的結果。只讀快照。</summary>

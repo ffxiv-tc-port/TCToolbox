@@ -481,7 +481,7 @@ public sealed unsafe class OptimizedEnemyList : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("X 是「離開列邊緣多遠」（兩側都是正值往外），Y 是相對垂直置中的微調。");
+            HelpText.Fold("X 是「離開列邊緣多遠」（兩側都是正值往外），Y 是相對垂直置中的微調。", sameLine: true);
 
         if (ImGui.Button("還原預設版面"))
         {
@@ -492,6 +492,6 @@ public sealed unsafe class OptimizedEnemyList : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("DR 原版靠 3 個記憶體 patch 才做到的部分（改寫遊戲程式碼）一律不抄；\n本模組只顯示遊戲自己已經算好的資訊。");
+        HelpText.Fold("DR 原版靠 3 個記憶體 patch 才做到的部分（改寫遊戲程式碼）一律不抄；\n本模組只顯示遊戲自己已經算好的資訊。");
     }
 }

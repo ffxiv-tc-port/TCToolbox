@@ -98,9 +98,9 @@ public sealed unsafe class BetterPartyFinderSort : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextWrapped(
-            "啟用後，招募清單會把「可加入」的招募（副本已解鎖、未被列入黑名單等優先旗標）排到最上面；" +
-            "這些旗標相同的招募維持遊戲原本的排序。此模組沒有其他設定。");
+        HelpText.Fold(
+            "啟用後，招募清單會把「可加入」的招募（副本已解鎖、未被列入黑名單等優先旗標）排到最上面；"
+            + "這些旗標相同的招募維持遊戲原本的排序。此模組沒有其他設定。");
 
         ImGui.Spacing();
         ImGui.TextDisabled(

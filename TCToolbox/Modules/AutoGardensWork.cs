@@ -1169,16 +1169,15 @@ public sealed unsafe partial class AutoGardensWork : TcModule
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextDisabled($"支援庭院園圃地壟與室內園藝花盆（{string.Join("／", GetPotNames())}）；");
-        ImGui.TextDisabled("純裝飾用的花盆（例如南瓜花盆）不能種東西，不會被列入。");
-        ImGui.Spacing();
-        ImGui.TextDisabled("本模組啟用時另提供 TCToolbox.Gardening.* IPC，讓本機腳本（如 SND）逐格操作；");
-        ImGui.TextDisabled("腳本只能一次操作一格，整座庭院的批次入口只有上面這些按鈕與 /tcgarden 指令。");
-        ImGui.Spacing();
-        ImGui.TextDisabled("指令：/tcgarden＝跑一輪自動整理（可以放進快捷列）；");
-        ImGui.TextDisabled("　　　/tcgarden ui／status／stop／harvest／tend／fertilize／plant。");
-        ImGui.TextDisabled("⚠️ 指令與按鈕唯一的差別：指令會先看「現在方不方便」（戰鬥中、別的插件正在移動、");
-        ImGui.TextDisabled("　　剛按過全艦隊急停等），擋下來時會在聊天視窗說是被什麼擋的。");
+        HelpText.Fold(
+            $"支援庭院園圃地壟與室內園藝花盆（{string.Join("／", GetPotNames())}）；\n"
+            + "純裝飾用的花盆（例如南瓜花盆）不能種東西，不會被列入。\n\n"
+            + "本模組啟用時另提供 TCToolbox.Gardening.* IPC，讓本機腳本（如 SND）逐格操作；\n"
+            + "腳本只能一次操作一格，整座庭院的批次入口只有上面這些按鈕與 /tcgarden 指令。\n\n"
+            + "指令：/tcgarden＝跑一輪自動整理（可以放進快捷列）；\n"
+            + "　　　/tcgarden ui／status／stop／harvest／tend／fertilize／plant。\n"
+            + "⚠️ 指令與按鈕唯一的差別：指令會先看「現在方不方便」（戰鬥中、別的插件正在移動、\n"
+            + "　　剛按過全艦隊急停等），擋下來時會在聊天視窗說是被什麼擋的。");
     }
 
     /// <summary>種子／土壤／肥料清單資料驅動：Item 表 ItemUICategory 82（園藝用品），FilterGroup 20／21／22。</summary>

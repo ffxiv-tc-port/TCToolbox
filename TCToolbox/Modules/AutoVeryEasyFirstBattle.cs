@@ -109,12 +109,9 @@ public sealed unsafe class AutoVeryEasyFirstBattle : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
-            "單人任務戰鬥第一戰沒有難度選擇框；本模組攔截出戰命令，把難度直接改成「非常簡單」。");
-        ImGui.TextDisabled(
-            "只改「開始單人任務戰鬥」這一個命令的難度，已經是非常簡單就不動。\n" +
-            "遊戲改版後若找不到攔截點，本模組不會生效（照常難度開戰），記錄裡會有一行說明。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold(
+            "單人任務戰鬥第一戰沒有難度選擇框；本模組攔截出戰命令，把難度直接改成「非常簡單」。\n"
+            + "只改「開始單人任務戰鬥」這一個命令的難度，已經是非常簡單就不動。\n"
+            + "遊戲改版後若找不到攔截點，本模組不會生效（照常難度開戰），記錄裡會有一行說明。");
     }
 }

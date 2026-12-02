@@ -664,7 +664,7 @@ public sealed unsafe class AutoRequestItemSubmit : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("每填一格／按一次鈕之間的最短間隔，同時也是最短反應時間。");
+            HelpText.Fold("每填一格／按一次鈕之間的最短間隔，同時也是最短反應時間。", sameLine: true);
 
         ImGui.SetNextItemWidth(UiScale.Px(240f));
         var preferenceIndex = (int)Config.QualityPreference;
@@ -684,8 +684,9 @@ public sealed unsafe class AutoRequestItemSubmit : TcModule
                     "同一款道具有普通品與優質品都能交時，優先交出普通品（把優質品留著）。",
                 _ => "不挑，交出遊戲列在最前面的那一份——可能是普通品也可能是優質品。",
             });
-            ImGui.TextDisabled("這是偏好不是限定：偏好的那一種沒有時會退回另一種照樣交出，不會卡住。");
-            ImGui.TextDisabled("繳交本身就要求優質品時，遊戲只會列出優質品，此設定無從發揮。");
+            HelpText.Fold(
+                "這是偏好不是限定：偏好的那一種沒有時會退回另一種照樣交出，不會卡住。\n"
+                + "繳交本身就要求優質品時，遊戲只會列出優質品，此設定無從發揮。", sameLine: true);
         }
 
         var confirmHq = Config.ConfirmHighQuality;
@@ -697,8 +698,9 @@ public sealed unsafe class AutoRequestItemSubmit : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("關閉時交易照樣自動填格與交出，只有「確定要交易優質道具嗎？」");
-            ImGui.TextDisabled("這扇確認框留給你自己按。判準取自遊戲介面用語，不是寫死的字串。");
+            HelpText.Fold(
+                "關閉時交易照樣自動填格與交出，只有「確定要交易優質道具嗎？」\n"
+                + "這扇確認框留給你自己按。判準取自遊戲介面用語，不是寫死的字串。", sameLine: true);
             ImGui.TextDisabled(highQualityPrompts.Count == 0
                 ? "⚠️ 目前一條判準都沒解析到，確認框不會自動按。"
                 : $"目前判準（{highQualityPrompts.Count} 條）：{string.Join(" / ", highQualityPrompts)}");
@@ -708,10 +710,11 @@ public sealed unsafe class AutoRequestItemSubmit : TcModule
         ImGui.TextDisabled("只在確認得出是「任務交付」時才動作，判斷不出來就完全不動作。");
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("同一扇交易視窗，遊戲也拿來做理符繳交、以物易物、代幣兌換與");
-            ImGui.TextDisabled("公會合建交納，而視窗本身看不出自己是誰開的。那些情境按錯的代價");
-            ImGui.TextDisabled("是換掉不該換的道具且無法還原，所以認不出來時一律讓你自己按。");
-            ImGui.TextDisabled("每次沒有接手時都會在記錄裡寫明原因（Information 等級）。");
+            HelpText.Fold(
+                "同一扇交易視窗，遊戲也拿來做理符繳交、以物易物、代幣兌換與\n"
+                + "公會合建交納，而視窗本身看不出自己是誰開的。那些情境按錯的代價\n"
+                + "是換掉不該換的道具且無法還原，所以認不出來時一律讓你自己按。\n"
+                + "每次沒有接手時都會在記錄裡寫明原因（Information 等級）。", sameLine: true);
         }
     }
 }

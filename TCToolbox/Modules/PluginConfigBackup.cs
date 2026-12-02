@@ -660,11 +660,10 @@ public sealed class PluginConfigBackup : TcModule
                 ImGui.SetTooltip(string.Join("\n", scan.Manifest.Skipped.Take(20).Select(x => $"{x.Path}：{x.Reason}")));
         }
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("遊戲設定不會從這裡寫回：遊戲執行中就握著這些設定，關閉時會整份寫回，寫進去也會被蓋掉。" +
-                           "要還原時按「解開」，把備份解到備份資料夾裡的新資料夾；關掉遊戲後，" +
-                           "先把遊戲設定資料夾裡原本的檔另存一份，再把需要的檔複製回去。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold(
+            "遊戲設定不會從這裡寫回：遊戲執行中就握著這些設定，關閉時會整份寫回，寫進去也會被蓋掉。"
+            + "要還原時按「解開」，把備份解到備份資料夾裡的新資料夾；關掉遊戲後，"
+            + "先把遊戲設定資料夾裡原本的檔另存一份，再把需要的檔複製回去。");
 
         using (ImRaii.Disabled(running || last == 0))
         {

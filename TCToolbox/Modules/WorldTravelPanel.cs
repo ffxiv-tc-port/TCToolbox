@@ -959,11 +959,9 @@ public sealed partial class WorldTravelPanel : TcModule
         }
 
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "所有動作都透過 Lifestream 的 IPC 端點執行，不使用聊天指令。\n"
             + "這個面板不會自己動：沒有排程、沒有條件觸發、沒有失敗重試。");
-        ImGui.PopTextWrapPos();
     }
 
     /// <summary>

@@ -369,7 +369,7 @@ public sealed class CustomDeliveriesOverview : TcModule
     {
         if (ImGui.Button(windowOpen ? "關閉總覽視窗" : "開啟總覽視窗"))
             windowOpen = !windowOpen;
-        ImGui.TextDisabled("純唯讀顯示；額度與滿意度由伺服器每週重置，本模組不做任何操作。");
+        HelpText.Fold("純唯讀顯示；額度與滿意度由伺服器每週重置，本模組不做任何操作。", sameLine: true);
 
         ImGui.Spacing();
         DrawMappyConfig();
