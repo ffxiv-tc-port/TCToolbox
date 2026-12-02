@@ -51,6 +51,9 @@ public sealed partial class Configuration : IPluginConfiguration
     /// </remarks>
     public HashSet<string> FavoriteModules { get; set; } = [];
 
+    /// <summary>主視窗頂端「顯示全部說明」：<see langword="false"/>＝模組說明與設定裡的固定說明平常收起。</summary>
+    public bool ShowAllDescriptions { get; set; }
+
     public AutoGysahlGreensConfig GysahlGreens { get; set; } = new();
     public AutoCountPlayersConfig CountPlayers { get; set; } = new();
     public AutoGardensWorkConfig GardensWork { get; set; } = new();

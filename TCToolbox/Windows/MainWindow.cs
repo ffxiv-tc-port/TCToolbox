@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -30,8 +31,11 @@ public sealed class MainWindow : Window
         ImGui.TextDisabled("台服雜項 QoL 模組集。每個模組獨立開關（預設關閉），變更即時生效並自動存檔。");
         DrawHotkeyConflicts();
         if (PluginConfigBackup.BannerText is { } backupBanner) ImGui.TextColored(NoticeWarnColor, backupBanner);
+        DrawToolbar();
         ImGui.Separator();
         ImGui.Spacing();
+
+        numberColumnWidth = ImGui.CalcTextSize(ModuleNumbers.WidestLabel).X;
 
         using var tabs = ImRaii.TabBar("##TCToolboxCategories");
         if (!tabs) return;
@@ -109,6 +113,8 @@ public sealed class MainWindow : Window
             return;
         }
 
+        if (DrawSearchResults(RowFilter.Favorites)) return;
+
         foreach (var module in plugin.Modules)
         {
             if (!plugin.IsFavorite(module)) continue;
@@ -161,6 +167,8 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
+
+        if (DrawSearchResults(RowFilter.Active, showLocation: true)) return;
 
         var drawn = 0;
 
@@ -228,6 +236,8 @@ public sealed class MainWindow : Window
         ImGui.Separator();
         ImGui.Spacing();
 
+        if (DrawSearchResults(RowFilter.Manual)) return;
+
         foreach (var module in plugin.Modules)
         {
             if (!module.IsManualTrigger) continue;
@@ -262,6 +272,8 @@ public sealed class MainWindow : Window
         using var child = ImRaii.Child($"##scroll-{id}", Vector2.Zero, false);
         if (!child) return;
 
+        if (DrawSearchResults(RowFilter.Category, category)) return;
+
         foreach (var module in plugin.Modules)
         {
             if (module.Category != category) continue;
@@ -287,36 +299,68 @@ public sealed class MainWindow : Window
         using var tab = ImRaii.TabItem($"全部 ({enabled}/{plugin.Modules.Count})###tab-All", FlagsFor("tab-All"));
         if (!tab) return;
 
-        DrawSearchBar();
-
         using var child = ImRaii.Child("##scroll-All", Vector2.Zero, false);
         if (!child) return;
 
-        if (searchQuery.Length == 0)
-        {
-            foreach (var module in plugin.Modules)
-                DrawModuleRow(module);
-            return;
-        }
+        if (DrawSearchResults(RowFilter.All)) return;
 
-        if (searchMatchCount == 0)
-        {
-            ImGui.Spacing();
-            ImGui.TextDisabled("沒有符合的項目");
-            return;
-        }
+        foreach (var module in plugin.Modules)
+            DrawModuleRow(module);
+    }
+
+    /// <summary>分頁自己的篩選條件；搜尋結果先照符合順序排，再套用這個條件。</summary>
+    private enum RowFilter
+    {
+        All,
+        Favorites,
+        Active,
+        Category,
+        Manual,
+    }
+
+    private bool PassesFilter(TcModule module, RowFilter filter, ModuleCategory category) => filter switch
+    {
+        RowFilter.Favorites => plugin.IsFavorite(module),
+        RowFilter.Active => module.IsEnabled,
+        RowFilter.Category => module.Category == category,
+        RowFilter.Manual => module.IsManualTrigger,
+        _ => true,
+    };
+
+    /// <summary>有搜尋字時照符合順序畫這一頁的結果並回傳 <see langword="true"/>；沒有搜尋字回 <see langword="false"/>、什麼都不畫。</summary>
+    private bool DrawSearchResults(RowFilter filter, ModuleCategory category = default, bool showLocation = false)
+    {
+        if (searchQuery.Length == 0) return false;
 
         var modules = plugin.Modules;
+        var drawn = 0;
         for (var i = 0; i < searchMatchCount; i++)
         {
             var index = searchMatches![i];
-            if (index < modules.Count) DrawModuleRow(modules[index]);
+            if (index >= modules.Count) continue;
+
+            var module = modules[index];
+            if (!PassesFilter(module, filter, category)) continue;
+
+            DrawModuleRow(module, showLocation);
+            drawn++;
         }
+
+        if (drawn == 0)
+        {
+            ImGui.Spacing();
+            ImGui.TextDisabled(searchMatchCount == 0 || filter == RowFilter.All
+                ? "沒有符合的項目"
+                : $"這一頁沒有符合的項目（別的分頁有 {searchMatchCount} 項，「全部」分頁看得到）");
+        }
+
+        return true;
     }
 
-    // 「全部」分頁的搜尋：只存在記憶體、不寫設定檔。空字串時不配置、清單照原樣畫；
+    // 搜尋框在分頁列上方、所有分頁共用：只存在記憶體、不寫設定檔。空字串時不配置、清單照原樣畫；
     // 比對字串與結果只在輸入改變時重算，每幀只讀現成的陣列。
     private const int SearchMaxBytes = 128;
+    private const string ShowAllLabel = "顯示全部說明";
     private readonly byte[] searchBuffer = new byte[SearchMaxBytes];
     private string searchQuery = string.Empty;
     private string[]? searchHaystacks;
@@ -324,20 +368,27 @@ public sealed class MainWindow : Window
     private int searchMatchCount;
     private string searchSummary = string.Empty;
 
-    private void DrawSearchBar()
+    /// <summary>分頁列上方那一行：共用搜尋框、清除鈕、符合數，最右邊是「顯示全部說明」。</summary>
+    private void DrawToolbar()
     {
-        var clearWidth = ImGui.CalcTextSize("清除").X + (ImGui.GetStyle().FramePadding.X * 2);
+        var style = ImGui.GetStyle();
+        var lineStartX = ImGui.GetCursorPosX();
+        var avail = ImGui.GetContentRegionAvail().X;
+        var clearWidth = ImGui.CalcTextSize("清除").X + (style.FramePadding.X * 2);
         var summaryWidth = ImGui.CalcTextSize("符合 999 項").X;
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(Math.Max(UiScale.Px(120f), ImGui.GetContentRegionAvail().X - clearWidth - summaryWidth - (spacing * 2)));
+        var showAllWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize(ShowAllLabel).X;
+        var spacing = style.ItemSpacing.X;
+        ImGui.SetNextItemWidth(Math.Max(UiScale.Px(120f), avail - clearWidth - summaryWidth - showAllWidth - (spacing * 4)));
 
-        if (ImGui.InputTextWithHint("##tctsearch", "搜尋模組名稱、說明或分類", searchBuffer))
+        if (ImGui.InputTextWithHint("##tctsearch", "搜尋編號、模組名稱、說明或分類", searchBuffer))
             ApplySearch(ReadSearchBuffer());
 
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip(
-                "比對模組的中文名稱、英文名稱、分類與說明文字（英文不分大小寫）。\n"
+                "打編號（例 12 或 #12）直接找到那個模組，排在最前面；後面接文字比對的結果。\n"
+                + "文字比對模組的中文名稱、英文名稱、分類與說明（英文不分大小寫）。\n"
+                + "每個分頁都套用同一個搜尋字，只列出這一頁裡符合的模組。\n"
                 + "模組設定裡的個別選項不在搜尋範圍內：找到模組後展開它的「設定」。\n"
                 + "搜尋字只留在這次開著的期間，不會存檔。");
         }
@@ -361,6 +412,22 @@ public sealed class MainWindow : Window
             ImGui.TextDisabled(searchSummary);
         }
 
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), lineStartX + avail - showAllWidth));
+        var showAll = plugin.Config.ShowAllDescriptions;
+        if (ImGui.Checkbox($"{ShowAllLabel}##tct-showall", ref showAll))
+        {
+            plugin.Config.ShowAllDescriptions = showAll;
+            plugin.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(
+                "勾起來＝每個模組的說明、以及模組設定裡的固定說明全部展開。\n"
+                + "不勾＝列上只顯示編號與名稱：滑鼠移到名稱上看說明，或點最左邊的箭頭展開單一個。\n"
+                + "這個選項會存檔；單一個展開只到這次關遊戲為止。");
+        }
+
         ImGui.Spacing();
     }
 
@@ -373,7 +440,7 @@ public sealed class MainWindow : Window
 
     private void ApplySearch(string raw)
     {
-        var query = raw.Trim().ToLowerInvariant();
+        var query = NormalizeQuery(raw);
         if (string.Equals(query, searchQuery, StringComparison.Ordinal)) return;
 
         searchQuery = query;
@@ -389,19 +456,64 @@ public sealed class MainWindow : Window
         }
 
         searchMatchCount = 0;
+
+        // 編號完全相等的排第一；編號唯一，所以最多一筆。
+        var exact = -1;
+        if (TryParseNumberQuery(query, out var wanted))
+        {
+            for (var i = 0; i < modules.Count; i++)
+            {
+                if (!ModuleNumbers.TryGet(modules[i].InternalName, out var number) || number != wanted) continue;
+                exact = i;
+                searchMatches![searchMatchCount++] = i;
+                break;
+            }
+        }
+
         for (var i = 0; i < searchHaystacks.Length; i++)
         {
-            if (searchHaystacks[i].Contains(query, StringComparison.Ordinal))
+            if (i != exact && searchHaystacks[i].Contains(query, StringComparison.Ordinal))
                 searchMatches![searchMatchCount++] = i;
         }
 
         searchSummary = $"符合 {searchMatchCount} 項";
     }
 
+    /// <summary>去頭尾空白、轉小寫，全形井號與全形數字換成半形（中文輸入法常打出全形）。</summary>
+    private static string NormalizeQuery(string raw)
+    {
+        var trimmed = raw.Trim().ToLowerInvariant();
+        var chars = trimmed.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var c = chars[i];
+            if (c == '＃') chars[i] = '#';
+            else if (c is >= '０' and <= '９') chars[i] = (char)('0' + (c - '０'));
+        }
+
+        return new string(chars);
+    }
+
+    /// <summary><c>12</c> 或 <c>#12</c> 視為找編號；其餘（含只有 <c>#</c>）都不是。</summary>
+    private static bool TryParseNumberQuery(string query, out int number)
+    {
+        var digits = query.StartsWith('#') ? query.AsSpan(1).Trim() : query.AsSpan();
+        number = 0;
+        if (digits.Length is 0 or > 6) return false;
+
+        foreach (var c in digits)
+        {
+            if (c is < '0' or > '9') return false;
+        }
+
+        return int.TryParse(digits, out number) && number > 0;
+    }
+
     private static string BuildHaystack(TcModule module)
     {
         var parts = new[]
         {
+            ModuleNumbers.Label(module.InternalName),
             module.DisplayName,
             module.InternalName,
             module.GetType().Name,
@@ -413,11 +525,18 @@ public sealed class MainWindow : Window
         return string.Join("\n", parts).ToLowerInvariant();
     }
 
-    /// <summary>畫一個模組列：釘選星號、勾選框、顯示名、列上提示、描述、設定。</summary>
+    /// <summary>單列展開說明的模組（InternalName）。只存記憶體：常駐展開請用「顯示全部說明」。</summary>
+    private readonly HashSet<string> expandedRows = new(StringComparer.Ordinal);
+
+    /// <summary>編號欄寬（這一幀依目前字型量的最大號寬度）。</summary>
+    private float numberColumnWidth;
+
+    /// <summary>畫一個模組列：展開箭頭、釘選星號、勾選框、編號、顯示名、列上提示，展開時再加說明，啟用時再加設定。</summary>
     /// <remarks>
     /// 🔴 <b>同一頁裡不能把同一個模組畫兩次</b>（那才是真的 id 相撞）。
     /// 這就是「常用」做成獨立分頁、而不是每頁頂端插一塊置頂區的原因之一——
     /// 置頂區得在下面的清單裡把同一個模組跳過，多一條容易寫漏的規則。
+    /// 🔴 列上提示（RowNotice）永遠畫在第一行，不跟著說明收起來：「不知道」要在列上看得見。
     /// </remarks>
     /// <param name="showLocation">
     /// 列上要不要標出「這個模組平常待在哪一頁」。只有「啟動中」分頁需要——
@@ -427,6 +546,11 @@ public sealed class MainWindow : Window
     {
         using var id = ImRaii.PushId(module.InternalName);
 
+        var showAll = plugin.Config.ShowAllDescriptions;
+        var open = showAll || expandedRows.Contains(module.InternalName);
+        var toggle = DrawExpandToggle(open, showAll);
+        ImGui.SameLine();
+
         DrawFavoriteToggle(module);
         ImGui.SameLine();
 
@@ -435,21 +559,37 @@ public sealed class MainWindow : Window
             plugin.SetModuleEnabled(module, enabled);
 
         ImGui.SameLine();
+        DrawNumber(module);
+
+        ImGui.SameLine();
         ImGui.TextUnformatted(module.DisplayName);
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && !open)
+        {
+            HelpText.Tooltip(module.Description);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        if (!showAll && ImGui.IsItemClicked()) toggle = true;
 
         if (showLocation) DrawLocationTags(module);
 
         DrawRowNotice(module);
 
-        using (ImRaii.PushIndent())
+        if (toggle)
         {
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.TextDisabled(module.Description);
-            ImGui.PopTextWrapPos();
+            if (open) expandedRows.Remove(module.InternalName);
+            else expandedRows.Add(module.InternalName);
+            open = !open;
+        }
 
-            if (module.IsEnabled && module.HasConfigUI)
+        var showConfig = module.IsEnabled && module.HasConfigUI;
+        if (open || showConfig)
+        {
+            using (ImRaii.PushIndent())
             {
-                if (ImGui.TreeNodeEx($"設定###cfg-{module.InternalName}", ImGuiTreeNodeFlags.None))
+                if (open) HelpText.Wrapped(module.Description);
+
+                if (showConfig && ImGui.TreeNodeEx($"設定###cfg-{module.InternalName}", ImGuiTreeNodeFlags.None))
                 {
                     DrawModuleConfig(module);
                     ImGui.TreePop();
@@ -457,9 +597,49 @@ public sealed class MainWindow : Window
             }
         }
 
-        ImGui.Spacing();
         ImGui.Separator();
-        ImGui.Spacing();
+    }
+
+    /// <summary>列最左邊的展開箭頭；回傳這一幀有沒有被點。勾了「顯示全部說明」時固定朝下、按不動。</summary>
+    private static bool DrawExpandToggle(bool open, bool locked)
+    {
+        if (locked) ImGui.BeginDisabled();
+
+        bool clicked;
+        using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero))
+        {
+            clicked = ImGui.ArrowButton("##expand", open ? ImGuiDir.Down : ImGuiDir.Right);
+        }
+
+        if (locked) ImGui.EndDisabled();
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(locked
+                ? "已勾視窗上方的「顯示全部說明」，說明全部展開中。"
+                : open ? "收起這個模組的說明" : "展開這個模組的說明（滑鼠移到名稱上也看得到）");
+        }
+
+        return clicked && !locked;
+    }
+
+    /// <summary>固定編號欄：靠右對齊在固定寬度裡，讓後面的名稱對齊。</summary>
+    private void DrawNumber(TcModule module)
+    {
+        var label = ModuleNumbers.Label(module.InternalName);
+        var known = ModuleNumbers.TryGet(module.InternalName, out _);
+        var width = ImGui.CalcTextSize(label).X;
+        if (numberColumnWidth > width)
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + numberColumnWidth - width);
+
+        ImGui.TextColored(known ? TagTextColor : NoticeWarnColor, label);
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(known
+                ? $"固定編號 {label}：之後新增或移除模組都不會變。\n搜尋框打 {label[1..]} 或 {label} 直接找到它。"
+                : "這個模組沒有固定編號（編號表漏了或重複），細節見 Dalamud 記錄檔的 Error 行。");
+        }
     }
 
     /// <summary>分頁標籤的文字色（灰，壓得比描述再低一點：它是輔助資訊不是內容）。</summary>

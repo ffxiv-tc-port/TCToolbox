@@ -50,6 +50,7 @@ public sealed class Plugin : IDalamudPlugin
         //    但「分組」必須和該模組的 Category 一致，否則分類分頁裡會出現插隊的模組。
         // 📌 註冊順序不影響行為：模組彼此獨立，唯一的跨模組互動
         //    （AutoRequestItemSubmit 讓路給 AutoFCWSDeliver）是執行期查 IsEnabled，與註冊順序無關。
+        // 🔴 列上的固定編號不跟這裡的順序走（搬行不會改號）；新模組要到 ModuleNumbers 表尾補最大號＋1。
 
         // ① 背包 · 裝備
         Modules.Add(new AutoInventoryTransfer());
@@ -184,6 +185,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         LogModuleState();
+        ModuleNumbers.Validate(Modules);
 
         // 跨外掛熱鍵撞鍵偵測：唯讀掃描別的外掛的設定檔，結果畫在主視窗頂端。
         HotkeyConflictProbe.EnsureWatching();
