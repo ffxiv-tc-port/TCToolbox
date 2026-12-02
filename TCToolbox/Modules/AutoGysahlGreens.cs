@@ -51,9 +51,10 @@ public sealed unsafe class AutoGysahlGreens : TcModule
 
     private static string itemName = "基沙爾野菜";
 
-    // 週期狀態那一行上一次取樣時的擋下原因（null＝沒被擋）；只在框架執行緒讀寫。
+    // 週期狀態取樣：上一次取樣時陸行鳥在不在場；只在框架執行緒讀寫。
     private bool diagSampled;
-    private ConditionFlag? lastDiagBlockedBy;
+    private bool lastDiagSummoned;
+    private readonly LogTally diagTally = new(30 * 60_000);
 
     // 連續 UseAction 被拒次數；只在框架執行緒讀寫。
     private int useFailStreak;
@@ -70,6 +71,7 @@ public sealed unsafe class AutoGysahlGreens : TcModule
             itemName = row.Value.Name.ExtractText();
 
         useFailStreak = 0;
+        diagTally.Reset();
         Svc.Framework.Update += OnUpdate;
         Svc.Log.Information($"[AutoGysahlGreens] 模組啟用：門檻 {Config.ThresholdMinutes} 分鐘");
     }
@@ -101,16 +103,26 @@ public sealed unsafe class AutoGysahlGreens : TcModule
 
         if (Throttle.Pass("AutoGysahlGreens-Diag", 120_000))
         {
-            // 只在被擋、或擋下原因跟上一次取樣不同時寫：一直沒被擋＝純輪詢、什麼都沒發生。
-            if (blocked || !diagSampled || blockedBy != lastDiagBlockedBy)
+            // 啟用後第一次取樣、uiState 讀不到、陸行鳥出場或離場時立刻寫；其餘取樣（含擋下原因變化）
+            // 照「未召喚／召喚中・擋下原因」分類計數，每 30 分鐘一行彙總。
+            var summoned = uiState != null && timeLeftNow > 0;
+            var tl = uiState != null ? $"{timeLeftNow:F1}s" : "uiState=null";
+            if (!diagSampled || uiState == null || summoned != lastDiagSummoned)
             {
-                var tl = uiState != null ? $"{timeLeftNow:F1}s" : "uiState=null";
                 Svc.Log.Debug($"[AutoGysahlGreens] 狀態：TimeLeft={tl} 門檻={Config.ThresholdMinutes * 60}s 條件擋下={blocked}（{blockedBy?.ToString() ?? "無"}）");
+            }
+            else
+            {
+                var key = !summoned ? "未召喚" : blockedBy is { } flag ? $"召喚中・擋下 {flag}" : "召喚中・未擋";
+                diagTally.Add(key, System.Environment.TickCount64, $"{key} TimeLeft={tl}");
             }
 
             diagSampled = true;
-            lastDiagBlockedBy = blockedBy;
+            lastDiagSummoned = summoned;
         }
+
+        if (diagTally.TryFlush(System.Environment.TickCount64, out var diagLine))
+            Svc.Log.Debug($"[AutoGysahlGreens] 狀態彙總（每 2 分鐘取樣、門檻 {thresholdSeconds:F0}s）：{diagLine}");
 
         // 已經進入該餵的區間、卻被條件擋下 —— 這就是「開了卻沒作用」的可回報現場，維持 Information。
         if (blocked && timeLeftNow > 0 && timeLeftNow <= thresholdSeconds &&
