@@ -48,7 +48,7 @@ public sealed unsafe partial class AutoInventoryTransfer
             ? RetainerItemCommand.RetrieveFromRetainer
             : RetainerItemCommand.EntrustToRetainer;
 
-        Svc.Log.Debug($"[{InternalName}] 僱員命令 {command}：{source}#{slot} itemId={itemId}");
+        menuTally.Add(retrieving ? "僱員命令 RetrieveFromRetainer" : "僱員命令 EntrustToRetainer", Environment.TickCount64);
         retainerItemCommand(module, (uint)slot, source, 0, command);
 
         CloseContextMenu(agent);

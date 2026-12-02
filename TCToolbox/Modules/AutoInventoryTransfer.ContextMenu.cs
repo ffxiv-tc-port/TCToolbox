@@ -35,11 +35,9 @@ public sealed unsafe partial class AutoInventoryTransfer
 
     private PendingMenu? pendingMenu;
 
-    /// <summary>修飾鍵沒按的右鍵選單次數，攢滿 <see cref="UnmodifiedMenuSummaryMs"/> 才寫一行彙總。只在框架執行緒讀寫。</summary>
-    /// <remarks>停用時刻意不寫掉也不歸零：<c>OnDisable</c> 不一定在框架執行緒上。</remarks>
-    private int unmodifiedMenuCount;
-    private long unmodifiedMenuWindowStart;
-    private const long UnmodifiedMenuSummaryMs = 10 * 60_000;
+    /// <summary>右鍵選單與轉移的例行事件（成功、去重、修飾鍵沒按），每 5 分鐘一行 Debug 彙總。只在框架執行緒讀寫。</summary>
+    /// <remarks>停用時刻意不寫掉也不歸零：<c>OnDisable</c> 不一定在框架執行緒上。失敗與例外照舊逐筆立刻寫。</remarks>
+    private readonly LogTally menuTally = new(5 * 60_000);
 
     private void OnMenuOpened(IMenuOpenedArgs args)
     {
@@ -193,7 +191,7 @@ public sealed unsafe partial class AutoInventoryTransfer
 
     private void OnUpdate(IFramework _)
     {
-        FlushUnmodifiedMenuSummary();
+        FlushMenuTally();
 
         // 下面每條路徑（含觀察器與置物櫃佇列）都會呼叫共用的 CS 函式，解不出就整段不跑。
         if (!CommonNativeReady(userAction: pendingMenu != null))
@@ -313,19 +311,10 @@ public sealed unsafe partial class AutoInventoryTransfer
         DrainChestQueue();
     }
 
-    /// <summary>每 <see cref="UnmodifiedMenuSummaryMs"/> 把「修飾鍵沒按」的右鍵次數寫成一行 Debug；這段時間一次都沒有就不寫。</summary>
-    private void FlushUnmodifiedMenuSummary()
+    private void FlushMenuTally()
     {
-        var now = Environment.TickCount64;
-        if (unmodifiedMenuWindowStart == 0) unmodifiedMenuWindowStart = now;
-        if (now - unmodifiedMenuWindowStart < UnmodifiedMenuSummaryMs) return;
-
-        if (unmodifiedMenuCount > 0)
-            Svc.Log.Debug(
-                $"[{InternalName}] 右鍵選單開啟：修飾鍵沒按 {unmodifiedMenuCount} 次（最近 {(now - unmodifiedMenuWindowStart) / 60_000} 分鐘）");
-
-        unmodifiedMenuCount = 0;
-        unmodifiedMenuWindowStart = now;
+        if (menuTally.TryFlush(Environment.TickCount64, out var line))
+            Svc.Log.Debug($"[{InternalName}] 右鍵轉移彙總：{line}");
     }
 
     private void OpenForItemSlotDetour(
@@ -368,21 +357,16 @@ public sealed unsafe partial class AutoInventoryTransfer
         if (csFramework == null || csFramework->WindowInactive) return;
 
         // 這裡記在修飾鍵檢查與下面那道「略過重複觸發」去重**之前**：分辨「hook 根本沒被呼叫」與「修飾鍵沒按到」。
-        // 有按才逐筆寫 Debug；沒按的只計數，每 10 分鐘彙總一行（見 FlushUnmodifiedMenuSummary），
-        // 鑑別力不變、量少一個數量級。
+        // 有按、沒按都只計數，彙總行裡兩個數字並列，鑑別力不變。
         var modifierHeld = Svc.Keys[(VirtualKey)Config.ModifierKeyCode];
-        if (modifierHeld)
-            Svc.Log.Debug($"[{InternalName}] 右鍵選單開啟：{source}#{slot} 修飾鍵=有按");
-        else
-            unmodifiedMenuCount++;
-
+        menuTally.Add(modifierHeld ? "選單開啟（修飾鍵有按）" : "選單開啟（修飾鍵沒按）", Environment.TickCount64);
         if (!modifierHeld) return;
 
         // AutoRetainer 快捷出售與 Marketbuddy 快速上架也在同一支開選單函式上、用修飾鍵觸發；兩邊同時選會打在關閉中的選單上。
         // ⇒ 同時還按著 Shift／Ctrl／Alt 中其他的（不算自己那一組）就不動作。
         if (OtherModifierHeld(Config.ModifierKeyCode))
         {
-            Svc.Log.Debug($"[{InternalName}] 修飾鍵有按，但同時按著其他修飾鍵，不動作：{source}#{slot}");
+            menuTally.Add("按著其他修飾鍵、不動作", Environment.TickCount64, $"{source}#{slot}（按著其他修飾鍵）");
             return;
         }
 
@@ -445,7 +429,8 @@ public sealed unsafe partial class AutoInventoryTransfer
         if (lastHandledSource == source && lastHandledSlot == slot && lastHandledItemId == itemId &&
             Environment.TickCount64 - lastHandledTick < DuplicateGuardMs)
         {
-            Svc.Log.Debug($"[{InternalName}] 略過重複觸發：{source}#{slot} itemId={itemId}");
+            // 一次右鍵通常會從開選單 hook 與下一幀的 pendingMenu 各進來一次，這筆是常態，只計數。
+            menuTally.Add("略過重複觸發", Environment.TickCount64);
             return;
         }
 
@@ -454,10 +439,8 @@ public sealed unsafe partial class AutoInventoryTransfer
         lastHandledItemId = itemId;
         lastHandledTick = Environment.TickCount64;
 
-        // 過了去重才印：一次右鍵＝一筆 Debug（每轉一件就一行，量大；轉移失敗另有 Warning／聊天訊息）。
-        // 修飾鍵沒按、或同格 500ms 內的重複觸發都已經在上面 return 掉了。
-        Svc.Log.Debug(
-            $"[{InternalName}] 右鍵轉移觸發：{source}#{slot} itemId={itemId}「{displayName}」");
+        // 過了去重才算一次轉移；轉移失敗另有 Warning／聊天訊息逐筆立刻寫。
+        menuTally.Add("觸發轉移", lastHandledTick, $"{source}#{slot} itemId={itemId}「{displayName}」");
 
         // 🔴 僱員方向優先走遊戲自己的道具命令（見 RetainerItemCommandDelegate 的說明）。
         // 這條路徑由遊戲決定落點，所以不需要我們自己挑目的地格。
