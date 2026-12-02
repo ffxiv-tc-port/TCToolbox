@@ -1,0 +1,31 @@
+using TCToolbox.Core;
+
+namespace TCToolbox;
+
+/// <summary>一扇原生視窗旁的快捷列：開關與擺放位置。</summary>
+public sealed class DockAnchorConfig
+{
+    /// <summary>這扇視窗要不要畫快捷列。預設開：開了模組就是要這些快捷鈕。</summary>
+    public bool Enabled = true;
+
+    public DockPlacement Placement = DockPlacement.Below;
+
+    /// <summary>沿著貼住的那條邊移動多少像素（上下側＝往右、左右側＝往下；可負）。</summary>
+    public float Shift;
+
+    /// <summary>離原生視窗邊緣多少像素。</summary>
+    public float Gap = 4f;
+}
+
+/// <summary>原生視窗快捷列。</summary>
+public sealed class NativeShortcutDockConfig
+{
+    /// <summary>任務搜尋器下方：AutoDuty。上方是「任務搜索器設置最佳化」、左側是「快速登記」，所以預設放下方。</summary>
+    public DockAnchorConfig ContentsFinder { get; set; } = new();
+
+    /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
+    public bool ShowStopAll = true;
+
+    /// <summary>滑鼠不在快捷列上時畫成半透明：快捷列會浮在蓋住原生視窗的其他視窗上面，淡一點比較不擋。</summary>
+    public bool DimWhenNotHovered = true;
+}

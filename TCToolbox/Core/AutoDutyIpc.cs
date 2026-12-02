@@ -47,6 +47,9 @@ internal static class AutoDutyIpc
     private static readonly Lazy<ICallGateSubscriber<uint, int, bool, object>> RunGate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<uint, int, bool, object>("AutoDuty.Run"));
 
+    private static readonly Lazy<ICallGateSubscriber<string, string>> GetConfigGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<string, string>("AutoDuty.GetConfig"));
+
     /// <summary>AutoDuty 是不是停著。回 <see langword="false"/>＝問不到（<paramref name="stopped"/> 沒有意義）。</summary>
     public static bool TryIsStopped(out bool stopped) =>
         TryCall("AutoDuty.IsStopped", static () => IsStoppedGate.Value.InvokeFunc(), out stopped);
@@ -54,6 +57,11 @@ internal static class AutoDutyIpc
     /// <summary>AutoDuty 有沒有這個區域（TerritoryType RowId）的路徑檔。回 <see langword="false"/>＝問不到。</summary>
     public static bool TryContentHasPath(uint territoryType, out bool hasPath) =>
         TryCall("AutoDuty.ContentHasPath", () => ContentHasPathGate.Value.InvokeFunc(territoryType), out hasPath);
+
+    /// <summary>讀一個 AutoDuty 設定目前的值（唯讀；對方用反射讀欄位、不排隊）。回 <see langword="false"/>＝問不到。</summary>
+    /// <remarks>⚠️ 名字打錯時對方回空字串並記一行 Error，所以只傳對方 <c>Configuration</c> 裡確定存在的欄位名。</remarks>
+    public static bool TryGetConfig(string name, out string value) =>
+        TryCall("AutoDuty.GetConfig", () => GetConfigGate.Value.InvokeFunc(name) ?? string.Empty, out value);
 
     /// <summary>暫時覆寫一組設定：不寫進存檔，AutoDuty 停止時自己還原。</summary>
     /// <remarks>CallGate 會把字典 JSON 來回成 <c>JObject</c> 才交給對方，對方兩種都收。</remarks>
