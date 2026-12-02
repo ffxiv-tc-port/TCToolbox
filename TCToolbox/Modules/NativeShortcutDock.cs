@@ -24,7 +24,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     public override string DisplayName => "原生視窗快捷列";
 
     public override string Description =>
-        "在遊戲原生視窗外側貼一排快捷鈕：任務搜尋器下方「AutoDuty 跑選中的副本」與「開 AutoDuty」。" +
+        "在遊戲原生視窗外側貼一排快捷鈕：任務搜尋器下方「AutoDuty 跑選中的副本」與「開 AutoDuty」；" +
+        "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -54,9 +55,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     private enum DockWindow
     {
         ContentsFinder = 0,
+        CosmicHud = 1,
     }
 
-    private const int WindowCount = 1;
+    private const int WindowCount = 2;
 
     /// <summary>按鈕按下去之後要做的事（下一次 Update 才做）。</summary>
     private enum DockAction
@@ -65,6 +67,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         Command = 1,
         StopAll = 2,
         AutoDutyRun = 3,
+        IceStart = 4,
+        IceStop = 5,
     }
 
     /// <param name="Window">哪一條快捷列。</param>
@@ -82,7 +86,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
 
     private long lastPollAt;
 
-    private readonly bool[] drawnLastFrame = new bool[WindowCount];
+    /// <summary>上一幀原生視窗開著（不論快捷列有沒有畫出來；被機甲藏起來時也要繼續輪詢才知道何時恢復）。</summary>
+    private readonly bool[] anchorSeenLastFrame = new bool[WindowCount];
 
     private readonly bool[] hoveredLastFrame = new bool[WindowCount];
 
@@ -114,35 +119,40 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         pending = null;
         lastPollAt = 0;
-        Array.Clear(drawnLastFrame);
+        Array.Clear(anchorSeenLastFrame);
         Array.Clear(hoveredLastFrame);
         Array.Clear(lastDockSize);
         Array.Clear(announced);
         registeredVerbs.Clear();
         verbsPolled = false;
         ResetContentsFinder();
+        ResetIce();
     }
 
     private static string Title(DockWindow window) => window switch
     {
         DockWindow.ContentsFinder => "任務搜尋器",
+        DockWindow.CosmicHud => "宇宙探索",
         _ => "?",
     };
 
     private static string AddonName(DockWindow window) => window switch
     {
         DockWindow.ContentsFinder => "ContentsFinder",
+        DockWindow.CosmicHud => "WKSHud",
         _ => string.Empty,
     };
 
     private static DockAnchorConfig AnchorConfig(DockWindow window) => window switch
     {
+        DockWindow.CosmicHud => Config.CosmicHud,
         _ => Config.ContentsFinder,
     };
 
     private static string WindowId(DockWindow window) => window switch
     {
         DockWindow.ContentsFinder => "###TCToolboxDock-ContentsFinder",
+        DockWindow.CosmicHud => "###TCToolboxDock-CosmicHud",
         _ => "###TCToolboxDock-Unknown",
     };
 
@@ -155,26 +165,29 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
             var window = (DockWindow)i;
             try
             {
-                drawnLastFrame[i] = DrawDock(window);
+                DrawDock(window);
             }
             catch (Exception ex)
             {
-                drawnLastFrame[i] = false;
+                anchorSeenLastFrame[i] = false;
                 if (Throttle.Pass($"{InternalName}-Draw-{i}", 10_000))
                     Svc.Log.Error(ex, $"[{InternalName}] 畫「{Title(window)}」快捷列時發生例外");
             }
         }
     }
 
-    /// <returns>這一幀有沒有畫出來。</returns>
-    private bool DrawDock(DockWindow window)
+    private void DrawDock(DockWindow window)
     {
-        var cfg = AnchorConfig(window);
-        if (!cfg.Enabled) return false;
-        if (!TryGetAnchor(window, out var anchorPos, out var anchorSize)) return false;
-        if (!ShouldShow(window)) return false;
-
         var i = (int)window;
+        anchorSeenLastFrame[i] = false;
+
+        var cfg = AnchorConfig(window);
+        if (!cfg.Enabled) return;
+        if (!TryGetAnchor(window, out var anchorPos, out var anchorSize)) return;
+
+        anchorSeenLastFrame[i] = true;
+        if (!ShouldShow(window)) return;
+
         var display = ImGui.GetIO().DisplaySize;
         var dockPos = NativeShortcutRules.ComputeDockPosition(
             cfg.Placement, anchorPos, anchorSize, lastDockSize[i], cfg.Shift, cfg.Gap, display);
@@ -185,7 +198,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         var began = ImGui.Begin(WindowId(window), DockFlags);
         try
         {
-            if (!began) return true;
+            if (!began) return;
 
             lastDockSize[i] = ImGui.GetWindowSize();
             hoveredLastFrame[i] = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
@@ -204,8 +217,6 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         {
             ImGui.End();
         }
-
-        return true;
     }
 
     /// <summary>取原生視窗這一幀的螢幕位置與大小；沒開、沒載完或整個在畫面外（被別的插件移走）回 <see langword="false"/>。</summary>
@@ -229,6 +240,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     /// <summary>原生視窗開著之外，這條快捷列還要不要畫（例：機甲行動期間不畫 ICE 那條）。</summary>
     private bool ShouldShow(DockWindow window) => window switch
     {
+        DockWindow.CosmicHud => !iceHiddenForMecha,
         _ => true,
     };
 
@@ -238,6 +250,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         {
             case DockWindow.ContentsFinder:
                 DrawContentsFinderButtons();
+                break;
+            case DockWindow.CosmicHud:
+                DrawIceButtons();
                 break;
         }
     }
@@ -344,12 +359,13 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         var any = false;
         for (var i = 0; i < WindowCount; i++)
-            any |= drawnLastFrame[i];
+            any |= anchorSeenLastFrame[i];
         if (!any) return;
 
         RefreshRegisteredVerbs();
 
-        if (drawnLastFrame[(int)DockWindow.ContentsFinder]) PollContentsFinder();
+        if (anchorSeenLastFrame[(int)DockWindow.ContentsFinder]) PollContentsFinder();
+        if (anchorSeenLastFrame[(int)DockWindow.CosmicHud]) PollIce();
     }
 
     private void RefreshRegisteredVerbs()
@@ -371,6 +387,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     {
         var all = new HashSet<string>(StringComparer.Ordinal);
         all.UnionWith(AutoDutyVerbs);
+        all.UnionWith(NativeShortcutRules.ScriptVerbs);
         return [.. all];
     }
 
@@ -386,6 +403,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockAction.AutoDutyRun:
                 ExecuteAutoDutyRun(press);
+                break;
+            case DockAction.IceStart:
+            case DockAction.IceStop:
+                ExecuteIce(press);
                 break;
         }
     }
@@ -444,6 +465,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
             "快捷列會浮在蓋住原生視窗的其他視窗上面，覺得擋路可以把位置移開，或把那扇視窗的快捷列關掉。");
 
         DrawAnchorConfig("任務搜尋器：AutoDuty 跑選中的副本／開 AutoDuty", Config.ContentsFinder, "cf");
+        DrawAnchorConfig("宇宙探索：ICE 開始／停止、執行腳本（機甲行動期間不出現）", Config.CosmicHud, "wks");
+        if (Config.CosmicHud.Enabled) DrawIceScriptConfig();
 
         ImGui.Separator();
 

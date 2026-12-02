@@ -23,6 +23,12 @@ public sealed class NativeShortcutDockConfig
     /// <summary>任務搜尋器下方：AutoDuty。上方是「任務搜索器設置最佳化」、左側是「快速登記」，所以預設放下方。</summary>
     public DockAnchorConfig ContentsFinder { get; set; } = new();
 
+    /// <summary>宇宙探索畫面（WKSHud）下方：ICE。</summary>
+    public DockAnchorConfig CosmicHud { get; set; } = new();
+
+    /// <summary>ICE 那條的「執行腳本」要送的指令（例：<c>/snd run 腳本名</c>）；空字串＝不顯示那顆按鈕。</summary>
+    public string IceScriptCommand { get; set; } = string.Empty;
+
     /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
     public bool ShowStopAll = true;
 
