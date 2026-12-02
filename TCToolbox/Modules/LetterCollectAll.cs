@@ -442,10 +442,8 @@ public sealed unsafe class LetterCollectAll : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "先在遊戲裡打開信箱，再按下面的按鈕。只收取附件與 Gil，永遠不會刪信。");
-        ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
 

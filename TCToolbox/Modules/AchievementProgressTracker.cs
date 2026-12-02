@@ -216,7 +216,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
     {
         EnsureNameIndex();
 
-        ImGui.TextDisabled("一次只查一筆、只有按按鈕才查。伺服器速率限制未知，刻意不做定時輪詢。");
+        HelpText.Fold("一次只查一筆、只有按按鈕才查。伺服器速率限制未知，刻意不做定時輪詢。");
 
         DrawSearch();
         ImGui.Separator();

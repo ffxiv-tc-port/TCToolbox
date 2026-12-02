@@ -527,8 +527,9 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
         }
         else
         {
-            ImGui.TextDisabled("每場紛爭前線結算時自動記錄；不必開著報表。");
-            ImGui.TextDisabled("三隊分數走勢由 BossModReborn 轉發；它沒載入時那場只記結算，報表上會標「沒有分數走勢資料」。");
+            HelpText.Fold(
+                "每場紛爭前線結算時自動記錄；不必開著報表。"
+                + "\n" + "三隊分數走勢由 BossModReborn 轉發；它沒載入時那場只記結算，報表上會標「沒有分數走勢資料」。");
         }
 
         if (ImGui.Button("開啟前線戰績報表")) OpenReport();

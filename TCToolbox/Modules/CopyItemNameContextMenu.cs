@@ -176,10 +176,11 @@ public sealed unsafe class CopyItemNameContextMenu : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled($"選單文字取自遊戲介面用語：「{ResolveMenuLabel()}」。");
-            ImGui.TextDisabled("背包／僱員背包／陸行鳥鞍囊／裝備欄的右鍵選單都會加上。");
-            ImGui.TextDisabled("聊天欄道具連結、製作筆記的素材原生就有這一項，所以不重複加入；");
-            ImGui.TextDisabled("「會用到所選材料的配方」視窗刻意不加。");
+            HelpText.Fold(
+                $"選單文字取自遊戲介面用語：「{ResolveMenuLabel()}」。"
+                + "\n" + "背包／僱員背包／陸行鳥鞍囊／裝備欄的右鍵選單都會加上。"
+                + "\n" + "聊天欄道具連結、製作筆記的素材原生就有這一項，所以不重複加入；"
+                + "\n" + "「會用到所選材料的配方」視窗刻意不加。");
         }
     }
 }

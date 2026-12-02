@@ -498,6 +498,6 @@ public sealed unsafe class AutoPlayerCommend : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("DR 原版的「黑名單副本」清單未移植；不想推薦時請在該局副本內右鍵自己\n選「指定為最優隊員」，即為本局不推薦。");
+        HelpText.Fold("DR 原版的「黑名單副本」清單未移植；不想推薦時請在該局副本內右鍵自己\n選「指定為最優隊員」，即為本局不推薦。");
     }
 }

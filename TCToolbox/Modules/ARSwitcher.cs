@@ -496,9 +496,10 @@ public sealed class ARSwitcher : TcModule
 
         ImGui.Separator();
 
-        ImGui.TextUnformatted($"{NextCommand}：下一個角色");
-        ImGui.TextUnformatted($"{PrevCommand}：上一個角色");
-        ImGui.TextUnformatted($"{SwitchCommand} 名稱@伺服器：指定角色");
+        HelpText.Fold(
+            $"{NextCommand}：下一個角色"
+            + "\n" + $"{PrevCommand}：上一個角色"
+            + "\n" + $"{SwitchCommand} 名稱@伺服器：指定角色");
 
         ImGui.Separator();
 
@@ -518,8 +519,9 @@ public sealed class ARSwitcher : TcModule
                 "關閉時點擊只會開啟／關閉 TC Toolbox 設定視窗。");
         }
 
-        ImGui.TextDisabled("戰鬥中、副本中、事件中或不在原伺服器時都不會切換。");
-        ImGui.TextDisabled("不會自己換角色：沒有掛任何自動接手事件。");
+        HelpText.Fold(
+            "戰鬥中、副本中、事件中或不在原伺服器時都不會切換。"
+            + "\n" + "不會自己換角色：沒有掛任何自動接手事件。");
 
         ImGui.Separator();
 

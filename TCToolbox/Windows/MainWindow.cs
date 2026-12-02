@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
-        ImGui.TextDisabled("台服雜項 QoL 模組集。每個模組獨立開關（預設關閉），變更即時生效並自動存檔。");
+        HelpText.Fold("台服雜項 QoL 模組集。每個模組獨立開關（預設關閉），變更即時生效並自動存檔。");
         DrawHotkeyConflicts();
         if (PluginConfigBackup.BannerText is { } backupBanner) ImGui.TextColored(NoticeWarnColor, backupBanner);
         DrawToolbar();
@@ -161,9 +161,7 @@ public sealed class MainWindow : Window
             return;
         }
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("目前開著的全部模組。灰色標籤＝它平常待的分頁，點一下就跳過去。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("目前開著的全部模組。灰色標籤＝它平常待的分頁，點一下就跳過去。");
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
@@ -229,9 +227,7 @@ public sealed class MainWindow : Window
         using var child = ImRaii.Child("##scroll-Manual", Vector2.Zero, false);
         if (!child) return;
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("這些模組開著也不會自己動作，一律要你按下按鈕才會執行一次。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("這些模組開著也不會自己動作，一律要你按下按鈕才會執行一次。");
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();

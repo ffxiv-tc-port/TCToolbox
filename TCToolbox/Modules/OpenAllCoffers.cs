@@ -309,7 +309,7 @@ public sealed unsafe class OpenAllCoffers : TcModule
         }
         else
         {
-            ImGui.TextDisabled("在背包裡對可整疊開啟的箱子按右鍵，選單裡會多一項「全部開啟」。");
+            HelpText.Fold("在背包裡對可整疊開啟的箱子按右鍵，選單裡會多一項「全部開啟」。");
         }
 
         ImGui.Separator();
@@ -318,7 +318,8 @@ public sealed unsafe class OpenAllCoffers : TcModule
             "每件之間的間隔（毫秒）##openAllCoffersInterval", 200, 2_000,
             "結束時在聊天欄報告##openAllCoffersNotify", lastSummary);
 
-        ImGui.TextDisabled("藥品不會出現這個選項（上游的判斷式會把禦火藥那一系列一起算進來）。");
-        ImGui.TextDisabled($"背包空格少於 {MinimumFreeSlots} 格、進入戰鬥或過場時會自動停下。");
+        HelpText.Fold(
+            "藥品不會出現這個選項（上游的判斷式會把禦火藥那一系列一起算進來）。"
+            + "\n" + $"背包空格少於 {MinimumFreeSlots} 格、進入戰鬥或過場時會自動停下。");
     }
 }

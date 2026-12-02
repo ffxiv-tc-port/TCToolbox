@@ -194,6 +194,6 @@ public sealed class AutoRetarget : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("DR 原版的「標點光柱追蹤」未移植（原版預設也是關閉）。");
+        HelpText.Fold("DR 原版的「標點光柱追蹤」未移植（原版預設也是關閉）。");
     }
 }

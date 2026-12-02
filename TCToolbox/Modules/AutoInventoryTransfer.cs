@@ -457,7 +457,7 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
                           "三者都掛在同一個右鍵事件上，設成同一顆鍵會同時動作。\n" +
                           "右鍵時除了觸發鍵還按著別的 Shift／Ctrl／Alt，就不會轉移。");
 
-        ImGui.TextDisabled("兵裝庫只支援「兵裝庫→背包」方向；反向請照常用裝備／整理流程。");
+        HelpText.Fold("兵裝庫只支援「兵裝庫→背包」方向；反向請照常用裝備／整理流程。");
 
         var missingNative = FindMissingCommonNative()
             ?? (InventoryManager.MemberFunctionPointers.MoveItemSlot == null ? "InventoryManager.MoveItemSlot" : null)

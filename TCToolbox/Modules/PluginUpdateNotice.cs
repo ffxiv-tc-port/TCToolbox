@@ -761,7 +761,7 @@ public sealed class PluginUpdateNotice : TcModule
         ImGui.TextDisabled($"另有 {inactive.Count} 個停用中的插件有新版，不計入上面的數字：");
         foreach (var p in inactive)
             ImGui.TextDisabled($"  {p.DisplayName}（{p.InternalName}）：{p.Installed} → {p.Available}");
-        ImGui.TextDisabled(InactiveNote);
+        HelpText.Fold(InactiveNote);
     }
 
     private static void DrawPendingRows(List<PendingUpdate> pending)

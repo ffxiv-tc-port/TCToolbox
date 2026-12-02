@@ -205,6 +205,6 @@ public sealed unsafe class MarkerInPartyList : TcModule
             if (!hideNumbers) SetMemberNumbersVisible(true);
         }
 
-        ImGui.TextDisabled("跨界（Cross-world）小隊的非同組成員無法對位，屬已知限制。");
+        HelpText.Fold("跨界（Cross-world）小隊的非同組成員無法對位，屬已知限制。");
     }
 }

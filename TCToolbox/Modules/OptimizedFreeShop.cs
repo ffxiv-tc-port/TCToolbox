@@ -404,8 +404,9 @@ public sealed unsafe class OptimizedFreeShop : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("只在「報酬」視窗開著、而且提示文字確實是領取確認句時才按。");
-            ImGui.TextDisabled("視窗開著時冒出來的交易申請或其他插件的對話框一律不碰。");
+            HelpText.Fold(
+                "只在「報酬」視窗開著、而且提示文字確實是領取確認句時才按。"
+                + "\n" + "視窗開著時冒出來的交易申請或其他插件的對話框一律不碰。", sameLine: true);
         }
     }
 }

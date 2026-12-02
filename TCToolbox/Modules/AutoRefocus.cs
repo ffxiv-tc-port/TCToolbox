@@ -111,7 +111,7 @@ public sealed class AutoRefocus : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("取消勾選後在野外也會恢復焦點；換區時記住的對象一律清空。");
+            HelpText.Fold("取消勾選後在野外也會恢復焦點；換區時記住的對象一律清空。", sameLine: true);
 
         var notify = Config.NotifyOnRestore;
         if (ImGui.Checkbox("恢復時寫進插件記錄", ref notify))
@@ -121,6 +121,6 @@ public sealed class AutoRefocus : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("寫入等級為 Information，且每 5 秒最多一則。");
+            HelpText.Fold("寫入等級為 Information，且每 5 秒最多一則。", sameLine: true);
     }
 }

@@ -355,7 +355,8 @@ public sealed unsafe class FastGrandCompanyExchange : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextDisabled("在「軍隊物資交換」視窗開著時，畫面上會出現快速交換小面板。");
-        ImGui.TextDisabled("花軍票的最後確認一律由你自己按，本模組不會自動點掉確認框。");
+        HelpText.Fold(
+            "在「軍隊物資交換」視窗開著時，畫面上會出現快速交換小面板。"
+            + "\n" + "花軍票的最後確認一律由你自己按，本模組不會自動點掉確認框。");
     }
 }

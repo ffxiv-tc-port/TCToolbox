@@ -480,7 +480,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
         ImGui.Spacing();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
 
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "顏色、圓點大小、外框與優先度請在 Mini-Mappingway 自己的設定裡調"
             + $"（來源名稱：「{ChestSource}」與「{AetherCurrentSource}」）。"
             + "本模組只在來源第一次出現時給一個初始顏色，之後不會覆蓋你調過的值。");

@@ -231,7 +231,7 @@ public sealed class ChatCoordsOpenMap : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextDisabled("只做「開啟地圖並插旗標」，不做自動傳送。");
+        HelpText.Fold("只做「開啟地圖並插旗標」，不做自動傳送。");
 
         var announce = Config.AnnounceInChat;
         if (ImGui.Checkbox("開啟地圖後在聊天視窗留一行", ref announce))

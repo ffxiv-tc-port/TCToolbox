@@ -91,9 +91,10 @@ public sealed class HuijiWikiContextMenu : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled($"選單文字：「{MenuLabel}」。");
-            ImGui.TextDisabled("以道具名做灰機 wiki 的站內搜尋（限「物品」命名空間），");
-            ImGui.TextDisabled("與 InventoryTools 那顆灰機按鈕同一份網址格式。");
+            HelpText.Fold(
+                $"選單文字：「{MenuLabel}」。"
+                + "\n" + "以道具名做灰機 wiki 的站內搜尋（限「物品」命名空間），"
+                + "\n" + "與 InventoryTools 那顆灰機按鈕同一份網址格式。");
         }
     }
 }

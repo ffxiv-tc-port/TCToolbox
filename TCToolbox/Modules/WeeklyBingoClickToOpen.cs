@@ -229,7 +229,7 @@ public sealed unsafe class WeeklyBingoClickToOpen : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("關掉的話對不到時就完全沒有反應，只有 log 會留下記錄。");
+            HelpText.Fold("關掉的話對不到時就完全沒有反應，只有 log 會留下記錄。", sameLine: true);
 
         ImGui.Separator();
         DrawCurrentBook();

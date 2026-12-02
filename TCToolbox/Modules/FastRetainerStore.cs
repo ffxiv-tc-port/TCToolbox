@@ -304,7 +304,7 @@ public sealed unsafe class FastRetainerStore : TcModule
         }
         else
         {
-            ImGui.TextDisabled("同時開著背包與僱員背包時，對道具按右鍵即可看到選項。");
+            HelpText.Fold("同時開著背包與僱員背包時，對道具按右鍵即可看到選項。");
         }
 
         if (running)

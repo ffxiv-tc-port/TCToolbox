@@ -221,7 +221,7 @@ public sealed class QueueCombatTeleport : TcModule
         if (ImGui.Button(windowOpen ? "關閉目的地清單" : "開啟目的地清單"))
             windowOpen = !windowOpen;
 
-        ImGui.TextDisabled("戰鬥中從清單挑目的地會排隊，戰鬥結束後自動傳送；不在戰鬥中則立即傳送。");
+        HelpText.Fold("戰鬥中從清單挑目的地會排隊，戰鬥結束後自動傳送；不在戰鬥中則立即傳送。");
 
         ImGui.SetNextItemWidth(UiScale.Px(160f));
         var delay = Config.DelayMs;

@@ -503,6 +503,6 @@ public sealed unsafe class AutoClaimPVPRewards : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("戰利水晶持有上限是 20000，超過的部分會直接消失，所以預設留一點餘裕。");
+            HelpText.Fold("戰利水晶持有上限是 20000，超過的部分會直接消失，所以預設留一點餘裕。", sameLine: true);
     }
 }

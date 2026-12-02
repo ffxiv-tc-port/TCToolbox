@@ -394,7 +394,7 @@ public sealed unsafe class AutoMateriaRetrieveAll : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("關閉時模組仍然掛著但不會接手，等同只保留遊戲原本的行為。");
+        HelpText.Fold("關閉時模組仍然掛著但不會接手，等同只保留遊戲原本的行為。", sameLine: true);
 
         var delay = Config.DelayMs;
         ImGui.SetNextItemWidth(UiScale.Px(200f));

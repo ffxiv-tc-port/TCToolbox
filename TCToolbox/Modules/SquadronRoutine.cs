@@ -1463,7 +1463,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("用遊戲預填的 4 名隊員替你選任務並派遣；只在你按下按鈕時執行，可隨時按停止。");
+        HelpText.Fold("用遊戲預填的 4 名隊員替你選任務並派遣；只在你按下按鈕時執行，可隨時按停止。", sameLine: true);
         DrawOneKeySettings();
 
         if (lastSummary.Length > 0) ImGui.TextDisabled($"上次結果：{lastSummary}");

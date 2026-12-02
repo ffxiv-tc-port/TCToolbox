@@ -248,7 +248,7 @@ public sealed class OptimizedInteraction : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextDisabled("逐項開關，改完立刻生效（關掉的項目連 hook 都不會掛上去）。");
+        HelpText.Fold("逐項開關，改完立刻生效（關掉的項目連 hook 都不會掛上去）。");
         ImGui.Spacing();
 
         DrawToggle(ref Config.IgnoreViewRange, "無視「目標處於視野之外」",

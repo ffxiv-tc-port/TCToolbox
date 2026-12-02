@@ -278,13 +278,11 @@ public sealed unsafe class FastContentsFinderRegister : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "開著任務搜尋器時，左側會出現一個小面板：\n" +
             "· 在列表選一個副本後，按「加入常用」把它記起來。\n" +
             "· 常用清單裡的副本，點一下就把搜尋器開到那一項並選取。\n" +
             "只會開啟並選取，不會替你按「參加」，也不會自動排隊。");
-        ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
 

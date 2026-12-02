@@ -181,9 +181,7 @@ public sealed class LoginCommands : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("每行一條指令，必須以 / 開頭。不以 / 開頭的行會被忽略（可以拿來當註解）。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("每行一條指令，必須以 / 開頭。不以 / 開頭的行會被忽略（可以拿來當註解）。");
 
         var commands = Config.Commands;
         if (ImGui.InputTextMultiline("##loginCommands", ref commands, 4096,

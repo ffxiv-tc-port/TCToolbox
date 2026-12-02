@@ -36,8 +36,6 @@ public sealed class WorldTravelWindow : Window
         module.DrawPanel();
 
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("滑鼠移到按鈕上可以看到那一趟會發生什麼（會不會跨資料中心、會不會先傳回原始 World）。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("滑鼠移到按鈕上可以看到那一趟會發生什麼（會不會跨資料中心、會不會先傳回原始 World）。");
     }
 }

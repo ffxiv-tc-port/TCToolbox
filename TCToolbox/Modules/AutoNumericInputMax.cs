@@ -146,7 +146,7 @@ public sealed unsafe class AutoNumericInputMax : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextDisabled("只放大原本上限＝99 的輸入框，動一次就收手，不會一直改回去。");
+        HelpText.Fold("只放大原本上限＝99 的輸入框，動一次就收手，不會一直改回去。");
 
         var maxValue = Config.MaxValue;
         ImGui.SetNextItemWidth(UiScale.Px(120f));

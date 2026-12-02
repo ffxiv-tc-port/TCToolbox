@@ -201,8 +201,9 @@ public sealed class FateTracker : TcModule
         if (ImGui.Button(windowOpen ? "關閉 F.A.T.E. 清單" : "開啟 F.A.T.E. 清單"))
             windowOpen = !windowOpen;
 
-        ImGui.TextDisabled("清單本身是唯讀的；只有按下某一列的「導航」才會讓角色移動。");
-        ImGui.TextDisabled("不會自動接受 F.A.T.E.、不會自動戰鬥、不會自動前往下一個。");
+        HelpText.Fold(
+            "清單本身是唯讀的；只有按下某一列的「導航」才會讓角色移動。"
+            + "\n" + "不會自動接受 F.A.T.E.、不會自動戰鬥、不會自動前往下一個。");
     }
 
     private void DrawWindow()

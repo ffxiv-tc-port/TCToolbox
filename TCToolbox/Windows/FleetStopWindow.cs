@@ -50,8 +50,6 @@ public sealed class FleetStopWindow : Window
         FleetEmergencyStop.DrawResults();
 
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("滑鼠移到每一列上可以看到細節（呼叫了哪些端點、失敗訊息）。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("滑鼠移到每一列上可以看到細節（呼叫了哪些端點、失敗訊息）。");
     }
 }

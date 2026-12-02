@@ -235,6 +235,6 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("不看敵對旗標：衛兵、友方的戰鬥 NPC 也會列出來。\n清單一直是空的、但附近明明有敵人時，可以勾這個試試。");
 
-        ImGui.TextDisabled("距離＝到敵人碰撞圈邊緣（中心距離減去敵人的碰撞半徑）。");
+        HelpText.Fold("距離＝到敵人碰撞圈邊緣（中心距離減去敵人的碰撞半徑）。");
     }
 }

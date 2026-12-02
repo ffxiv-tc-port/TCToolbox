@@ -151,7 +151,7 @@ public sealed unsafe class AutoRefreshPartyFinder : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled($"下限 {MinIntervalSeconds} 秒——遊戲自己的更新鈕就有冷卻，不要比它更積極。");
+            HelpText.Fold($"下限 {MinIntervalSeconds} 秒——遊戲自己的更新鈕就有冷卻，不要比它更積極。", sameLine: true);
 
         var onlyIdle = Config.OnlyWhenIdle;
         if (ImGui.Checkbox("清單剛更新過就重新計時", ref onlyIdle))
@@ -161,7 +161,7 @@ public sealed unsafe class AutoRefreshPartyFinder : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("你自己按了更新、或切換分頁之後，倒數會重新算，不會馬上又送一次請求。");
+            HelpText.Fold("你自己按了更新、或切換分頁之後，倒數會重新算，不會馬上又送一次請求。", sameLine: true);
 
         var showCountdown = Config.ShowCountdown;
         if (ImGui.Checkbox("在招募板上方顯示倒數", ref showCountdown))

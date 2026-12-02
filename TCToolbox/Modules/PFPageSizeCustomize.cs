@@ -227,8 +227,9 @@ public sealed unsafe class PFPageSizeCustomize : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled($"遊戲預設 {GameDefaultPageSize}，拉到 {MaxPageSize} 可讓一頁塞滿。");
-            ImGui.TextDisabled($"{MaxPageSize} 是客端硬上限——再多遊戲自己就不收了，設更大沒有意義。");
+            HelpText.Fold(
+                $"遊戲預設 {GameDefaultPageSize}，拉到 {MaxPageSize} 可讓一頁塞滿。"
+                + "\n" + $"{MaxPageSize} 是客端硬上限——再多遊戲自己就不收了，設更大沒有意義。", sameLine: true);
         }
 
         ImGui.Spacing();

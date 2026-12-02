@@ -560,7 +560,7 @@ public sealed unsafe partial class SquadronRoutine
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("需要 Lifestream，傳送面板的我的最愛裡要有軍營入口那一站（黑渦團＝冒險者行會前）。");
+        HelpText.Fold("需要 Lifestream，傳送面板的我的最愛裡要有軍營入口那一站（黑渦團＝冒險者行會前）。", sameLine: true);
         if (!enabled) return;
 
         using var indent = ImRaii.PushIndent();

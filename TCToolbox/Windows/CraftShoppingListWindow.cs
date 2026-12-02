@@ -36,10 +36,8 @@ public sealed class CraftShoppingListWindow : Window
         module.DrawPanel();
 
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "滑鼠移到任何一格上都有說明：哪些成品要用到這個材料、商人的完整清單與代價、"
             + "價格是什麼時候看到的。灰色的「?」一律代表「不知道」，不是 0。");
-        ImGui.PopTextWrapPos();
     }
 }

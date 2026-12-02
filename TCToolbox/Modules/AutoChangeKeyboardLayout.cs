@@ -145,8 +145,9 @@ public sealed unsafe class AutoChangeKeyboardLayout : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextDisabled("兩邊挑一樣（或任一邊挑「（不切換）」）＝完全不動作。");
-        ImGui.TextDisabled("常見用法：輸入配置挑注音／中文，操作配置挑英數。");
+        HelpText.Fold(
+            "兩邊挑一樣（或任一邊挑「（不切換）」）＝完全不動作。"
+            + "\n" + "常見用法：輸入配置挑注音／中文，操作配置挑英數。");
 
         if (Throttle.Pass("AutoChangeKeyboardLayout-Refresh", 1000))
             cachedLayouts = InputMethod.GetAllKeyboardLayouts();

@@ -428,9 +428,7 @@ public sealed partial class WorldTravelPanel
         ImGui.TextColored(OkColor,
             $"最便宜：{bestName} {bestNq:N0}，比你現在的 {currentWorldName}（{mine:N0}）便宜 {diff:N0}（{percent:F0}%）。");
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled("要過去的話用上面的換 World 按鈕；這一段不會自己送你過去。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold("要過去的話用上面的換 World 按鈕；這一段不會自己送你過去。");
     }
 
     private string FindDcWorldName(uint id)

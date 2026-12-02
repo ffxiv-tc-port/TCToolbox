@@ -141,8 +141,9 @@ public sealed partial class FrontlineObjectivePanel : TcModule
             "分數領先的敵隊，玩家點放大的倍率；自己隊單獨領先時不放大。");
         DrawScaleSlider("中立目標放大", Config.NeutralObjectiveScale, v => Config.NeutralObjectiveScale = v,
             "還沒有隊伍擁有、現在能拿的目標（石文與據點的「中立」、敖包的「可契約」）放大的倍率。");
-        ImGui.TextDisabled("進入紛爭前線時面板會自己打開；關掉後下次進場再打開。");
-        ImGui.TextDisabled("需要 BossModReborn 載入；只顯示，不選目標、不移動、不施放。");
+        HelpText.Fold(
+            "進入紛爭前線時面板會自己打開；關掉後下次進場再打開。"
+            + "\n" + "需要 BossModReborn 載入；只顯示，不選目標、不移動、不施放。");
     }
 
     private static void DrawScaleSlider(string label, float value, Action<float> set, string tooltip)

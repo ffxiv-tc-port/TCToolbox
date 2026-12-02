@@ -573,7 +573,7 @@ public sealed class InventoryDeclutter : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextUnformatted("按一次依序跑完下面勾選的段落。每一段都是那個模組自己的按鈕，這裡只負責排隊。");
+        HelpText.Fold("按一次依序跑完下面勾選的段落。每一段都是那個模組自己的按鈕，這裡只負責排隊。");
         ImGui.Spacing();
 
         DrawSegmentToggle(
@@ -651,7 +651,7 @@ public sealed class InventoryDeclutter : TcModule
         if (HotkeyUi.Draw("InventoryDeclutter", Config.Hotkey))
             Plugin.Instance.Config.Save();
 
-        ImGui.TextDisabled($"聊天指令：{DeclutterCommand.Command}（ui／stop／status）");
+        HelpText.Fold($"聊天指令：{DeclutterCommand.Command}（ui／stop／status）");
 
         if (roundSummary.Length > 0)
             ImGui.TextDisabled($"上次結果：{roundSummary}");

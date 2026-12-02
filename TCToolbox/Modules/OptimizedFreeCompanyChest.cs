@@ -255,8 +255,9 @@ public sealed unsafe class OptimizedFreeCompanyChest : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("按的是視窗上原生的分頁按鈕，跟自己動手點一樣。");
-            ImGui.TextDisabled("找不到分頁按鈕時什麼都不做，並在記錄檔留下一行說明。");
+            HelpText.Fold(
+                "按的是視窗上原生的分頁按鈕，跟自己動手點一樣。"
+                + "\n" + "找不到分頁按鈕時什麼都不做，並在記錄檔留下一行說明。", sameLine: true);
         }
     }
 }

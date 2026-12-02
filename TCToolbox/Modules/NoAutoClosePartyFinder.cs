@@ -176,7 +176,7 @@ public sealed unsafe class NoAutoClosePartyFinder : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextWrapped(
+        HelpText.Fold(
             "看某則招募的詳細內容時，有人加入／離開那支隊伍，會把視窗刷新（用新資料重開）而不是關掉；" +
             "你自己要關則照常關。此模組沒有其他設定。");
 

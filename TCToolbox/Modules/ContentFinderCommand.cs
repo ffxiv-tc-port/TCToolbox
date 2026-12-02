@@ -269,14 +269,12 @@ public sealed unsafe class ContentFinderCommand : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             $"{Command}（或 {CommandAlias}）把任務搜尋器開到指定副本並選取。\n" +
             "· 一般副本：/tcduty <名稱或編號>\n" +
             "· 隨機任務（輪盤）：/tcduty r <名稱或編號>\n" +
             "名稱是模糊比對；對到多個時不會亂猜，會請你補完整名稱或改用編號。\n" +
             "只會開啟並選取，不會替你按「參加」，也不會自動排隊。");
-        ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
 

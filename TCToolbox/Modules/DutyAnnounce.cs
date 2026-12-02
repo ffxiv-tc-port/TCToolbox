@@ -246,11 +246,9 @@ public sealed class DutyAnnounce : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "訊息留空＝該時機不送任何東西。以 / 開頭的訊息會整行當成指令送出（不再套頻道）。\n" +
             "代入欄位：{duty}＝副本名、{time}＝現在時刻、{elapsed}＝本場已經過的時間（不知道時代入「?」）。");
-        ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
         DrawPhase("副本開始", "start",

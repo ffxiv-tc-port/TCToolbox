@@ -697,11 +697,9 @@ public sealed unsafe class TriadCardRecycle : TcModule
     {
         var title = recycleTitle.Length > 0 ? recycleTitle : "幻卡回收";
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(
+        HelpText.Fold(
             $"列出背包（主四袋）裡「幻卡列表已經收錄、所以是多的」九宮幻卡，以及各自回收可得多少金碟幣。"
             + $"在遊戲的「{title}」視窗開著時，可以按一下幫你送出一張。");
-        ImGui.PopTextWrapPos();
 
         ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
             "遊戲自己的回收確認框永遠由你按——本模組不自動確認、也不會連續回收。");
@@ -972,7 +970,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("還沒收錄的卡應該拿去用掉而不是回收，所以預設不列。打開只是方便你看看手上有什麼。");
 
-        ImGui.TextDisabled("回收得到的金碟幣超過持有上限的部分不會入帳（遊戲自己的規則）。");
+        HelpText.Fold("回收得到的金碟幣超過持有上限的部分不會入帳（遊戲自己的規則）。");
     }
 
     #endregion

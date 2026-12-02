@@ -71,6 +71,6 @@ public sealed unsafe class AutoCustomDeliveryResult : TcModule
             Plugin.Instance.Config.Save();
         }
 
-        ImGui.TextDisabled("視窗沒有立刻關掉時的重送間隔，同時也是最短反應時間。");
+        HelpText.Fold("視窗沒有立刻關掉時的重送間隔，同時也是最短反應時間。", sameLine: true);
     }
 }

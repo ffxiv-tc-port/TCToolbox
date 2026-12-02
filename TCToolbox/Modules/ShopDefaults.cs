@@ -322,8 +322,9 @@ public sealed unsafe class ShopDefaults : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("開啟軍票交換視窗時自動切到這個分頁；分頁名稱取自遊戲自己的資料表。");
-            ImGui.TextDisabled("切不過去（例如視窗改版）時什麼都不會發生，並在記錄裡留一行說明原因。");
+            HelpText.Fold(
+                "開啟軍票交換視窗時自動切到這個分頁；分頁名稱取自遊戲自己的資料表。"
+                + "\n" + "切不過去（例如視窗改版）時什麼都不會發生，並在記錄裡留一行說明原因。", sameLine: true);
         }
 
         ImGui.Spacing();

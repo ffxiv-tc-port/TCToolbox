@@ -124,9 +124,9 @@ public sealed unsafe class AutoQuestAccept : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled("視窗出現後至少等這麼久才按，讓你有機會先看清楚內容或自己關掉。");
-            ImGui.TextDisabled(
-                $"最少 {MinDelayMs} 毫秒：避免和其他會自動接任務的插件（例如 TextAdvance）在同一瞬間各按一次。");
+            HelpText.Fold(
+                "視窗出現後至少等這麼久才按，讓你有機會先看清楚內容或自己關掉。"
+                + "\n" + $"最少 {MinDelayMs} 毫秒：避免和其他會自動接任務的插件（例如 TextAdvance）在同一瞬間各按一次。", sameLine: true);
         }
     }
 }

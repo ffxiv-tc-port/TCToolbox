@@ -366,7 +366,7 @@ public sealed unsafe class ClickToMove : TcModule
         if (hasLastDestination)
             ImGui.TextDisabled($"上次目的地：{lastDestination.X:F1}, {lastDestination.Y:F1}, {lastDestination.Z:F1}");
 
-        ImGui.TextDisabled("走到就停：不會自動戰鬥、不會自動接續下一個目標。");
+        HelpText.Fold("走到就停：不會自動戰鬥、不會自動接續下一個目標。");
     }
 
     private void DrawVnavStatus()

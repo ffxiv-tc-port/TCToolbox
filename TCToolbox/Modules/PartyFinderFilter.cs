@@ -357,7 +357,7 @@ public sealed class PartyFinderFilter : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("一次貼十幾則一模一樣的（常見於代刷／RMT）只留第一則。");
+            HelpText.Fold("一次貼十幾則一模一樣的（常見於代刷／RMT）只留第一則。", sameLine: true);
 
         ImGui.Spacing();
         ImGui.Separator();

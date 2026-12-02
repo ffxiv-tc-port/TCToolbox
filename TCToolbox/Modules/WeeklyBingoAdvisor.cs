@@ -423,7 +423,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         }
 
         using (ImRaii.PushIndent())
-            ImGui.TextDisabled("那種格子貼上去不用再跑一趟，通常是第一順位。");
+            HelpText.Fold("那種格子貼上去不用再跑一趟，通常是第一順位。", sameLine: true);
 
         var top = Config.TopCount;
         if (ImGui.SliderInt("每張表最多列幾個建議（拉到 0＝全部列出）", ref top, 0, SlotCount))

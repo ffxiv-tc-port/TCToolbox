@@ -1168,8 +1168,6 @@ public sealed class DailyDutyTodo : TcModule
     private static void DrawFooter()
     {
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled($"「帶我去」由 DailyDuty 執行：按一次送一次，不會自己接著去下一項。途中要停：按那一列的「停止」、輸入 {Command} stop，或直接手動移動。");
-        ImGui.PopTextWrapPos();
+        HelpText.Fold($"「帶我去」由 DailyDuty 執行：按一次送一次，不會自己接著去下一項。途中要停：按那一列的「停止」、輸入 {Command} stop，或直接手動移動。");
     }
 }

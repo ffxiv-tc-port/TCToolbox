@@ -122,7 +122,7 @@ public sealed unsafe partial class AutoFCWSDeliver
 
         DrawFinishCheckbox("最後完成並回收成品：所有階段交完後，會自動按「完成」並回收成品##fcwsFinishConfig");
 
-        ImGui.TextDisabled("在合建素材交納視窗上按「開始」後生效；沒勾「最後完成並回收成品」時，最後的「完成」與回收成品留給你手動。");
+        HelpText.Fold("在合建素材交納視窗上按「開始」後生效；沒勾「最後完成並回收成品」時，最後的「完成」與回收成品留給你手動。");
     }
 
     /// <summary>「最後完成並回收成品」勾選框；沒勾「連續推進」時灰掉，說明框畫在停用區段之外（才會全亮）。</summary>

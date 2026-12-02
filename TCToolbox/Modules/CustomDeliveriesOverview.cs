@@ -538,7 +538,7 @@ public sealed class CustomDeliveriesOverview : TcModule
             ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "（已用完）");
         else
             ImGui.TextDisabled($"（剩餘 {remaining} 次）");
-        ImGui.TextDisabled("額度每週重置；各老主顧另有單獨的每週上限。");
+        HelpText.Fold("額度每週重置；各老主顧另有單獨的每週上限。", sameLine: true);
         ImGui.Separator();
 
         if (!ImGui.BeginTable("##customDeliveries", 4,

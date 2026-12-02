@@ -161,7 +161,7 @@ public sealed unsafe class SelectableRecruitmentText : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextWrapped(
+        HelpText.Fold(
             "招募詳細視窗打開時會自動在它右邊顯示一塊面板，內含可反白複製的說明文字與可點的網址。此模組沒有其他設定。");
     }
 }

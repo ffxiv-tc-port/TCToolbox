@@ -675,7 +675,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextUnformatted("在收藏櫃視窗上方顯示按鈕。這裡只有節奏設定，實際操作在那顆按鈕上。");
+        HelpText.Fold("在收藏櫃視窗上方顯示按鈕。這裡只有節奏設定，實際操作在那顆按鈕上。");
         ImGui.Spacing();
 
         ImGui.SetNextItemWidth(UiScale.Px(160f));

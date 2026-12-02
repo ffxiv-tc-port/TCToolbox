@@ -404,10 +404,10 @@ public sealed unsafe class FlagCommands : TcModule
     public override void DrawConfig()
     {
         ImGui.TextUnformatted($"{TeleportCommand}（或 {TeleportAlias}）：傳送到離旗標最近的乙太之光。");
-        ImGui.TextDisabled("需要 Lifestream；只考慮你已經解鎖的乙太之光。");
+        HelpText.Fold("需要 Lifestream；只考慮你已經解鎖的乙太之光。", sameLine: true);
 
         ImGui.TextUnformatted($"{GotoCommand}（或 {GotoAlias}）：走到旗標位置。");
-        ImGui.TextDisabled("需要 vnavmesh；旗標必須在目前的區域內。");
+        HelpText.Fold("需要 vnavmesh；旗標必須在目前的區域內。", sameLine: true);
 
         ImGui.Separator();
 

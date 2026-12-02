@@ -232,7 +232,7 @@ public sealed unsafe class BetterFateProgressUI : TcModule
                 RefreshAll();
         }
 
-        ImGui.TextDisabled("進度只在開窗與按「重新整理」時向伺服器查一次，一次一筆、每秒一筆。");
+        HelpText.Fold("進度只在開窗與按「重新整理」時向伺服器查一次，一次一筆、每秒一筆。");
 
         var autoRefresh = Config.AutoRefreshOnOpen;
         if (ImGui.Checkbox("開窗時自動重新整理一次", ref autoRefresh))
