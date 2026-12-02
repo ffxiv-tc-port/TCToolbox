@@ -27,7 +27,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         "在遊戲原生視窗外側貼一排快捷鈕：任務搜尋器下方「AutoDuty 跑選中的副本」與「開 AutoDuty」；" +
         "宇宙探索畫面旁「ICE 開始／停止」與自訂的「執行腳本」（機甲行動期間整條不出現）；" +
         "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」；" +
-        "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」。" +
+        "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」；" +
+        "地圖旁「寶物地圖小幫手」（地圖被 Mappy 接管時改貼在 Mappy 視窗旁）。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -60,9 +61,10 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         CosmicHud = 1,
         RecipeNote = 2,
         ItemSearch = 3,
+        AreaMap = 4,
     }
 
-    private const int WindowCount = 4;
+    private const int WindowCount = 5;
 
     /// <summary>按鈕按下去之後要做的事（下一次 Update 才做）。</summary>
     private enum DockAction
@@ -132,6 +134,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         ResetContentsFinder();
         ResetIce();
         artisanListRunning = null;
+        mapAnchorKind = MapAnchorKind.Unknown;
     }
 
     private static string Title(DockWindow window) => window switch
@@ -140,6 +143,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.CosmicHud => "宇宙探索",
         DockWindow.RecipeNote => "製作筆記",
         DockWindow.ItemSearch => "市場布告板",
+        DockWindow.AreaMap => "地圖",
         _ => "?",
     };
 
@@ -149,6 +153,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.CosmicHud => "WKSHud",
         DockWindow.RecipeNote => "RecipeNote",
         DockWindow.ItemSearch => "ItemSearch",
+        DockWindow.AreaMap => "AreaMap",
         _ => string.Empty,
     };
 
@@ -157,6 +162,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.CosmicHud => Config.CosmicHud,
         DockWindow.RecipeNote => Config.RecipeNote,
         DockWindow.ItemSearch => Config.ItemSearch,
+        DockWindow.AreaMap => Config.AreaMap,
         _ => Config.ContentsFinder,
     };
 
@@ -166,6 +172,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         DockWindow.CosmicHud => "###TCToolboxDock-CosmicHud",
         DockWindow.RecipeNote => "###TCToolboxDock-RecipeNote",
         DockWindow.ItemSearch => "###TCToolboxDock-ItemSearch",
+        DockWindow.AreaMap => "###TCToolboxDock-AreaMap",
         _ => "###TCToolboxDock-Unknown",
     };
 
@@ -233,7 +240,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     }
 
     /// <summary>取原生視窗這一幀的螢幕位置與大小；沒開、沒載完或整個在畫面外（被別的插件移走）回 <see langword="false"/>。</summary>
-    private static bool TryGetAnchor(DockWindow window, out Vector2 pos, out Vector2 size)
+    private bool TryGetAnchor(DockWindow window, out Vector2 pos, out Vector2 size)
     {
         pos = default;
         size = default;
@@ -247,7 +254,8 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         // 用根節點的位置而不是 addon->X：別的插件把視窗移到畫面外時改的是根節點。
         pos = new Vector2(root->X, root->Y);
         size = new Vector2(addon->GetScaledWidth(true), addon->GetScaledHeight(true));
-        return NativeShortcutRules.IsOnScreen(pos, size, ImGui.GetIO().DisplaySize);
+        var onScreen = NativeShortcutRules.IsOnScreen(pos, size, ImGui.GetIO().DisplaySize);
+        return window == DockWindow.AreaMap ? ResolveMapAnchor(onScreen, ref pos, ref size) : onScreen;
     }
 
     /// <summary>原生視窗開著之外，這條快捷列還要不要畫（例：機甲行動期間不畫 ICE 那條）。</summary>
@@ -272,6 +280,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockWindow.ItemSearch:
                 DrawMarketbuddyButtons();
+                break;
+            case DockWindow.AreaMap:
+                DrawTreasureButtons();
                 break;
         }
     }
@@ -410,6 +421,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         all.UnionWith(NativeShortcutRules.ScriptVerbs);
         all.UnionWith(ArtisanVerbs);
         all.UnionWith(MarketbuddyVerbs);
+        all.UnionWith(TreasureVerbs);
         return [.. all];
     }
 
@@ -491,6 +503,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         if (Config.CosmicHud.Enabled) DrawIceScriptConfig();
         DrawAnchorConfig("製作筆記：Artisan、停止清單（清單跑著時）", Config.RecipeNote, "recipe");
         DrawAnchorConfig("市場布告板：Marketbuddy 巡檢視窗、Marketbuddy 設定", Config.ItemSearch, "market");
+        DrawAnchorConfig("地圖：寶物地圖小幫手（XivTreasureParty）", Config.AreaMap, "map");
 
         ImGui.Separator();
 

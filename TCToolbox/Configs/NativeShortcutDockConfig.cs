@@ -35,6 +35,9 @@ public sealed class NativeShortcutDockConfig
     /// <summary>市場布告板（ItemSearch）下方：Marketbuddy。Marketbuddy 自己的買入統計在另一扇 ItemSearchResult 旁。</summary>
     public DockAnchorConfig ItemSearch { get; set; } = new();
 
+    /// <summary>地圖（AreaMap；被 Mappy 接管時是 Mappy 視窗）下方：寶物地圖小幫手。</summary>
+    public DockAnchorConfig AreaMap { get; set; } = new();
+
     /// <summary>每條快捷列尾端的「全停」（等同 <c>/tcstopall</c>）。</summary>
     public bool ShowStopAll = true;
 
