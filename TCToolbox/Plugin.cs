@@ -85,6 +85,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new FastRetainerStore());
         Modules.Add(new RetainerBatchRename());
         Modules.Add(new RetainerBatchRetrieve());
+        Modules.Add(new RetainerEquipBest());
         Modules.Add(new CraftShoppingList());
         Modules.Add(new TriadCardRecycle());
         Modules.Add(new DiscardList());
