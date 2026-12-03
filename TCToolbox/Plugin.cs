@@ -26,6 +26,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>自動園圃作業的 IPC 端點（供本機腳本細項操作用；與模組開關無關，恆常註冊）。</summary>
     private readonly GardeningIpc gardeningIpc;
 
+    /// <summary>對其他插件開放的唯讀批量查價（<c>TCToolbox.Market.*</c>）；恆常註冊，與模組開關無關。</summary>
+    private readonly MarketPriceService marketPriceService;
+
     /// <summary>
     /// 自動園圃作業的聊天指令。與 <see cref="gardeningIpc"/> 同樣<b>恆常註冊</b>：
     /// 模組關著時要回一句看得懂的話，而不是讓遊戲回「無此指令」。
@@ -193,6 +196,7 @@ public sealed class Plugin : IDalamudPlugin
         HotkeyConflictProbe.EnsureWatching();
 
         gardeningIpc = new GardeningIpc();
+        marketPriceService = new MarketPriceService();
         gardeningCommand = new GardeningCommand();
         declutterCommand = new DeclutterCommand();
 
@@ -332,6 +336,7 @@ public sealed class Plugin : IDalamudPlugin
         Svc.Commands.RemoveHandler(Command);
 
         gardeningIpc.Dispose();
+        marketPriceService.Dispose();
         gardeningCommand.Dispose();
         declutterCommand.Dispose();
 
