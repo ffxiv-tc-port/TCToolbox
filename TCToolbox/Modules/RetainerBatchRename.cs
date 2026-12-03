@@ -273,6 +273,9 @@ public sealed unsafe class RetainerBatchRename : TcModule
     /// <summary>單一僱員最多允許的搬移次數（保險絲，不是業務規則）。</summary>
     private const int MaxGearMovesPerRetainer = 40;
 
+    /// <summary>穿回後等多久再讀回：伺服器退回實測最慢約 10.6 秒。</summary>
+    private const int RedressReadbackDelayMs = 11_000;
+
     /// <summary>等使用者手動改完名的逾時（毫秒）。30 分鐘——這一步本來就是人在操作。</summary>
     private const int ManualRenameTimeoutMs = 30 * 60 * 1000;
 
@@ -371,6 +374,9 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
     private readonly List<WorkItem> workList = [];
     private readonly List<StashedGear> stashed = [];
+
+    /// <summary>穿回前抄下的清單：穿回那一步會清空 <see cref="stashed"/>，延遲讀回要對照這份。</summary>
+    private readonly List<StashedGear> redressExpected = [];
 
     /// <summary>「收回已完成探險」這一輪要處理的僱員。</summary>
     private readonly List<WorkItem> collectList = [];
@@ -1458,7 +1464,14 @@ public sealed unsafe class RetainerBatchRename : TcModule
         }
 
         // ── e. 穿回去 ──
+        queue.Enqueue($"記下要穿回的裝備（{work.OldName}）", () =>
+        {
+            redressExpected.Clear();
+            redressExpected.AddRange(stashed);
+            return true;
+        });
         EnqueueRedress(work);
+        EnqueueRedressReadback(work);
 
         // ── f. 讓僱員返回 → 離開傳喚鈴（下一隻要喝藥，鈴佔用中喝不了）──
         EnqueueQuitRetainer();
@@ -1644,6 +1657,55 @@ public sealed unsafe class RetainerBatchRename : TcModule
             index++;
             return false;
         }, 120_000);
+    }
+
+    /// <summary>
+    /// 穿回後等伺服器可能的退回時間過去再讀一次：不符只寫 Information＋聊天欄提示一次，不重試、不中止。
+    /// </summary>
+    /// <remarks>穿回那一步只比對當下的本機容器，伺服器幾秒後退回時它仍會記成功。</remarks>
+    private void EnqueueRedressReadback(WorkItem work)
+    {
+        DateTime? until = null;
+        queue.Enqueue($"等待伺服器確認穿回（{work.OldName}）", () =>
+        {
+            if (redressExpected.Count == 0) return true;
+            until ??= DateTime.UtcNow.AddMilliseconds(RedressReadbackDelayMs);
+            return DateTime.UtcNow >= until.Value;
+        }, RedressReadbackDelayMs + 10_000);
+
+        queue.Enqueue($"延遲讀回穿回結果（{work.OldName}）", () =>
+        {
+            if (redressExpected.Count == 0) return true;
+
+            if (!TryGetRetainerEquipContainer(out var container))
+            {
+                Svc.Log.Information($"[{InternalName}] 延遲讀回：「{work.OldName}」的裝備欄讀不到，這次沒有讀回。");
+                redressExpected.Clear();
+                return true;
+            }
+
+            var missing = new List<string>();
+            foreach (var gear in redressExpected)
+            {
+                var item = container->GetInventorySlot(gear.Slot);
+                var hq = item != null && (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                if (item == null || item->ItemId != gear.ItemId || hq != gear.HighQuality)
+                    missing.Add($"#{gear.Slot}「{gear.Name}」");
+            }
+
+            if (missing.Count > 0)
+            {
+                Svc.Log.Information(
+                    $"[{InternalName}] 延遲讀回：「{work.OldName}」穿回後 {RedressReadbackDelayMs / 1000} 秒有 {missing.Count} 件不在原部位：" +
+                    string.Join("、", missing));
+                Svc.Chat.PrintError(
+                    $"[TC Toolbox] 「{work.OldName}」穿回裝備後再確認一次，有 {missing.Count} 件不在原部位（可能被伺服器退回）：" +
+                    $"{string.Join("、", missing)}。請打開僱員裝備看一下。");
+            }
+
+            redressExpected.Clear();
+            return true;
+        });
     }
 
     // ──────────────────────────── 收回探險（不重派） ────────────────────────────
