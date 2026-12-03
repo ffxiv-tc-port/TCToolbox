@@ -15,7 +15,10 @@ public sealed class WeeklyBingoAdvisorConfig
     /// <summary>建議的排序依據：<c>0</c>／<c>1</c>／<c>2</c>＝依貼出 1／2／3 條故事線的機率變化排序。</summary>
     public int RankMetric;
 
-    /// <summary>「下一個印花貼哪一格」表多一欄「跑一輪」：按一下就請 AutoDuty 用劇情輔助器跑那個副本一輪。</summary>
+    /// <summary>「下一個印花貼哪一格」表多一欄「跑一輪」：按一下就請 AutoDuty 用劇情輔助器或解除限制單人跑那個副本一輪。</summary>
     /// <remarks>預設關：本模組在預設啟用名單裡，那份名單只准放純顯示的模組。</remarks>
     public bool RunWithAutoDuty;
+
+    /// <summary>「下一個印花貼哪一格」機率相同時，能掛機的格子排前面（分類來自 <see cref="RunWithAutoDuty"/> 的輪詢）。</summary>
+    public bool PreferAfkOnTie;
 }

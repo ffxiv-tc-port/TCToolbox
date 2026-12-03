@@ -53,8 +53,8 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         "打開天書（探險者筆記）時，算出「下一格貼哪裡最划算」，以及花奇想點用「再想想」換掉某一格、"
         + "或花 2 點「重新貼」全部重來，各自會讓連線機率變成多少。只顯示數字與開啟任務搜尋器，"
         + "不會替你發動胡思亂想；預設也不會替你報名任何副本。需要另外安裝 WondrousTailsSolver 才能算。"
-        + "另有預設關的「用 AutoDuty 跑這格」：打開後，有劇情輔助器的副本多一顆「跑一輪」按鈕，"
-        + "按一下就請 AutoDuty 用 NPC 隊友跑那個副本一輪（需要另外安裝 AutoDuty）。";
+        + "另有預設關的「用 AutoDuty 跑這格」：打開後，有劇情輔助器或能解除限制單人跑的副本多一顆「跑一輪」按鈕，"
+        + "按一下就請 AutoDuty 跑那個副本一輪（需要另外安裝 AutoDuty），其他格子標出要不要排真人。";
 
     public override ModuleCategory Category => ModuleCategory.Combat;
 
@@ -177,6 +177,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
     {
         // 「跑一輪」按下去的那一幀只記下目標，IPC 在這裡打（面板剛好被關掉也照樣處理掉，不留到下次）。
         RunPendingAutoDuty();
+        WatchAutoDutyRun();
 
         // 面板沒開就不再做別的事。
         if (window is not { IsOpen: true }) return;
@@ -365,7 +366,11 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
     {
         var metric = Math.Clamp(Config.RankMetric, 0, WondrousTailsSolverIpc.ChanceCount - 1);
 
-        NextCell.Sort((a, b) => b.Delta[metric].CompareTo(a.Delta[metric]));
+        if (Config.RunWithAutoDuty && Config.PreferAfkOnTie)
+            NextCell.Sort((a, b) => CompareWithAfk(a, b, metric));
+        else
+            NextCell.Sort((a, b) => b.Delta[metric].CompareTo(a.Delta[metric]));
+
         Retry.Sort((a, b) => b.Delta[metric].CompareTo(a.Delta[metric]));
     }
 
@@ -518,7 +523,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
         ImGui.TextDisabled(Config.RunWithAutoDuty
             ? "這個面板只算給你看。「再想想」「重新貼」都要自己在遊戲的胡思亂想視窗裡發動；"
-              + "「開啟」只把任務搜尋器開起來，「跑一輪」才會請 AutoDuty 用劇情輔助器（NPC 隊友）跑那個副本一輪。"
+              + "「開啟」只把任務搜尋器開起來，「跑一輪」才會請 AutoDuty 用劇情輔助器或解除限制單人跑那個副本一輪。"
             : "這個面板只算給你看。「再想想」「重新貼」都要自己在遊戲的胡思亂想視窗裡發動，"
               + "按鈕也只是把任務搜尋器開起來，不會替你報名。");
         ImGui.PopTextWrapPos();

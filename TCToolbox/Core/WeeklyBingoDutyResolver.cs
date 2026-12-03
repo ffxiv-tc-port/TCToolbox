@@ -94,6 +94,8 @@ public static class WeeklyBingoDutyResolver
 
     private static readonly Dictionary<uint, IReadOnlyList<uint>> BandCache = [];
 
+    private static readonly Dictionary<uint, IReadOnlyList<uint>> MultiCache = [];
+
     private static List<ContentFinderCondition>? sortedDuties;
 
     /// <summary>所有有名字的副本，依 <c>SortKey</c> 排序（＝任務搜尋器裡的順序）。</summary>
@@ -108,6 +110,7 @@ public static class WeeklyBingoDutyResolver
     {
         Cache.Clear();
         BandCache.Clear();
+        MultiCache.Clear();
         sortedDuties = null;
     }
 
@@ -308,6 +311,61 @@ public static class WeeklyBingoDutyResolver
 
         BandCache[orderRowId] = result;
         return result;
+    }
+
+    /// <summary>
+    /// 一格可以用哪幾個副本完成：等級區間類同 <see cref="GetLevelBandCandidates"/>；
+    /// Type 4（「<名稱>1-4」、「團隊任務（<資料片>）」）照遊戲自己的 <c>WeeklyBingoMultipleOrder</c> 展開成每一個副本。
+    /// 單一副本格、輪盤、對不到的格子回空清單。依任務搜尋器順序；結果會快取。
+    /// </summary>
+    public static IReadOnlyList<uint> GetCandidates(uint orderRowId)
+    {
+        var band = GetLevelBandCandidates(orderRowId);
+        if (band.Count > 0) return band;
+
+        if (MultiCache.TryGetValue(orderRowId, out var cached)) return cached;
+
+        IReadOnlyList<uint> result;
+        try
+        {
+            result = MultipleOrderCandidatesCore(orderRowId);
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Error(ex, $"[WeeklyBingoDutyResolver] 展開第 {orderRowId} 列的多副本格時發生例外");
+            result = [];
+        }
+
+        MultiCache[orderRowId] = result;
+        return result;
+    }
+
+    /// <summary>
+    /// Type 4 的 <c>Data</c> 指到 <c>WeeklyBingoMultipleOrder</c>，該列的 <c>Content</c> 是副本內容（InstanceContent）清單。
+    /// 每一項要恰好對到一個副本才收；一個都對不到回空清單（呼叫端退回單一副本的判定）。
+    /// </summary>
+    private static IReadOnlyList<uint> MultipleOrderCandidatesCore(uint orderRowId)
+    {
+        if (RouletteByOrderRow.ContainsKey(orderRowId)) return [];
+
+        var order = Svc.Data.GetExcelSheet<WeeklyBingoOrderData>().GetRowOrDefault(orderRowId);
+        if (order is null || order.Value.Type != 4) return [];
+
+        var multi = Svc.Data.GetExcelSheet<WeeklyBingoMultipleOrder>().GetRowOrDefault(order.Value.Data.RowId);
+        if (multi is null) return [];
+
+        var wanted = new HashSet<uint>();
+        foreach (var content in multi.Value.Content)
+        {
+            if (content.RowId != 0) wanted.Add(content.RowId);
+        }
+
+        var hits = Duties.Where(c => c.ContentLinkType == 1 && wanted.Contains(c.Content.RowId))
+                         .Select(c => (Cfc: c.RowId, Content: c.Content.RowId))
+                         .ToList();
+
+        // 同一個副本內容對到兩個副本＝無法判斷，那一項整個不收。
+        return hits.Where(h => hits.Count(o => o.Content == h.Content) == 1).Select(h => h.Cfc).ToList();
     }
 
     /// <summary>與 <see cref="ResolveCore"/> 的分派同一順序：輪盤格先排除，其餘只有等級區間類的 Type 會有結果。</summary>

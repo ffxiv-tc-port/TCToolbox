@@ -47,6 +47,9 @@ internal static class AutoDutyIpc
     private static readonly Lazy<ICallGateSubscriber<uint, int, bool, object>> RunGate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<uint, int, bool, object>("AutoDuty.Run"));
 
+    private static readonly Lazy<ICallGateSubscriber<object>> StopGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<object>("AutoDuty.Stop"));
+
     private static readonly Lazy<ICallGateSubscriber<string, string>> GetConfigGate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<string, string>("AutoDuty.GetConfig"));
 
@@ -104,6 +107,14 @@ internal static class AutoDutyIpc
             return false;
         }
     }
+
+    /// <summary>請 AutoDuty 停下來（它停止時自己還原暫時覆寫）。回 <see langword="false"/>＝端點打不通。</summary>
+    public static bool TryStop() =>
+        TryCall("AutoDuty.Stop", static () =>
+        {
+            StopGate.Value.InvokeAction();
+            return true;
+        }, out _);
 
     private static bool TryCall<T>(string endpoint, Func<T> call, out T value)
     {
