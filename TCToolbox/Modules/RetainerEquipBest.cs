@@ -1032,7 +1032,59 @@ public sealed unsafe class RetainerEquipBest : TcModule
             var kind = ok ? RetainerEquipBatch.MoveKind.Sent
                 : result == -1 ? RetainerEquipBatch.MoveKind.Blocked
                 : RetainerEquipBatch.MoveKind.Refused;
+            if (kind == RetainerEquipBatch.MoveKind.Refused) reason = DescribeRefusal(from, to, result);
             return new RetainerEquipBatch.MoveOutcome(kind, result, reason, diagnostic);
+        }
+
+        /// <summary>遊戲拒絕時：Information 記當下各容器空格與兩格的道具，回傳給聊天欄的原因。只讀已載入的容器。</summary>
+        private static string DescribeRefusal(RetainerEquipBatch.Loc from, RetainerEquipBatch.Loc to, int code)
+        {
+            var bags = new List<MoveItemSlotCodes.Space>();
+            foreach (var bag in RetainerGear.PlayerBags) bags.Add(new($"{bag}", FreeSlots(bag)));
+            var mainHand = new MoveItemSlotCodes.Space("兵裝庫主手", FreeSlots(InventoryType.ArmoryMainHand));
+            var offHand = new MoveItemSlotCodes.Space("兵裝庫副手", FreeSlots(InventoryType.ArmoryOffHand));
+            var pages = new List<MoveItemSlotCodes.Space>();
+            foreach (var page in RetainerGear.RetainerPages) pages.Add(new($"{page}", FreeSlots(page)));
+
+            List<MoveItemSlotCodes.Space> groups =
+                [new("玩家背包", Total(bags)), mainHand, offHand, new("僱員背包", Total(pages))];
+            List<MoveItemSlotCodes.Space> detail = [.. bags, mainHand, offHand, .. pages];
+            Svc.Log.Information($"{LogPrefix} 遊戲拒絕搬移：{Where(from)} → {Where(to)} 回傳 {code}；" +
+                                $"空格：{MoveItemSlotCodes.DescribeSpaces(detail)}；{DescribeSlot("來源格", from)}；{DescribeSlot("目的格", to)}");
+            return MoveItemSlotCodes.Describe(code, groups);
+        }
+
+        private static int FreeSlots(InventoryType type)
+        {
+            if (!RetainerGear.TryGetContainer(type, out var container)) return -1;
+            var free = 0;
+            for (var i = 0; i < container->Size; i++)
+            {
+                var item = container->GetInventorySlot(i);
+                if (item != null && item->ItemId == 0) free++;
+            }
+
+            return free;
+        }
+
+        /// <summary>任一處讀不到＝整組讀不到（不把「不知道」算成有空位）。</summary>
+        private static int Total(List<MoveItemSlotCodes.Space> parts)
+        {
+            var sum = 0;
+            foreach (var p in parts)
+            {
+                if (p.Free < 0) return -1;
+                sum += p.Free;
+            }
+
+            return sum;
+        }
+
+        private static string DescribeSlot(string label, RetainerEquipBatch.Loc at)
+        {
+            if (!RetainerGear.TryReadSlot((InventoryType)at.Container, at.Slot, out var id, out var hq)) return $"{label}讀不到";
+            if (id == 0) return $"{label}是空的";
+            return $"{label} {id}{(hq ? "HQ" : "")}（你這邊共 {RetainerEquipBest.CountPlayerSide(id, hq)} 件）";
         }
 
         public int CountPlayerSide(RetainerEquipBatch.ItemKey item) => RetainerEquipBest.CountPlayerSide(item.Id, item.Hq);
