@@ -21,7 +21,8 @@ namespace TCToolbox.Modules;
 /// <remarks>
 /// 🔴 搬移一律走 <see cref="RetainerGear.Move"/>（同一幀重跑在場守衛、a6 寫死）；本檔不直接呼叫 MoveItemSlot。
 /// 🔴 原生指標只在 <see cref="OnUpdate"/> 那一幀內使用；跨幀只存 ItemId／容器編號／格號，用前重新核對。
-/// 出錯一律整條停下、不按任何框、不自動復原，聊天欄說一次、細節寫 Information（前綴 <see cref="LogPrefix"/>）。
+/// 套用與確認的節奏在 <see cref="RetainerEquipBatch"/>：單件出錯只跳過該件；確認框、視窗關閉、守衛不成立整批停。
+/// 不按任何框、不自動復原，聊天欄逐件說明、細節寫 Information（前綴 <see cref="LogPrefix"/>）。
 /// </remarks>
 public sealed unsafe class RetainerEquipBest : TcModule
 {
@@ -30,8 +31,9 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     public override string Description =>
         "開啟僱員的裝備視窗時，旁邊多一個「最高品級建議」面板：從你的背包與兵裝庫找出這位僱員穿得上、品級更高的裝備，" +
-        "逐部位列出「目前 → 建議」。按下「套用」才一件一件更換，每件都等伺服器確認；換下來的放進你的背包。" +
-        "僱員背包裡有更好的只提示、不自動拿出。套裝使用中的裝備預設不拿。出錯會停下並在聊天欄說明，不會自動復原。";
+        "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，最後統一等一次伺服器確認；換下來的放進你的背包。" +
+        "僱員背包裡有更好的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
+        "某件沒換成會在最後逐件說明、其他部位照換；出現確認框或視窗關掉就整批停下，不會自動復原。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
 
@@ -41,12 +43,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     private const string LogPrefix = "[僱員換裝]";
 
-    private const int StableMs = 3_000;
-    private const int ConfirmLimitMs = 10_000;
-    private const int MoveIntervalMs = 200;
-
-    /// <summary>伺服器退回實測最慢約 10.6 秒，最後讀回要等過這個時間。</summary>
-    private const int FinalReadbackDelayMs = 11_000;
+    /// <summary>整批（套用＋最後確認）的佇列上限；正常遠低於此，撐到＝當成逾時停下。</summary>
+    private const int BatchTimeoutMs = 120_000;
 
     private const uint GatheringParam = 72;
     private const uint PerceptionParam = 73;
@@ -80,12 +78,11 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private bool rescanRequested;
 
     // ── 執行中 ──
-    private readonly List<RunRow> runRows = [];
-    private RunRow? activeRow;
+    private RetainerEquipBatch? batch;
     private ulong runRetainerId;
-    private int runDone;
-    private readonly Dictionary<(uint Id, bool Hq), int> baselineCounts = [];
+    private int loggedSteps;
     private string lastRunSummary = string.Empty;
+    private string lastLoggedNotice = string.Empty;
 
     private sealed class RowView
     {
@@ -99,28 +96,14 @@ public sealed unsafe class RetainerEquipBest : TcModule
         public string Tooltip = string.Empty;
     }
 
-    private sealed class RunRow
-    {
-        public int Slot;
-        public string SlotLabel = string.Empty;
-        public uint NewId;
-        public bool NewHq;
-        public string NewName = string.Empty;
-        public InventoryType NewType;
-        public int NewIndex;
-        public bool FromArmory;
-        public bool HasOld;
-        public uint OldId;
-        public bool OldHq;
-        public string OldName = string.Empty;
-        public InventoryType OldType = InventoryType.Invalid;
-        public int OldIndex = -1;
-    }
+    private int RunDone => batch?.AppliedCount ?? 0;
+
+    private int RunTotal => batch?.Rows.Count ?? 0;
 
     protected override void OnEnable()
     {
-        queue.OnTimeout = step => Fail(activeRow, $"步驟「{step}」逾時", "等待超過上限");
-        queue.OnException = (step, ex) => Fail(activeRow, $"步驟「{step}」發生錯誤", ex.GetType().Name);
+        queue.OnTimeout = step => Fail($"步驟「{step}」逾時", "等待超過上限");
+        queue.OnException = (step, ex) => Fail($"步驟「{step}」發生錯誤", ex.GetType().Name);
 
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, RetainerGear.CharacterAddon, OnCharacterFinalize);
         Svc.Framework.Update += OnUpdate;
@@ -134,8 +117,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         Svc.PluginInterface.UiBuilder.Draw -= DrawOverlay;
 
         queue.Abort();
-        runRows.Clear();
-        activeRow = null;
+        batch = null;
         ClearSnapshot("還沒掃描");
         factsCache.Clear();
         jobCache.Clear();
@@ -147,9 +129,9 @@ public sealed unsafe class RetainerEquipBest : TcModule
     {
         if (!queue.IsBusy) return null;
 
-        var step = queue.CurrentStep;
-        Svc.Log.Information($"{LogPrefix} 全艦隊急停：中止於「{step}」，已完成 {runDone}/{runRows.Count} 件。");
-        EndRun($"已由全艦隊急停停止（已完成 {runDone}/{runRows.Count} 件）。");
+        var step = StatusText();
+        Svc.Log.Information($"{LogPrefix} 全艦隊急停：中止於「{step}」，已套用 {RunDone}/{RunTotal} 件。");
+        EndRun($"已由全艦隊急停停止（已套用 {RunDone}/{RunTotal} 件）。");
         return $"{DisplayName}（中止於「{step}」）";
     }
 
@@ -183,7 +165,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private void OnCharacterFinalize(AddonEvent type, AddonArgs args)
     {
         if (!queue.IsBusy) return;
-        Fail(activeRow, "僱員裝備視窗已關閉", "視窗中途關閉，最後讀回沒有做");
+        Fail("僱員裝備視窗已關閉", "視窗中途關閉，最後確認沒有做");
     }
 
     private void ClearSnapshot(string reason)
@@ -213,7 +195,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
             lastLoggedPresence = string.Empty;
         }
 
-        if (!TryBuildPlan(out var fresh, out var retainerId, out var label, out var reason))
+        if (!TryBuildPlan(out var fresh, out var retainerId, out var label, out var reason, out var gearsetFailure))
         {
             ClearSnapshot(reason);
             presenceOk = RetainerGear.CheckPresence(0, out presenceReason, out _);
@@ -229,6 +211,10 @@ public sealed unsafe class RetainerEquipBest : TcModule
         BuildRowViews(fresh);
         applyBlockReason = ComputeApplyBlock(fresh, retainerId);
 
+        if (fresh.Notice.Length > 0 && fresh.Notice != lastLoggedNotice)
+            Svc.Log.Information($"{LogPrefix} {fresh.Notice}（{gearsetFailure}）");
+        lastLoggedNotice = fresh.Notice;
+
         if (planSignature != lastLoggedSignature)
         {
             lastLoggedSignature = planSignature;
@@ -243,6 +229,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         if (!CheckRunConditions(retainerId, out var why)) return why;
         if (RetainerGear.TryGetOpenConfirm(out var confirm)) return $"有確認框開著（{confirm}）";
         if (InventoryManager.MemberFunctionPointers.MoveItemSlot == null) return "MoveItemSlot 特徵碼沒有解析出來";
+        if (p.Notice.Length > 0) return p.Notice;
         if (p.UpgradeCount == 0) return "沒有可換的部位";
         if (emptyBagSlots < 0) return "背包讀不到";
         if (emptyBagSlots < p.BagSlotsNeeded) return $"背包空格不足：需要 {p.BagSlotsNeeded} 格、目前 {emptyBagSlots} 格";
@@ -305,11 +292,13 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     // ──────────────────────────── 掃描 ────────────────────────────
 
-    private bool TryBuildPlan(out Plan result, out ulong retainerId, out string label, out string reason)
+    private bool TryBuildPlan(
+        out Plan result, out ulong retainerId, out string label, out string reason, out string gearsetFailure)
     {
         result = new Plan();
         retainerId = 0;
         label = string.Empty;
+        gearsetFailure = string.Empty;
 
         if (!TryGetRetainer(0, out var retainer))
         {
@@ -367,9 +356,26 @@ public sealed unsafe class RetainerEquipBest : TcModule
             }
         }
 
-        var gearsets = BuildGearsetMap();
-        AddCandidates(input.Player, RetainerGear.PlayerBags, GearSource.Bag, gearsets);
-        AddCandidates(input.Player, RetainerGear.ArmoryForRetainer, GearSource.Armory, gearsets);
+        AddCandidates(input.Player, RetainerGear.PlayerBags, GearSource.Bag);
+        AddCandidates(input.Player, RetainerGear.ArmoryForRetainer, GearSource.Armory);
+
+        input.GearsetKnown = TryReadGearsets(out var reserve, out var setNames, out gearsetFailure);
+        if (input.GearsetKnown)
+        {
+            var worn = new Dictionary<(uint Id, bool Hq), int>();
+            if (RetainerGear.TryGetContainer(InventoryType.EquippedItems, out var equipped))
+            {
+                for (var i = 0; i < equipped->Size; i++)
+                {
+                    var item = equipped->GetInventorySlot(i);
+                    if (item == null || item->ItemId == 0) continue;
+                    var key = (item->ItemId, RetainerGear.IsHq(item));
+                    worn[key] = worn.GetValueOrDefault(key) + 1;
+                }
+            }
+
+            input.Player = MarkGearsetReserved(input.Player, reserve, worn, setNames);
+        }
 
         input.RetainerBagKnown = true;
         foreach (var page in RetainerGear.RetainerPages)
@@ -383,7 +389,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
         if (input.RetainerBagKnown)
         {
-            AddCandidates(input.RetainerBag, RetainerGear.RetainerPages, GearSource.RetainerBag, null);
+            AddCandidates(input.RetainerBag, RetainerGear.RetainerPages, GearSource.RetainerBag);
             AddHeldIds(RetainerGear.RetainerPages, retainerHeld);
         }
 
@@ -396,8 +402,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         return true;
     }
 
-    private void AddCandidates(
-        List<Candidate> into, InventoryType[] types, GearSource source, Dictionary<uint, string>? gearsets)
+    private void AddCandidates(List<Candidate> into, InventoryType[] types, GearSource source)
     {
         foreach (var type in types)
         {
@@ -409,8 +414,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
                 if (item == null || item->ItemId == 0) continue;
                 if (GetFacts(item->ItemId) is not { PrimarySlot: >= 0 } facts) continue;
 
-                var gearset = gearsets != null && gearsets.TryGetValue(item->ItemId, out var name) ? name : string.Empty;
-                into.Add(new Candidate(facts, RetainerGear.IsHq(item), source, (int)type, i, gearset));
+                into.Add(new Candidate(facts, RetainerGear.IsHq(item), source, (int)type, i, string.Empty));
             }
         }
     }
@@ -428,31 +432,49 @@ public sealed unsafe class RetainerEquipBest : TcModule
         }
     }
 
-    /// <summary>套裝用到的道具（基礎 ItemId → 套裝名）。</summary>
-    /// <remarks>不濾掉沒建立的套裝欄位、HQ 編碼一律去掉再比：錯的方向只會多排除幾件。</remarks>
-    private static Dictionary<uint, string> BuildGearsetMap()
+    /// <summary>讀套裝：每款（ItemId, HQ）要保留的件數與第一個用到它的套裝名；模組讀不到回 false（不列可換）。</summary>
+    /// <remarks>
+    /// 只在建清單時當幀讀、不存指標。刻意不濾掉沒建立的套裝欄位（同 MoveGearsNotInSet）：錯的方向只會多保留幾件。
+    /// 靈魂水晶格不算。
+    /// </remarks>
+    private static bool TryReadGearsets(
+        out Dictionary<(uint Id, bool Hq), int> reserve, out Dictionary<(uint Id, bool Hq), string> names, out string failure)
     {
-        var map = new Dictionary<uint, string>();
-        var module = RaptureGearsetModule.Instance();
-        if (module == null) return map;
+        names = [];
+        reserve = [];
+        failure = string.Empty;
 
+        var module = RaptureGearsetModule.Instance();
+        if (module == null)
+        {
+            failure = "RaptureGearsetModule 為空";
+            return false;
+        }
+
+        var sets = new List<IReadOnlyList<uint>>();
         var entries = module->Entries;
         for (var i = 0; i < entries.Length; i++)
         {
             ref var entry = ref entries[i];
             var items = entry.Items;
+            var ids = new List<uint>(items.Length);
             string? name = null;
             for (var j = 0; j < items.Length; j++)
             {
-                var id = items[j].ItemId % 1_000_000;
-                if (id == 0 || map.ContainsKey(id)) continue;
+                if (j == (int)RaptureGearsetModule.GearsetItemIndex.SoulStone) continue;
+                var raw = items[j].ItemId;
+                if (raw == 0) continue;
 
+                ids.Add(raw);
                 name ??= entry.NameString is { Length: > 0 } n ? n : $"#{i + 1}";
-                map[id] = name;
+                names.TryAdd(DecodeGearsetItem(raw), name);
             }
+
+            if (ids.Count > 0) sets.Add(ids);
         }
 
-        return map;
+        reserve = GearsetReserve(sets);
+        return true;
     }
 
     private ItemFacts? GetFacts(uint itemId)
@@ -649,7 +671,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         if (queue.IsBusy) return;
         lastRunSummary = string.Empty;
 
-        if (!TryBuildPlan(out var fresh, out var retainerId, out _, out var reason))
+        if (!TryBuildPlan(out var fresh, out var retainerId, out _, out var reason, out _))
         {
             Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝未開始：{reason}。");
             Svc.Log.Information($"{LogPrefix} 未開始：{reason}");
@@ -680,113 +702,136 @@ public sealed unsafe class RetainerEquipBest : TcModule
             return;
         }
 
-        runRows.Clear();
-        baselineCounts.Clear();
-        runDone = 0;
         runRetainerId = retainerId;
-        activeRow = null;
+        loggedSteps = 0;
 
+        var rows = new List<RetainerEquipBatch.Row>();
         var bySlot = new SlotRow?[SlotCount];
         foreach (var r in fresh.Rows) bySlot[r.Slot] = r;
         foreach (var slot in ApplyOrder)
         {
             if (bySlot[slot] is not { State: RowState.Upgrade, Pick: { } pick } row) continue;
 
-            var run = new RunRow
+            var run = new RetainerEquipBatch.Row
             {
                 Slot = slot,
-                SlotLabel = SlotName(slot),
-                NewId = pick.Facts.ItemId,
-                NewHq = pick.Hq,
+                Label = SlotName(slot),
+                IsWeapon = IsWeaponSlot(slot),
+                New = new RetainerEquipBatch.ItemKey(pick.Facts.ItemId, pick.Hq),
                 NewName = Name(pick),
-                NewType = (InventoryType)pick.Container,
-                NewIndex = pick.Index,
+                NewAt = new RetainerEquipBatch.Loc(pick.Container, pick.Index),
                 FromArmory = pick.Source == GearSource.Armory,
             };
             if (row.Current is { } cur)
             {
                 run.HasOld = true;
-                run.OldId = cur.Facts.ItemId;
-                run.OldHq = cur.Hq;
+                run.Old = new RetainerEquipBatch.ItemKey(cur.Facts.ItemId, cur.Hq);
                 run.OldName = Name(cur);
             }
 
-            runRows.Add(run);
+            rows.Add(run);
         }
 
-        foreach (var r in runRows)
-        {
-            Baseline(r.NewId, r.NewHq);
-            if (r.HasOld) Baseline(r.OldId, r.OldHq);
-        }
+        batch = new RetainerEquipBatch(new GameWorld(retainerId), rows);
 
-        Svc.Log.Information($"{LogPrefix} 開始套用 {runRows.Count} 件：{DescribePlanForLog(fresh)}");
-        Svc.Chat.Print($"[TC Toolbox] 僱員換裝開始：共 {runRows.Count} 件，每件都等伺服器確認。");
+        Svc.Log.Information($"{LogPrefix} 開始套用 {rows.Count} 件：{DescribePlanForLog(fresh)}");
+        Svc.Chat.Print($"[TC Toolbox] 僱員換裝開始：共 {rows.Count} 件，先全部套用，最後統一等伺服器確認一次（約 {EstimateSeconds(rows)} 秒）。");
 
-        foreach (var r in runRows) EnqueueRow(r);
-
-        queue.EnqueueDelay(FinalReadbackDelayMs, "等待伺服器最後確認");
-        queue.Enqueue("最後讀回", FinalReadback, 5_000);
+        queue.Enqueue("套用與最後確認", TickBatch, BatchTimeoutMs);
     }
 
-    private void Baseline(uint id, bool hq)
+    private static int EstimateSeconds(List<RetainerEquipBatch.Row> rows)
     {
-        if (baselineCounts.ContainsKey((id, hq))) return;
-        baselineCounts[(id, hq)] = CountPlayerSide(id, hq);
+        var steps = 0;
+        foreach (var r in rows) steps += (r.FromArmory ? 1 : 0) + (!r.IsWeapon && r.HasOld ? 2 : 1);
+        return (int)Math.Ceiling((steps * (RetainerEquipBatch.StepIntervalMs + 50) + RetainerEquipBatch.SettleAfterLastMoveMs) / 1000.0);
     }
 
-    private static int CountPlayerSide(uint id, bool hq)
+    private string StatusText() => batch?.Describe(DateTime.UtcNow) ?? queue.CurrentStep ?? string.Empty;
+
+    private bool? TickBatch()
     {
-        var bags = RetainerGear.Count(RetainerGear.PlayerBags, id, hq);
-        var armory = RetainerGear.Count(RetainerGear.ArmoryForRetainer, id, hq);
-        return bags < 0 || armory < 0 ? -1 : bags + armory;
+        if (batch is not { } b) return null;
+
+        var phase = b.Tick(DateTime.UtcNow);
+        LogNewSteps(b);
+
+        switch (phase)
+        {
+            case RetainerEquipBatch.Phase.Done:
+                Finish(b);
+                return queue.Finish();
+            case RetainerEquipBatch.Phase.Stopped:
+                return Fail(b.StopRow, b.StopWhat, b.StopReason, b.StopDiagnostic);
+            default:
+                return false;
+        }
     }
 
-    private void EnqueueRow(RunRow row)
+    private void LogNewSteps(RetainerEquipBatch b)
     {
-        if (row.FromArmory)
+        for (; loggedSteps < b.Steps.Count; loggedSteps++)
         {
-            queue.Enqueue($"{row.SlotLabel}：把「{row.NewName}」從兵裝庫搬到背包", () => StepArmoryToBag(row));
-            EnqueueConfirm(row, $"「{row.NewName}」已在背包", () => SlotHolds(row.NewType, row.NewIndex, row.NewId, row.NewHq));
-            queue.EnqueueDelay(MoveIntervalMs, "間隔");
+            var s = b.Steps[loggedSteps];
+            var local = s.LocalMs >= 0 ? $"本機 {s.LocalMs} ms" : "本機沒有出現";
+            var code = s.Code >= 0 ? $"回傳 {s.Code}，{local}" : "沒有搬移";
+            Svc.Log.Information(
+                $"{LogPrefix} {s.Row.Label}：{RetainerEquipBatch.StepName(s.Kind)}「{(s.Kind == RetainerEquipBatch.StepKind.Unequip ? s.Row.OldName : s.Row.NewName)}」" +
+                $"{Where(s.From)} → {Where(s.To)}，{code}");
+        }
+    }
+
+    private static string Where(RetainerEquipBatch.Loc at) =>
+        at == RetainerEquipBatch.Loc.None ? "?" : $"{(InventoryType)at.Container}#{at.Slot}";
+
+    /// <summary>整批結束：沒換成或被退回的逐件在聊天欄說明，Information 記總耗時、每步本機延遲、最後確認結果。</summary>
+    private void Finish(RetainerEquipBatch b)
+    {
+        var problems = new List<string>();
+        foreach (var r in b.Rows)
+        {
+            if (r.Status is RetainerEquipBatch.RowStatus.Applied) continue;
+            problems.Add($"{r.Label}「{r.NewName}」沒換成（{r.FailStep}）：{r.FailReason}。{DescribeWhereabouts(r)}");
         }
 
-        if (IsWeaponSlot(row.Slot))
-        {
-            queue.Enqueue($"{row.SlotLabel}：換上「{row.NewName}」", () => StepSwapWeapon(row));
-            EnqueueConfirm(row, $"「{row.NewName}」已在僱員{row.SlotLabel}", () =>
-            {
-                var placed = SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.NewId, row.NewHq);
-                if (placed != true || !row.HasOld) return placed;
-                return SlotHolds(row.OldType, row.OldIndex, row.OldId, row.OldHq);
-            });
-        }
-        else
-        {
-            if (row.HasOld)
-            {
-                queue.Enqueue($"{row.SlotLabel}：卸下「{row.OldName}」", () => StepUnequip(row));
-                EnqueueConfirm(row, $"「{row.OldName}」已卸到背包", () =>
-                {
-                    var emptied = SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, 0, false);
-                    if (emptied != true) return emptied;
-                    return SlotHolds(row.OldType, row.OldIndex, row.OldId, row.OldHq);
-                });
-                queue.EnqueueDelay(MoveIntervalMs, "間隔");
-            }
+        foreach (var p in b.ReadbackProblems) problems.Add($"{p}。");
 
-            queue.Enqueue($"{row.SlotLabel}：穿上「{row.NewName}」", () => StepEquip(row));
-            EnqueueConfirm(row, $"「{row.NewName}」已在僱員{row.SlotLabel}",
-                           () => SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.NewId, row.NewHq));
+        var done = b.AppliedCount;
+        var total = b.Rows.Count;
+        Svc.Log.Information($"{LogPrefix} 結束：{DescribeTimings(b)}；換上 {done}/{total} 件；" +
+                            (problems.Count == 0 ? "最後確認相符。" : $"最後確認不符 {problems.Count} 項：{string.Join("；", problems)}"));
+
+        var seconds = Seconds(b.StartedAt, b.FinishedAt);
+        if (problems.Count == 0)
+        {
+            Svc.Chat.Print($"[TC Toolbox] 僱員換裝完成：共換上 {done} 件（最後確認相符，用時 {seconds:0} 秒）。");
+            EndRun($"完成：共換上 {done} 件。");
+            return;
         }
 
-        queue.Enqueue($"{row.SlotLabel}：完成", () =>
+        Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝結束：換上 {done}/{total} 件，以下 {problems.Count} 項請打開僱員裝備確認：");
+        foreach (var p in problems) Svc.Chat.PrintError($"[TC Toolbox] ・{p}");
+        EndRun($"換上 {done}/{total} 件，{problems.Count} 項不符（見聊天欄）。");
+    }
+
+    private static double Seconds(DateTime? from, DateTime? to) =>
+        from is { } a && to is { } c ? (c - a).TotalSeconds : 0;
+
+    private static string DescribeTimings(RetainerEquipBatch b)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"總耗時 {Seconds(b.StartedAt, b.FinishedAt):0.0} 秒（套用 {Seconds(b.StartedAt, b.ApplyEndedAt):0.0} 秒、" +
+                  $"最後確認 {Seconds(b.ApplyEndedAt, b.FinishedAt):0.0} 秒{(b.SettledUnstable ? "，狀態一直在變、撐到上限才讀回" : string.Empty)}）");
+        sb.Append("；每步本機延遲：");
+        for (var i = 0; i < b.Steps.Count; i++)
         {
-            runDone++;
-            activeRow = null;
-            return true;
-        });
-        queue.EnqueueDelay(MoveIntervalMs, "間隔");
+            var s = b.Steps[i];
+            if (i > 0) sb.Append('、');
+            sb.Append(s.Row.Label).Append(RetainerEquipBatch.StepName(s.Kind)).Append(' ')
+              .Append(s.LocalMs >= 0 ? $"{s.LocalMs}ms" : "沒出現");
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>那一格是不是這件（itemId 0＝問是不是空格）；容器沒載入回 null。</summary>
@@ -796,208 +841,30 @@ public sealed unsafe class RetainerEquipBest : TcModule
         return itemId == 0 ? id == 0 : id == itemId && isHq == hq;
     }
 
-    /// <summary>
-    /// 等預期狀態連續 <see cref="StableMs"/> 不變，上限 <see cref="ConfirmLimitMs"/>；途中出現確認框或視窗關掉就停。
-    /// </summary>
-    private void EnqueueConfirm(RunRow row, string what, Func<bool?> probe)
+    /// <summary>整批停下：聊天欄說一次（哪件、在哪、套用了幾件），Information 寫細節。回 null 給佇列。</summary>
+    private bool? Fail(string what, string reason) => Fail(null, what, reason, string.Empty);
+
+    private bool? Fail(RetainerEquipBatch.Row? row, string what, string reason, string diagnostic)
     {
-        DateTime? start = null;
-        DateTime? stableSince = null;
-        var seen = false;
-        var lost = false;
-
-        queue.Enqueue($"確認：{what}", () =>
-        {
-            var now = DateTime.UtcNow;
-            start ??= now;
-
-            if (RetainerGear.TryGetOpenConfirm(out var confirm))
-                return Fail(row, $"確認「{what}」時", $"出現確認框（{confirm}），不會去按它");
-            if (!UiHelper.IsAddonReady(RetainerGear.CharacterAddon))
-                return Fail(row, $"確認「{what}」時", "僱員裝備視窗已關閉");
-
-            if (probe() == true)
-            {
-                seen = true;
-                stableSince ??= now;
-                if ((now - stableSince.Value).TotalMilliseconds >= StableMs) return true;
-            }
-            else
-            {
-                if (seen) lost = true;
-                stableSince = null;
-            }
-
-            if ((now - start.Value).TotalMilliseconds < ConfirmLimitMs) return false;
-            return Fail(row, $"確認「{what}」時",
-                        lost ? "伺服器把這次搬移退回了" : $"{ConfirmLimitMs / 1000} 秒內等不到伺服器確認");
-        }, ConfirmLimitMs + 5_000);
-    }
-
-    private bool? StepArmoryToBag(RunRow row)
-    {
-        activeRow = row;
-        const string what = "從兵裝庫搬到背包";
-        if (!CheckRunConditions(runRetainerId, out var why)) return Fail(row, what, why);
-
-        if (SlotHolds(row.NewType, row.NewIndex, row.NewId, row.NewHq) != true)
-        {
-            if (!RetainerGear.TryFind(RetainerGear.ArmoryForRetainer, row.NewId, row.NewHq, out var t, out var i))
-                return Fail(row, what, $"兵裝庫裡找不到「{row.NewName}」了");
-            row.NewType = t;
-            row.NewIndex = i;
-        }
-
-        if (!RetainerGear.TryFindEmptyBagSlot(out var bag, out var bagSlot))
-            return Fail(row, what, "背包已滿");
-
-        if (!RetainerGear.Move(runRetainerId, row.NewType, row.NewIndex, bag, bagSlot, out var result, out var reason, out var diagnostic))
-            return Fail(row, what, reason, diagnostic);
-
-        Svc.Log.Information($"{LogPrefix} {row.SlotLabel}：「{row.NewName}」{row.NewType}#{row.NewIndex} → {bag}#{bagSlot}，回傳 {result}");
-        row.NewType = bag;
-        row.NewIndex = bagSlot;
-        return SlotHolds(bag, bagSlot, row.NewId, row.NewHq) == true
-            ? true
-            : Fail(row, what, "搬完之後背包那一格不是這件");
-    }
-
-    private bool? StepUnequip(RunRow row)
-    {
-        activeRow = row;
-        const string what = "卸下舊裝備";
-        if (!CheckRunConditions(runRetainerId, out var why)) return Fail(row, what, why);
-
-        if (SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.OldId, row.OldHq) != true)
-            return Fail(row, what, $"僱員{row.SlotLabel}已經不是「{row.OldName}」");
-
-        if (!RetainerGear.TryFindEmptyBagSlot(out var bag, out var bagSlot))
-            return Fail(row, what, "背包已滿");
-
-        if (!RetainerGear.Move(runRetainerId, InventoryType.RetainerEquippedItems, row.Slot, bag, bagSlot, out var result, out var reason, out var diagnostic))
-            return Fail(row, what, reason, diagnostic);
-
-        Svc.Log.Information($"{LogPrefix} {row.SlotLabel}：卸下「{row.OldName}」→ {bag}#{bagSlot}，回傳 {result}");
-        row.OldType = bag;
-        row.OldIndex = bagSlot;
-        if (SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, 0, false) != true ||
-            SlotHolds(bag, bagSlot, row.OldId, row.OldHq) != true)
-            return Fail(row, what, "卸下之後本機狀態不符");
-
-        return true;
-    }
-
-    private bool? StepEquip(RunRow row)
-    {
-        activeRow = row;
-        const string what = "穿上新裝備";
-        if (!CheckRunConditions(runRetainerId, out var why)) return Fail(row, what, why);
-        if (!RelocateNewInBags(row)) return Fail(row, what, $"背包裡找不到「{row.NewName}」了");
-
-        if (SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, 0, false) != true)
-            return Fail(row, what, $"僱員{row.SlotLabel}不是空的");
-
-        if (!RetainerGear.Move(runRetainerId, row.NewType, row.NewIndex, InventoryType.RetainerEquippedItems, row.Slot, out var result, out var reason, out var diagnostic))
-            return Fail(row, what, reason, diagnostic);
-
-        Svc.Log.Information($"{LogPrefix} {row.SlotLabel}：穿上「{row.NewName}」{row.NewType}#{row.NewIndex} → 僱員#{row.Slot}，回傳 {result}");
-        return SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.NewId, row.NewHq) == true
-            ? true
-            : Fail(row, what, "穿上之後僱員那一格不是這件");
-    }
-
-    /// <summary>武器與副手不能卸下（遊戲回 10），只能從背包直接替換：舊的會回到新武器原本那一格。</summary>
-    private bool? StepSwapWeapon(RunRow row)
-    {
-        activeRow = row;
-        const string what = "替換武器";
-        if (!CheckRunConditions(runRetainerId, out var why)) return Fail(row, what, why);
-        if (!RelocateNewInBags(row)) return Fail(row, what, $"背包裡找不到「{row.NewName}」了");
-
-        var expectOld = row.HasOld
-            ? SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.OldId, row.OldHq)
-            : SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, 0, false);
-        if (expectOld != true) return Fail(row, what, $"僱員{row.SlotLabel}跟清單上的不一樣了");
-
-        var sourceType = row.NewType;
-        var sourceSlot = row.NewIndex;
-        if (!RetainerGear.Move(runRetainerId, sourceType, sourceSlot, InventoryType.RetainerEquippedItems, row.Slot, out var result, out var reason, out var diagnostic))
-            return Fail(row, what, reason, diagnostic);
-
-        Svc.Log.Information($"{LogPrefix} {row.SlotLabel}：「{row.NewName}」{sourceType}#{sourceSlot} → 僱員#{row.Slot}（替換），回傳 {result}");
-        row.OldType = sourceType;
-        row.OldIndex = sourceSlot;
-
-        var placed = SlotHolds(InventoryType.RetainerEquippedItems, row.Slot, row.NewId, row.NewHq) == true;
-        var oldBack = !row.HasOld || SlotHolds(sourceType, sourceSlot, row.OldId, row.OldHq) == true;
-        return placed && oldBack ? true : Fail(row, what, "替換之後本機狀態不符");
-    }
-
-    private static bool RelocateNewInBags(RunRow row)
-    {
-        if (Array.IndexOf(RetainerGear.PlayerBags, row.NewType) >= 0 &&
-            SlotHolds(row.NewType, row.NewIndex, row.NewId, row.NewHq) == true)
-            return true;
-
-        if (!RetainerGear.TryFind(RetainerGear.PlayerBags, row.NewId, row.NewHq, out var t, out var i)) return false;
-        row.NewType = t;
-        row.NewIndex = i;
-        return true;
-    }
-
-    private bool? FinalReadback()
-    {
-        activeRow = null;
-        if (!RetainerGear.TryGetEquipContainer(out _))
-            return Fail(null, "最後讀回", "僱員裝備欄讀不到");
-
-        var problems = new List<string>();
-        var delta = new Dictionary<(uint Id, bool Hq), int>();
-        foreach (var r in runRows)
-        {
-            if (SlotHolds(InventoryType.RetainerEquippedItems, r.Slot, r.NewId, r.NewHq) != true)
-                problems.Add($"僱員{r.SlotLabel}不是「{r.NewName}」");
-
-            delta[(r.NewId, r.NewHq)] = delta.GetValueOrDefault((r.NewId, r.NewHq)) - 1;
-            if (r.HasOld) delta[(r.OldId, r.OldHq)] = delta.GetValueOrDefault((r.OldId, r.OldHq)) + 1;
-        }
-
-        foreach (var ((id, hq), change) in delta)
-        {
-            var before = baselineCounts.GetValueOrDefault((id, hq), -1);
-            var now = CountPlayerSide(id, hq);
-            if (before < 0 || now < 0)
-                problems.Add($"「{ItemNames.Get(id, hq)}」在你這邊的件數讀不到");
-            else if (now != before + change)
-                problems.Add($"「{ItemNames.Get(id, hq)}」在你這邊有 {now} 件（預期 {before + change}）");
-        }
-
-        if (problems.Count > 0)
-        {
-            Svc.Log.Information($"{LogPrefix} 最後讀回不符：{string.Join("；", problems)}");
-            Svc.Chat.PrintError(
-                $"[TC Toolbox] 僱員換裝最後讀回不符：{string.Join("；", problems)}。可能是伺服器退回了部分搬移，請打開僱員裝備確認（已完成 {runDone}/{runRows.Count} 件）。");
-            EndRun($"最後讀回不符（{problems.Count} 項）。");
-            return null;
-        }
-
-        Svc.Log.Information($"{LogPrefix} 完成：{runDone}/{runRows.Count} 件，最後讀回相符。");
-        Svc.Chat.Print($"[TC Toolbox] 僱員換裝完成：共換上 {runDone} 件（最後讀回相符）。");
-        EndRun($"完成：共換上 {runDone} 件。");
-        return true;
-    }
-
-    /// <summary>整條停下：聊天欄說一次（哪件、在哪、完成幾件），Information 寫細節。回 null 給佇列。</summary>
-    private bool? Fail(RunRow? row, string what, string reason, string diagnostic = "")
-    {
-        if (!queue.IsBusy && runRows.Count == 0) return null;
+        if (!queue.IsBusy && batch == null) return null;
 
         var where = row == null ? string.Empty : DescribeWhereabouts(row);
-        var subject = row == null ? what : $"{row.SlotLabel}「{row.NewName}」沒換成（{what}）";
+        var subject = row == null ? what : $"{row.Label}「{row.NewName}」沒換成（{what}）";
+        var progress = $"已套用 {RunDone}/{RunTotal} 件（還沒經過最後確認）";
         Svc.Log.Information(
             $"{LogPrefix} 停止：{subject}；原因：{reason}；{(row == null ? string.Empty : DescribeWhereaboutsForLog(row))}" +
-            $"已完成 {runDone}/{runRows.Count} 件。{diagnostic}");
-        Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝已停止：{subject}：{reason}。{where}已完成 {runDone}/{runRows.Count} 件。");
+            $"{progress}。{(batch != null ? DescribeTimings(batch) + "。" : string.Empty)}{diagnostic}");
+        Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝已停止：{subject}：{reason}。{where}{progress}。");
+
+        if (batch != null)
+        {
+            foreach (var r in batch.Rows)
+            {
+                if (r == row || r.Status is not RetainerEquipBatch.RowStatus.Failed) continue;
+                Svc.Chat.PrintError($"[TC Toolbox] ・{r.Label}「{r.NewName}」沒換成（{r.FailStep}）：{r.FailReason}。{DescribeWhereabouts(r)}");
+            }
+        }
+
         EndRun($"已停止：{subject}（{reason}）。");
         return null;
     }
@@ -1006,30 +873,94 @@ public sealed unsafe class RetainerEquipBest : TcModule
     {
         lastRunSummary = summary;
         queue.Abort();
-        runRows.Clear();
-        activeRow = null;
+        batch = null;
         rescanRequested = true;
     }
 
-    private static string DescribeWhereabouts(RunRow row)
+    private static string DescribeWhereabouts(RetainerEquipBatch.Row row)
     {
         var sb = new StringBuilder();
-        sb.Append('「').Append(row.NewName).Append("」目前").Append(Locate(row.NewId, row.NewHq, row.Slot)).Append('。');
+        sb.Append('「').Append(row.NewName).Append("」目前").Append(Locate(row.New, row.Slot)).Append('。');
         if (row.HasOld)
-            sb.Append("換下的「").Append(row.OldName).Append("」目前").Append(Locate(row.OldId, row.OldHq, row.Slot)).Append('。');
+            sb.Append("換下的「").Append(row.OldName).Append("」目前").Append(Locate(row.Old, row.Slot)).Append('。');
         return sb.ToString();
     }
 
-    private static string DescribeWhereaboutsForLog(RunRow row) =>
-        $"新 {row.NewId}{(row.NewHq ? "HQ" : "")} 記錄位置 {row.NewType}#{row.NewIndex}；" +
-        (row.HasOld ? $"舊 {row.OldId}{(row.OldHq ? "HQ" : "")} 記錄位置 {row.OldType}#{row.OldIndex}；" : string.Empty);
+    private static string DescribeWhereaboutsForLog(RetainerEquipBatch.Row row) =>
+        $"新 {row.New.Id}{(row.New.Hq ? "HQ" : "")} 記錄位置 {Where(row.NewAt)}；" +
+        (row.HasOld ? $"舊 {row.Old.Id}{(row.Old.Hq ? "HQ" : "")} 記錄位置 {Where(row.OldAt)}；" : string.Empty);
 
-    private static string Locate(uint id, bool hq, int slot)
+    private static string Locate(RetainerEquipBatch.ItemKey item, int slot)
     {
-        if (SlotHolds(InventoryType.RetainerEquippedItems, slot, id, hq) == true) return "在僱員身上";
-        if (RetainerGear.TryFind(RetainerGear.PlayerBags, id, hq, out _, out _)) return "在你的背包裡";
-        if (RetainerGear.TryFind(RetainerGear.ArmoryForRetainer, id, hq, out _, out _)) return "在你的兵裝庫裡";
+        if (SlotHolds(InventoryType.RetainerEquippedItems, slot, item.Id, item.Hq) == true) return "在僱員身上";
+        if (RetainerGear.TryFind(RetainerGear.PlayerBags, item.Id, item.Hq, out _, out _)) return "在你的背包裡";
+        if (RetainerGear.TryFind(RetainerGear.ArmoryForRetainer, item.Id, item.Hq, out _, out _)) return "在你的兵裝庫裡";
         return "找不到（可能伺服器還在處理，請稍後開背包確認）";
+    }
+
+    /// <summary>批次排程的遊戲側：每個方法都在呼叫當幀重讀容器；搬移一律走 <see cref="RetainerGear.Move"/>。</summary>
+    private sealed class GameWorld(ulong retainerId) : RetainerEquipBatch.IWorld
+    {
+        public int RetainerEquipContainer => (int)InventoryType.RetainerEquippedItems;
+
+        public bool? Holds(RetainerEquipBatch.Loc at, RetainerEquipBatch.ItemKey item) =>
+            SlotHolds((InventoryType)at.Container, at.Slot, item.Id, item.Hq);
+
+        public IEnumerable<RetainerEquipBatch.Loc> EmptyBagSlots()
+        {
+            var list = new List<RetainerEquipBatch.Loc>();
+            foreach (var bag in RetainerGear.PlayerBags)
+            {
+                if (!RetainerGear.TryGetContainer(bag, out var container)) continue;
+                for (var i = 0; i < container->Size; i++)
+                {
+                    var item = container->GetInventorySlot(i);
+                    if (item != null && item->ItemId == 0) list.Add(new RetainerEquipBatch.Loc((int)bag, i));
+                }
+            }
+
+            return list;
+        }
+
+        public bool TryFindInBags(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
+            Find(RetainerGear.PlayerBags, item, out at);
+
+        public bool TryFindInArmory(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
+            Find(RetainerGear.ArmoryForRetainer, item, out at);
+
+        private static bool Find(InventoryType[] types, RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at)
+        {
+            var ok = RetainerGear.TryFind(types, item.Id, item.Hq, out var t, out var i);
+            at = ok ? new RetainerEquipBatch.Loc((int)t, i) : RetainerEquipBatch.Loc.None;
+            return ok;
+        }
+
+        public string? BatchStopReason()
+        {
+            if (RetainerGear.TryGetOpenConfirm(out var confirm)) return $"出現確認框（{confirm}），不會去按它";
+            return UiHelper.IsAddonReady(RetainerGear.CharacterAddon) ? null : "僱員裝備視窗已關閉";
+        }
+
+        public string? RunBlockReason() => CheckRunConditions(retainerId, out var why) ? null : why;
+
+        public RetainerEquipBatch.MoveOutcome Move(RetainerEquipBatch.Loc from, RetainerEquipBatch.Loc to)
+        {
+            var ok = RetainerGear.Move(retainerId, (InventoryType)from.Container, from.Slot, (InventoryType)to.Container, to.Slot,
+                                       out var result, out var reason, out var diagnostic);
+            var kind = ok ? RetainerEquipBatch.MoveKind.Sent
+                : result == -1 ? RetainerEquipBatch.MoveKind.Blocked
+                : RetainerEquipBatch.MoveKind.Refused;
+            return new RetainerEquipBatch.MoveOutcome(kind, result, reason, diagnostic);
+        }
+
+        public int CountPlayerSide(RetainerEquipBatch.ItemKey item) => RetainerEquipBest.CountPlayerSide(item.Id, item.Hq);
+    }
+
+    private static int CountPlayerSide(uint id, bool hq)
+    {
+        var bags = RetainerGear.Count(RetainerGear.PlayerBags, id, hq);
+        var armory = RetainerGear.Count(RetainerGear.ArmoryForRetainer, id, hq);
+        return bags < 0 || armory < 0 ? -1 : bags + armory;
     }
 
     // ──────────────────────────── 繪製 ────────────────────────────
@@ -1070,13 +1001,13 @@ public sealed unsafe class RetainerEquipBest : TcModule
     {
         if (queue.IsBusy)
         {
-            ImGui.TextUnformatted($"套用中：{queue.CurrentStep}（{runDone}/{runRows.Count}）");
+            ImGui.TextUnformatted($"套用中：{StatusText()}（{RunDone}/{RunTotal}）");
             ImGui.SameLine();
             if (ImGui.Button("停止##retainer-equip-best"))
             {
-                Svc.Log.Information($"{LogPrefix} 使用者停止：中止於「{queue.CurrentStep}」，已完成 {runDone}/{runRows.Count} 件。");
-                Svc.Chat.Print($"[TC Toolbox] 僱員換裝已停止（已完成 {runDone}/{runRows.Count} 件）。");
-                EndRun($"已由使用者停止（已完成 {runDone} 件）。");
+                Svc.Log.Information($"{LogPrefix} 使用者停止：中止於「{StatusText()}」，已套用 {RunDone}/{RunTotal} 件。");
+                Svc.Chat.Print($"[TC Toolbox] 僱員換裝已停止（已套用 {RunDone}/{RunTotal} 件，還沒經過最後確認）。");
+                EndRun($"已由使用者停止（已套用 {RunDone} 件）。");
             }
 
             return;
@@ -1093,7 +1024,9 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private void DrawHeader()
     {
         var arrow = expanded ? "▾" : "▸";
-        if (plan is { } p)
+        if (plan is { Notice.Length: > 0 } blocked)
+            ImGui.TextColored(WarnColor, $"最高品級建議：？（{blocked.Notice}） {arrow}");
+        else if (plan is { } p)
             ImGui.TextUnformatted($"最高品級建議：可換 {p.UpgradeCount} 件 {arrow}");
         else
             ImGui.TextDisabled($"最高品級建議：？（{scanBlockReason}） {arrow}");
@@ -1181,7 +1114,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
         {
             HelpText.Tooltip(blocked
                 ? $"現在不能套用：{applyBlockReason}。"
-                : "照上面清單一件一件更換（防具先卸到背包再穿上，武器最後直接替換）。每件都等伺服器確認，出錯就停下並在聊天欄說明，不會自動復原。");
+                : "照上面清單更換（防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，最後統一等一次伺服器確認；" +
+                  "沒換成或被退回的會在聊天欄逐件說明，出現確認框或視窗關掉就整批停下，不會自動復原。");
         }
 
         ImGui.SameLine();
@@ -1210,7 +1144,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            HelpText.Tooltip("預設不拿：拿走之後那一套會缺件。勾了之後清單上會註明是哪一套在用。");
+            HelpText.Tooltip("預設不拿：每款保留套裝要用到的件數（同一套用兩件就留兩件），多出來的同款才拿。" +
+                             "讀不到套裝資料時不列可換。勾了之後套裝要用的也會拿，清單上會註明是哪一套在用。");
 
         var onRight = Config.PanelOnRight;
         if (ImGui.Checkbox("面板放在裝備視窗右側", ref onRight))

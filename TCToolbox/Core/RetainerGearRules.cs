@@ -22,7 +22,7 @@ public static class RetainerGearRules
     /// <summary>畫面列順序。</summary>
     public static readonly int[] DisplayOrder = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
 
-    /// <summary>套用順序：武器只能直接替換、失敗就停，所以排最後。</summary>
+    /// <summary>套用順序：武器只能直接替換，排最後。</summary>
     public static readonly int[] ApplyOrder = [2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 0, 1];
 
     public static bool IsGathererJob(int job) => job is 16 or 17 or 18;
@@ -90,7 +90,7 @@ public static class RetainerGearRules
     }
 
     /// <param name="Container">原生容器編號（InventoryType 的整數值）；只當身分與顯示用。</param>
-    /// <param name="Gearset">在玩家套裝裡用到時的套裝名，沒有＝空字串。</param>
+    /// <param name="Gearset">這一件被保留給玩家套裝時的套裝名，沒有＝空字串（見 <see cref="MarkGearsetReserved"/>）。</param>
     public readonly record struct Candidate(
         ItemFacts Facts, bool Hq, GearSource Source, int Container, int Index, string Gearset)
     {
@@ -116,7 +116,11 @@ public static class RetainerGearRules
         UniqueOnRetainer = 9,
         UniqueUnknown = 10,
         TwoHandedNeedsEmptyOffHand = 11,
+        PlaceholderItemLevel = 12,
     }
+
+    /// <summary>品級 ≤ 這個值的不拿來換：1 等時裝、起始裝備都是品級 1，<c>IsGlamorous</c> 分不出（正常裝備也有標）。</summary>
+    public const int PlaceholderMaxItemLevel = 1;
 
     /// <summary>這些原因代表「僱員穿得上、只是第一版不搬」，比建議更好時要讓使用者看得到。</summary>
     public static bool IsNoteworthy(Exclusion e) => e is Exclusion.MultiSlot or Exclusion.RaceGenderRestricted
@@ -136,6 +140,7 @@ public static class RetainerGearRules
         Exclusion.UniqueOnRetainer => "僱員已持有同款珍稀物品",
         Exclusion.UniqueUnknown => "僱員背包未讀到，無法確認珍稀物品",
         Exclusion.TwoHandedNeedsEmptyOffHand => "雙手武器要先卸下副手（不支援）",
+        Exclusion.PlaceholderItemLevel => "品級 1 的時裝或起始裝備（不拿）",
         _ => "判不出",
     };
 
@@ -148,6 +153,7 @@ public static class RetainerGearRules
     {
         var f = c.Facts;
         if (!SlotFits(f.PrimarySlot, slot)) return Exclusion.WrongSlot;
+        if (f.ItemLevel <= PlaceholderMaxItemLevel) return Exclusion.PlaceholderItemLevel;
         if (!jobAllowed(f.JobCategory)) return Exclusion.JobMismatch;
         if (f.EquipLevel > retainer.Level) return Exclusion.LevelTooHigh;
         if (!f.SlotSupported) return Exclusion.MultiSlot;
@@ -201,6 +207,9 @@ public static class RetainerGearRules
 
         public bool IncludeGearset;
 
+        /// <summary>讀到了套裝資料；讀不到又沒勾「納入套裝」時整份不列可換。</summary>
+        public bool GearsetKnown = true;
+
         public Func<uint, bool> JobAllowed = _ => false;
     }
 
@@ -236,6 +245,77 @@ public static class RetainerGearRules
         public int BagSlotsNeeded;
         public double AverageBefore;
         public double AverageAfter;
+
+        /// <summary>整份清單不列可換的原因（列上要看得見），沒有＝空字串。</summary>
+        public string Notice = string.Empty;
+    }
+
+    public const string GearsetUnknownNotice = "讀不到套裝資料，這次不列可換";
+
+    /// <summary>套裝的 ItemId：HQ 以 +1,000,000 編碼（Gearsetter、MoveGearsNotInSet 同一判讀）。</summary>
+    public static (uint Id, bool Hq) DecodeGearsetItem(uint raw) =>
+        raw >= 1_000_000 ? (raw % 1_000_000, true) : (raw, false);
+
+    /// <summary>每款（ItemId, HQ）要留給玩家的件數＝單一套裝裡用到的最多件數（不跨套裝加總）。</summary>
+    /// <param name="gearsets">每個套裝的原始 ItemId（不含靈魂水晶格；0＝空）。</param>
+    public static Dictionary<(uint Id, bool Hq), int> GearsetReserve(IEnumerable<IReadOnlyList<uint>> gearsets)
+    {
+        var reserve = new Dictionary<(uint Id, bool Hq), int>();
+        var inSet = new Dictionary<(uint Id, bool Hq), int>();
+        foreach (var set in gearsets)
+        {
+            inSet.Clear();
+            foreach (var raw in set)
+            {
+                if (raw == 0) continue;
+                var key = DecodeGearsetItem(raw);
+                inSet[key] = inSet.GetValueOrDefault(key) + 1;
+            }
+
+            foreach (var (key, n) in inSet)
+                if (n > reserve.GetValueOrDefault(key)) reserve[key] = n;
+        }
+
+        return reserve;
+    }
+
+    /// <summary>
+    /// 把背包＋兵裝庫候選裡「要留給套裝」的那幾件標上套裝名，其餘清空：保留件數先由玩家身上穿著的抵，
+    /// 不夠的從兵裝庫、再從背包依容器與格號順序扣。
+    /// </summary>
+    /// <param name="equippedOnPlayer">玩家身上穿著的件數。</param>
+    /// <param name="setNames">每款第一個用到它的套裝名。</param>
+    public static List<Candidate> MarkGearsetReserved(
+        IReadOnlyList<Candidate> player, IReadOnlyDictionary<(uint Id, bool Hq), int> reserve,
+        IReadOnlyDictionary<(uint Id, bool Hq), int> equippedOnPlayer, IReadOnlyDictionary<(uint Id, bool Hq), string> setNames)
+    {
+        var left = new Dictionary<(uint Id, bool Hq), int>();
+        foreach (var (key, n) in reserve)
+            left[key] = Math.Max(0, n - equippedOnPlayer.GetValueOrDefault(key));
+
+        var order = new List<int>(player.Count);
+        for (var i = 0; i < player.Count; i++) order.Add(i);
+        order.Sort((x, y) =>
+        {
+            var a = player[x];
+            var b = player[y];
+            var sa = a.Source == GearSource.Armory ? 0 : 1;
+            var sb = b.Source == GearSource.Armory ? 0 : 1;
+            if (sa != sb) return sa.CompareTo(sb);
+            return a.Container != b.Container ? a.Container.CompareTo(b.Container) : a.Index.CompareTo(b.Index);
+        });
+
+        var result = new Candidate[player.Count];
+        foreach (var i in order)
+        {
+            var c = player[i];
+            var key = (c.Facts.ItemId, c.Hq);
+            var keep = left.TryGetValue(key, out var n) && n > 0;
+            if (keep) left[key] = n - 1;
+            result[i] = c with { Gearset = keep ? setNames.GetValueOrDefault(key, "?") : string.Empty };
+        }
+
+        return [.. result];
     }
 
     public static Plan BuildPlan(PlanInput input)
@@ -256,6 +336,19 @@ public static class RetainerGearRules
                 plan.Rows.Add(Row(slot));
             }
 
+            return plan;
+        }
+
+        if (!input.GearsetKnown && !input.IncludeGearset)
+        {
+            foreach (var slot in DisplayOrder)
+            {
+                Row(slot).State = RowState.Unknown;
+                Row(slot).Reason = GearsetUnknownNotice;
+                plan.Rows.Add(Row(slot));
+            }
+
+            plan.Notice = GearsetUnknownNotice;
             return plan;
         }
 
