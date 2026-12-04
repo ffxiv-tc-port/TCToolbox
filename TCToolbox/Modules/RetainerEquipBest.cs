@@ -21,7 +21,8 @@ namespace TCToolbox.Modules;
 /// <remarks>
 /// 🔴 搬移一律走 <see cref="RetainerGear.Move"/>（同一幀重跑在場守衛、a6 寫死）；本檔不直接呼叫 MoveItemSlot。
 /// 🔴 原生指標只在 <see cref="OnUpdate"/> 那一幀內使用；跨幀只存 ItemId／容器編號／格號，用前重新核對。
-/// 套用與確認的節奏在 <see cref="RetainerEquipBatch"/>：單件出錯只跳過該件；確認框、視窗關閉、守衛不成立整批停。
+/// 套用與確認的節奏在 <see cref="RetainerEquipBatch"/>：單件出錯只跳過該件；套用中確認框、視窗關閉、守衛不成立整批停。
+/// 套完就交還面板，最後確認在背景跑（<see cref="settling"/>）；離開僱員＝安靜放棄，只有確認做完且不符才跳聊天。
 /// 不按任何框、不自動復原，聊天欄逐件說明、細節寫 Information（前綴 <see cref="LogPrefix"/>）。
 /// </remarks>
 public sealed unsafe class RetainerEquipBest : TcModule
@@ -31,9 +32,9 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     public override string Description =>
         "開啟僱員的裝備視窗時，旁邊多一個「最高品級建議」面板：從你的背包與兵裝庫找出這位僱員穿得上、品級更高的裝備，" +
-        "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，最後統一等一次伺服器確認；換下來的放進你的背包。" +
+        "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，套完就能換下一個僱員（這個視窗開著時會在背景再確認一次）；換下來的放進你的背包。" +
         "僱員背包裡有更好的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
-        "某件沒換成會在最後逐件說明、其他部位照換；出現確認框或視窗關掉就整批停下，不會自動復原。";
+        "某件沒換成會逐件說明、其他部位照換；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
 
@@ -79,6 +80,10 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     // ── 執行中 ──
     private RetainerEquipBatch? batch;
+
+    /// <summary>套用完、在背景等最後確認的那一批（不佔佇列、不擋面板）；和 <see cref="batch"/> 不會同時有值。</summary>
+    private RetainerEquipBatch? settling;
+
     private ulong runRetainerId;
     private int loggedSteps;
     private string lastRunSummary = string.Empty;
@@ -118,6 +123,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
         queue.Abort();
         batch = null;
+        settling = null;
         ClearSnapshot("還沒掃描");
         factsCache.Clear();
         jobCache.Clear();
@@ -127,6 +133,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     public override string? StopForFleetEmergency()
     {
+        AbandonSettling("全艦隊急停");
         if (!queue.IsBusy) return null;
 
         var step = StatusText();
@@ -140,6 +147,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private void OnUpdate(IFramework _)
     {
         queue.Tick();
+        TickSettling();
 
         if (startRequested)
         {
@@ -164,6 +172,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     private void OnCharacterFinalize(AddonEvent type, AddonArgs args)
     {
+        AbandonSettling("僱員裝備視窗已關閉");
         if (!queue.IsBusy) return;
         Fail("僱員裝備視窗已關閉", "視窗中途關閉，最後確認沒有做");
     }
@@ -702,6 +711,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
             return;
         }
 
+        // 上一批的讀回會把這一批的搬移算成件數不符，只能放棄。
+        AbandonSettling("開始了新的一批");
         runRetainerId = retainerId;
         loggedSteps = 0;
 
@@ -735,16 +746,17 @@ public sealed unsafe class RetainerEquipBest : TcModule
         batch = new RetainerEquipBatch(new GameWorld(retainerId), rows);
 
         Svc.Log.Information($"{LogPrefix} 開始套用 {rows.Count} 件：{DescribePlanForLog(fresh)}");
-        Svc.Chat.Print($"[TC Toolbox] 僱員換裝開始：共 {rows.Count} 件，先全部套用，最後統一等伺服器確認一次（約 {EstimateSeconds(rows)} 秒）。");
+        Svc.Chat.Print($"[TC Toolbox] 僱員換裝開始：共 {rows.Count} 件，約 {EstimateApplySeconds(rows)} 秒套用完；" +
+                       "套完就能換下一個僱員，最後確認在背景進行（這個僱員視窗開著時才做）。");
 
-        queue.Enqueue("套用與最後確認", TickBatch, BatchTimeoutMs);
+        queue.Enqueue("套用", TickBatch, BatchTimeoutMs);
     }
 
-    private static int EstimateSeconds(List<RetainerEquipBatch.Row> rows)
+    private static int EstimateApplySeconds(List<RetainerEquipBatch.Row> rows)
     {
         var steps = 0;
         foreach (var r in rows) steps += (r.FromArmory ? 1 : 0) + (!r.IsWeapon && r.HasOld ? 2 : 1);
-        return (int)Math.Ceiling((steps * (RetainerEquipBatch.StepIntervalMs + 50) + RetainerEquipBatch.SettleAfterLastMoveMs) / 1000.0);
+        return Math.Max(1, (int)Math.Ceiling(steps * (RetainerEquipBatch.StepIntervalMs + 50) / 1000.0));
     }
 
     private string StatusText() => batch?.Describe(DateTime.UtcNow) ?? queue.CurrentStep ?? string.Empty;
@@ -759,13 +771,79 @@ public sealed unsafe class RetainerEquipBest : TcModule
         switch (phase)
         {
             case RetainerEquipBatch.Phase.Done:
-                Finish(b);
+                EndRun(Finish(b, failuresReported: false));
                 return queue.Finish();
             case RetainerEquipBatch.Phase.Stopped:
                 return Fail(b.StopRow, b.StopWhat, b.StopReason, b.StopDiagnostic);
+            case RetainerEquipBatch.Phase.Settle:
+                HandBack(b);
+                return queue.Finish();
             default:
                 return false;
         }
+    }
+
+    /// <summary>套用完：面板交還使用者，最後確認改在背景跑；已確定沒換成的這時就說，不等確認。</summary>
+    private void HandBack(RetainerEquipBatch b)
+    {
+        batch = null;
+        settling = b;
+        rescanRequested = true;
+        lastRunSummary = string.Empty;
+
+        var failed = new List<RetainerEquipBatch.Row>();
+        foreach (var r in b.Rows)
+            if (r.Status == RetainerEquipBatch.RowStatus.Failed) failed.Add(r);
+
+        var now = DateTime.UtcNow;
+        Svc.Log.Information($"{LogPrefix} 套用完：換上 {b.AppliedCount}/{b.Rows.Count} 件、沒換成 {failed.Count} 件；" +
+                            $"最後確認改在背景等（約 {b.SettleSecondsLeft(now)} 秒，離開這位僱員就放棄）。");
+        if (failed.Count == 0) return;
+
+        Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝：換上 {b.AppliedCount}/{b.Rows.Count} 件，以下 {failed.Count} 件沒換成：");
+        foreach (var r in failed)
+            Svc.Chat.PrintError($"[TC Toolbox] ・{r.Label}「{r.NewName}」沒換成（{r.FailStep}）：{r.FailReason}。{DescribeWhereabouts(r)}");
+    }
+
+    private void TickSettling()
+    {
+        if (settling is not { } s) return;
+
+        var now = DateTime.UtcNow;
+        switch (s.Tick(now))
+        {
+            case RetainerEquipBatch.Phase.Done:
+                settling = null;
+                lastRunSummary = Finish(s, failuresReported: true);
+                rescanRequested = true;
+                break;
+            case RetainerEquipBatch.Phase.Abandoned:
+                settling = null;
+                LogAbandoned(s);
+                break;
+            case RetainerEquipBatch.Phase.Settle:
+                break;
+            default:
+                settling = null;
+                Svc.Log.Information($"{LogPrefix} 背景確認意外停在 {s.Current}：{s.StopReason}");
+                break;
+        }
+    }
+
+    /// <summary>不跳聊天：使用者自己離開，換裝本身已套用；只有確認做完且不符才值得打擾他。</summary>
+    private void AbandonSettling(string reason)
+    {
+        if (settling is not { } s) return;
+        settling = null;
+        s.Abandon(reason, DateTime.UtcNow);
+        LogAbandoned(s);
+    }
+
+    private void LogAbandoned(RetainerEquipBatch s)
+    {
+        Svc.Log.Information($"{LogPrefix} 最後確認未完成：{s.StopReason}（已套用 {s.AppliedCount} 件）。{DescribeTimings(s)}");
+        lastRunSummary = $"已套用 {s.AppliedCount} 件，沒等到最後確認（{s.StopReason}）。";
+        rescanRequested = true;
     }
 
     private void LogNewSteps(RetainerEquipBatch b)
@@ -784,13 +862,15 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private static string Where(RetainerEquipBatch.Loc at) =>
         at == RetainerEquipBatch.Loc.None ? "?" : $"{(InventoryType)at.Container}#{at.Slot}";
 
-    /// <summary>整批結束：沒換成或被退回的逐件在聊天欄說明，Information 記總耗時、每步本機延遲、最後確認結果。</summary>
-    private void Finish(RetainerEquipBatch b)
+    /// <summary>整批結束：沒換成或被退回的逐件在聊天欄說明，Information 記總耗時、每步本機延遲、最後確認結果；回傳面板摘要。</summary>
+    /// <param name="failuresReported">套用時就沒換成的已在 <see cref="HandBack"/> 說過，這裡不重講。</param>
+    private string Finish(RetainerEquipBatch b, bool failuresReported)
     {
         var problems = new List<string>();
         foreach (var r in b.Rows)
         {
             if (r.Status is RetainerEquipBatch.RowStatus.Applied) continue;
+            if (failuresReported && r.Status is RetainerEquipBatch.RowStatus.Failed) continue;
             problems.Add($"{r.Label}「{r.NewName}」沒換成（{r.FailStep}）：{r.FailReason}。{DescribeWhereabouts(r)}");
         }
 
@@ -805,13 +885,12 @@ public sealed unsafe class RetainerEquipBest : TcModule
         if (problems.Count == 0)
         {
             Svc.Chat.Print($"[TC Toolbox] 僱員換裝完成：共換上 {done} 件（最後確認相符，用時 {seconds:0} 秒）。");
-            EndRun($"完成：共換上 {done} 件。");
-            return;
+            return $"完成：共換上 {done} 件。";
         }
 
         Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝結束：換上 {done}/{total} 件，以下 {problems.Count} 項請打開僱員裝備確認：");
         foreach (var p in problems) Svc.Chat.PrintError($"[TC Toolbox] ・{p}");
-        EndRun($"換上 {done}/{total} 件，{problems.Count} 項不符（見聊天欄）。");
+        return $"換上 {done}/{total} 件，{problems.Count} 項不符（見聊天欄）。";
     }
 
     private static double Seconds(DateTime? from, DateTime? to) =>
@@ -938,7 +1017,10 @@ public sealed unsafe class RetainerEquipBest : TcModule
         public string? BatchStopReason()
         {
             if (RetainerGear.TryGetOpenConfirm(out var confirm)) return $"出現確認框（{confirm}），不會去按它";
-            return UiHelper.IsAddonReady(RetainerGear.CharacterAddon) ? null : "僱員裝備視窗已關閉";
+            if (!UiHelper.IsAddonReady(RetainerGear.CharacterAddon)) return "僱員裝備視窗已關閉";
+
+            var manager = RetainerManager.Instance();
+            return manager != null && manager->IsReady && manager->LastSelectedRetainerId == retainerId ? null : "已換成別的僱員";
         }
 
         public string? RunBlockReason() => CheckRunConditions(retainerId, out var why) ? null : why;
@@ -1042,7 +1124,15 @@ public sealed unsafe class RetainerEquipBest : TcModule
                 HelpText.Tooltip($"{presenceReason}。\n確認不了僱員真的被傳喚出來時，不會做任何搬移（這是防止遊戲崩潰的閘門）。");
         }
 
-        if (lastRunSummary.Length > 0)
+        if (settling is { } s)
+        {
+            ImGui.TextUnformatted(
+                $"已套用 {s.AppliedCount}/{s.Rows.Count} 件，背景確認中（約 {s.SettleSecondsLeft(DateTime.UtcNow)} 秒），可直接換下一個僱員");
+            if (ImGui.IsItemHovered())
+                HelpText.Tooltip("伺服器偶爾會在幾秒後退回換裝；這個視窗開著時會等狀態穩定再讀回一次，有不符才在聊天欄說明。\n" +
+                                 "關掉視窗或換僱員就不再確認，也不會提示。");
+        }
+        else if (lastRunSummary.Length > 0)
         {
             ImGui.TextDisabled($"上一次：{lastRunSummary}");
         }
@@ -1114,8 +1204,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
         {
             HelpText.Tooltip(blocked
                 ? $"現在不能套用：{applyBlockReason}。"
-                : "照上面清單更換（防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，最後統一等一次伺服器確認；" +
-                  "沒換成或被退回的會在聊天欄逐件說明，出現確認框或視窗關掉就整批停下，不會自動復原。");
+                : "照上面清單更換（防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，套完面板就交還給你，可直接換下一個僱員；" +
+                  "這個視窗開著時會在背景等伺服器確認一次。沒換成或被退回的會在聊天欄逐件說明；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。");
         }
 
         ImGui.SameLine();

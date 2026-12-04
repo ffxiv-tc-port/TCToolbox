@@ -8,7 +8,8 @@ namespace TCToolbox.Core;
 /// <remarks>
 /// 契約：純邏輯，只透過 <see cref="IWorld"/> 讀寫、時間由呼叫端傳入；離線探針直接編這個檔，所以只能用 BCL。
 /// 同一部位的後一步依賴前一步的本機結果；某步本機結果沒出現或遊戲拒絕＝該部位剩下的步驟跳過，其他部位照做。
-/// <see cref="IWorld.BatchStopReason"/>／<see cref="IWorld.RunBlockReason"/> 有值、或搬移被守衛擋下＝整批停，不讀回。
+/// 套用時 <see cref="IWorld.BatchStopReason"/>／<see cref="IWorld.RunBlockReason"/> 有值、或搬移被守衛擋下＝整批停，不讀回。
+/// 最後確認時 <see cref="IWorld.BatchStopReason"/> 有值或呼叫端 <see cref="Abandon"/>＝<see cref="Phase.Abandoned"/>：不讀回，由呼叫端安靜收尾。
 /// 背包空格每一步當下依本機狀態挑，優先挑這一批還沒碰過的格（被退回時不會跟後面的搬移搶同一格）。
 /// </remarks>
 public sealed class RetainerEquipBatch
@@ -123,6 +124,9 @@ public sealed class RetainerEquipBatch
         Settle,
         Done,
         Stopped,
+
+        /// <summary>最後確認途中放棄（離開僱員、出現確認框、開始新的一批）：沒有讀回。</summary>
+        Abandoned,
     }
 
     private readonly IWorld world;
@@ -232,24 +236,48 @@ public sealed class RetainerEquipBatch
                 var row = Rows[rowIndex];
                 return $"{row.Label}：{StepName(row.Steps[Math.Min(stepIndex, row.Steps.Count - 1)])}";
             case Phase.Apply or Phase.Settle:
-                var left = lastMoveAt is { } t ? Math.Max(0, SettleAfterLastMoveMs - (now - t).TotalMilliseconds) / 1000 : 0;
-                return $"等伺服器最後確認（約 {Math.Ceiling(left):0} 秒）";
+                return $"等伺服器最後確認（約 {SettleSecondsLeft(now)} 秒）";
             default:
-                return Current == Phase.Done ? "完成" : "已停止";
+                return Current switch
+                {
+                    Phase.Done => "完成",
+                    Phase.Abandoned => "最後確認未完成",
+                    _ => "已停止",
+                };
         }
+    }
+
+    /// <summary>離最早可讀回還有幾秒（無條件進位；還沒搬過＝0）。</summary>
+    public int SettleSecondsLeft(DateTime now)
+    {
+        var left = lastMoveAt is { } t ? Math.Max(0, SettleAfterLastMoveMs - (now - t).TotalMilliseconds) / 1000 : 0;
+        return (int)Math.Ceiling(left);
     }
 
     public Phase Tick(DateTime now)
     {
-        if (Current is Phase.Done or Phase.Stopped) return Current;
+        if (Current is Phase.Done or Phase.Stopped or Phase.Abandoned) return Current;
         StartedAt ??= now;
 
         if (world.BatchStopReason() is { } stop)
-            return Stop(awaiting || Current == Phase.Apply ? CurrentRow() : null,
-                        Current == Phase.Settle ? "等伺服器最後確認時" : "套用時", stop, string.Empty, now);
+        {
+            if (Current == Phase.Settle) return Abandon(stop, now);
+            return Stop(CurrentRow(), "套用時", stop, string.Empty, now);
+        }
 
         if (Current == Phase.Apply) TickApply(now);
         else TickSettle(now);
+        return Current;
+    }
+
+    /// <summary>放棄最後確認（只在 <see cref="Phase.Settle"/> 有效，其他階段原樣回傳）。</summary>
+    public Phase Abandon(string reason, DateTime now)
+    {
+        if (Current != Phase.Settle) return Current;
+        StopWhat = "等伺服器最後確認時";
+        StopReason = reason;
+        FinishedAt = now;
+        Current = Phase.Abandoned;
         return Current;
     }
 
