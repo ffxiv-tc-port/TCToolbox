@@ -424,8 +424,12 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         verbsPolled = true;
     }
 
+    // 不可改回靜態欄位初始式：各 *Verbs 宣告在別的 partial 檔，跨檔初始式的執行順序＝編譯器收檔順序，
+    // 先跑到這裡就讀到 null、整個型別初始化失敗。第一次輪詢時型別初始化早已完成，延後組才穩。
+    private static string[]? knownVerbs;
+
     /// <summary>所有按鈕可能送的指令字（輪詢時只查這些）。</summary>
-    private static readonly string[] KnownVerbs = BuildKnownVerbs();
+    private static string[] KnownVerbs => knownVerbs ??= BuildKnownVerbs();
 
     private static string[] BuildKnownVerbs()
     {
