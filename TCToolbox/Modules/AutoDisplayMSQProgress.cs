@@ -48,6 +48,9 @@ public sealed unsafe class AutoDisplayMSQProgress : TcModule
     /// <summary>上一次算出來的進度字串；<c>null</c>＝還沒算出過／上次算不出來。</summary>
     private string? cachedText;
 
+    /// <summary>本次載入已經記過 <c>AtkValues[7]</c> 的型別。</summary>
+    private bool valueTypeLogged;
+
     protected override void OnEnable()
     {
         // ⚠️ 停用→（1 秒內）重啟用時，上一輪殘留的冷卻會把下面這次補打整個吃掉，
@@ -131,6 +134,13 @@ public sealed unsafe class AutoDisplayMSQProgress : TcModule
         {
             if (addon->AtkValues != null && addon->AtkValuesCount > 7)
             {
+                // 要使用者回報的診斷：確認 7.30 這一格原本是字串型，再決定要不要加「不是字串就不寫」的守衛。
+                if (!valueTypeLogged)
+                {
+                    valueTypeLogged = true;
+                    Svc.Log.Information($"[{InternalName}] ScenarioTree AtkValues[7] 原本的型別 {addon->AtkValues[7].Type}（0x{(int)addon->AtkValues[7].Type:X}），共 {addon->AtkValuesCount} 格");
+                }
+
                 fixed (byte* p = buffer)
                     addon->AtkValues[7].SetManagedString(p);
                 addon->OnRefresh(addon->AtkValuesCount, addon->AtkValues);
