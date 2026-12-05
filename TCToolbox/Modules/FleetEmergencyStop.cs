@@ -4,7 +4,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Plugin.Services;
 using TCToolbox.Core;
 using TCToolbox.Windows;
 
@@ -17,7 +16,7 @@ namespace TCToolbox.Modules;
 /// 🔴 <b>只停不啟。</b>這個模組沒有、也不要有「一鍵恢復」——急停的價值就在於它永遠只往
 /// 安全的方向走。要恢復請各自到那些外掛裡開回來（那也順便強迫使用者確認自己真的想繼續）。
 /// ⚠️ 這是<b>手動觸發</b>模組（<see cref="IsManualTrigger"/> 恆為 true）：開著但不去按它，
-/// 遊戲行為完全不變。它唯一掛的東西是熱鍵輪詢，而熱鍵預設未綁定。
+/// 遊戲行為完全不變。唯一每幀做的是熱鍵輪詢（由 <see cref="Plugin"/> 代為呼叫），而熱鍵預設未綁定。
 /// </remarks>
 public sealed class FleetEmergencyStop : TcModule
 {
@@ -106,12 +105,10 @@ public sealed class FleetEmergencyStop : TcModule
         Plugin.Instance.WindowSystem.AddWindow(window);
 
         hotkey.Reset();
-        Svc.Framework.Update += OnUpdate;
     }
 
     protected override void OnDisable()
     {
-        Svc.Framework.Update -= OnUpdate;
         hotkey.Reset();
 
         Plugin.Instance.RemoveModuleWindow(ref window);
@@ -122,7 +119,9 @@ public sealed class FleetEmergencyStop : TcModule
         Svc.Commands.RemoveHandler(Command);
     }
 
-    private void OnUpdate(IFramework framework)
+    /// <summary>每幀輪詢急停熱鍵（只在框架執行緒、模組開著時由 <see cref="Plugin"/> 呼叫）。</summary>
+    /// <remarks>不自己訂 Framework.Update：Plugin 在所有模組啟用前就訂好、排第一個並自己包 try。</remarks>
+    internal void PollHotkey()
     {
         if (!hotkey.Poll(Config.Hotkey)) return;
         Execute("熱鍵");

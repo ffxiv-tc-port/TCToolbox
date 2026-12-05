@@ -4,6 +4,7 @@ using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
 using TCToolbox.Core;
 using TCToolbox.Modules;
 using TCToolbox.Windows;
@@ -23,6 +24,9 @@ public sealed class Plugin : IDalamudPlugin
     public WindowSystem WindowSystem { get; } = new("TCToolbox");
 
     private readonly MainWindow mainWindow;
+
+    /// <summary>急停熱鍵輪詢的對象（建構子裡從 <see cref="Modules"/> 找出來，之後不變）。</summary>
+    private readonly FleetEmergencyStop? emergencyStop;
 
     /// <summary>自動園圃作業的 IPC 端點（供本機腳本細項操作用；與模組開關無關，恆常註冊）。</summary>
     private readonly GardeningIpc gardeningIpc;
@@ -178,6 +182,11 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new DailyDutyTodo());
         Modules.Add(new PluginConfigBackup());
         Modules.Add(new NativeShortcutDock());
+
+        // 🔴 一定要在模組 Enable() 之前：同一插件的 Framework.Update 處理器共用一個 try，前面的擲例外、後面那一幀全跳過。
+        //    急停熱鍵排在最前面、自己包 try，別的模組每幀出錯也不會讓熱鍵失效。
+        emergencyStop = Modules.OfType<FleetEmergencyStop>().FirstOrDefault();
+        Svc.Framework.Update += OnEmergencyHotkeyUpdate;
 
         // 🔴 一定要在模組 Enable() 之前：同一個 AddonLifecycle 事件的監聽器是依註冊順序在同一次派送裡逐一呼叫的，
         //    守衛排在模組之後的話，模組在自己的 PostSetup 處理常式裡按下、登記完位址，緊接著守衛就把那筆紀錄清掉。
@@ -346,8 +355,22 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args) => mainWindow.Toggle();
 
+    private void OnEmergencyHotkeyUpdate(IFramework framework)
+    {
+        try
+        {
+            if (emergencyStop is { IsEnabled: true } stop) stop.PollHotkey();
+        }
+        catch (Exception ex)
+        {
+            if (Throttle.Pass("TCToolbox-EmergencyHotkey", 60_000))
+                Svc.Log.Error(ex, "[FleetEmergencyStop] 急停熱鍵輪詢時發生例外（60 秒內只報一次）");
+        }
+    }
+
     public void Dispose()
     {
+        Svc.Framework.Update -= OnEmergencyHotkeyUpdate;
         Svc.Commands.RemoveHandler(Command);
 
         gardeningIpc.Dispose();
