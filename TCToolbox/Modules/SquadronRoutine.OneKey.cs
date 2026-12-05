@@ -309,7 +309,7 @@ public sealed unsafe partial class SquadronRoutine
         {
             if (!TryGetTarget(r, out var player, out var target, out var distance, out var problem)) return Stop(problem);
 
-            var inRange = IsWithinGameInteractRange(player, target);
+            var inRange = InteractRange.IsWithin(player, target);
             if (inRange == false || (inRange == null && distance > FallbackInteractDistance))
                 return Stop($"離{r.TargetName}太遠（{distance:F1} 米）");
             if (UiHelper.IsAnyAddonReady(UiHelper.SelectYesnoAddonName)) return Stop("和入口互動前已經有確認框開著");

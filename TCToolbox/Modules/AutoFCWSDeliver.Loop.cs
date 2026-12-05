@@ -7,7 +7,6 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel;
 using Lumina.Excel.Sheets;
@@ -580,7 +579,7 @@ public sealed unsafe partial class AutoFCWSDeliver
             return false;
         }
 
-        var inRange = IsWithinGameInteractRange(player, station);
+        var inRange = InteractRange.IsWithin(player, station);
         if (inRange == null)
         {
             detail = "問不到遊戲的互動距離判定，不重新互動。";
@@ -604,24 +603,6 @@ public sealed unsafe partial class AutoFCWSDeliver
         targetSystem->InteractWithObject((GameObject*)station.Address, false);
         detail = $"距離 {distance:F1} 米";
         return true;
-    }
-
-    /// <returns>遊戲的答案；<see langword="null"/>＝問不到（函式沒解析到，或單例還沒建立）。</returns>
-    private static bool? IsWithinGameInteractRange(IGameObject player, IGameObject target)
-    {
-        if (EventFramework.MemberFunctionPointers.CheckInteractRange is null) return null;
-
-        try
-        {
-            var framework = EventFramework.Instance();
-            if (framework == null) return null;
-
-            return framework->CheckInteractRange((GameObject*)player.Address, (GameObject*)target.Address, 1, false);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>與 <see cref="StationSeedEObj"/> 同名的所有 EObj 編號（工房大小不同，設備的編號也不同）。</summary>

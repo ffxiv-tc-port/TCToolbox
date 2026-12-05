@@ -16,7 +16,6 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Memory;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel;
@@ -602,7 +601,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
     {
         if (!TryGetTarget(r, out var player, out var target, out var distance, out var problem)) return Stop(problem);
 
-        var inRange = IsWithinGameInteractRange(player, target);
+        var inRange = InteractRange.IsWithin(player, target);
         if (inRange == true || (inRange == null && distance <= FallbackInteractDistance))
         {
             if (r.NavIssued && ExternalNav.IsVnavmeshPathRunning()) ExternalNav.TryStopMovement();
@@ -648,7 +647,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
     {
         if (!TryGetTarget(r, out var player, out var target, out var distance, out var problem)) return Stop(problem);
 
-        var inRange = IsWithinGameInteractRange(player, target);
+        var inRange = InteractRange.IsWithin(player, target);
         if (inRange == false || (inRange == null && distance > FallbackInteractDistance))
             return Stop($"離{r.TargetName}太遠（{distance:F1} 米）");
 
@@ -775,24 +774,6 @@ public sealed unsafe partial class SquadronRoutine : TcModule
         player = me;
         target = best;
         return true;
-    }
-
-    /// <returns>遊戲的答案；<see langword="null"/>＝問不到（函式沒解析到，或單例還沒建立）。</returns>
-    private static bool? IsWithinGameInteractRange(IGameObject player, IGameObject target)
-    {
-        if (EventFramework.MemberFunctionPointers.CheckInteractRange is null) return null;
-
-        try
-        {
-            var framework = EventFramework.Instance();
-            if (framework == null) return null;
-
-            return framework->CheckInteractRange((GameObject*)player.Address, (GameObject*)target.Address, 1, false);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>Talk 的說話者欄（已剝 payload）；對話框沒開回 <c>null</c>，名字欄隱藏或讀不到回空字串。</summary>
