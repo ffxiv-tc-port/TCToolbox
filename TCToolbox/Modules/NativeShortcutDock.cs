@@ -29,7 +29,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         "製作筆記下方「Artisan」，製作清單跑著時多一顆「停止清單」；" +
         "市場布告板旁「巡檢」（只開關 Marketbuddy 巡檢視窗，不會自動開始）與「Marketbuddy」；" +
         "地圖旁「寶物地圖小幫手」與「飛到旗標」（vnavmesh；旗標要在目前區域，機甲行動期間不出現；地圖被 Mappy 接管時改貼在 Mappy 視窗旁）；" +
-        "傳送清單旁「換 World」（開「換 World 與副本區」面板）與「回自宅」（/li home）。" +
+        "傳送清單旁「換 World」（開「換 World 與副本區」面板）與「回自宅」（請 Lifestream 帶你回個人房屋）。" +
         "每條尾端有「全停」（等同 /tcstopall）。每扇視窗可以各自關掉、改擺放位置；只送指令或插件間呼叫，不會替你按原生按鈕。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
@@ -79,6 +79,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         IceStop = 5,
         OpenWorldTravel = 6,
         FlyToFlag = 7,
+        TeleportHome = 8,
     }
 
     /// <param name="Window">哪一條快捷列。</param>
@@ -410,6 +411,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         if (anchorSeenLastFrame[(int)DockWindow.CosmicHud]) PollIce();
         if (anchorSeenLastFrame[(int)DockWindow.RecipeNote]) PollArtisan();
         if (anchorSeenLastFrame[(int)DockWindow.AreaMap]) PollFlyToFlag();
+        if (anchorSeenLastFrame[(int)DockWindow.Teleport]) PollTeleport();
     }
 
     private void RefreshRegisteredVerbs()
@@ -439,7 +441,6 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         all.UnionWith(ArtisanVerbs);
         all.UnionWith(MarketbuddyVerbs);
         all.UnionWith(TreasureVerbs);
-        all.UnionWith(LifestreamHomeVerbs);
         all.UnionWith(VnavVerbs);
         return [.. all];
     }
@@ -466,6 +467,9 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 break;
             case DockAction.FlyToFlag:
                 ExecuteFlyToFlag(press);
+                break;
+            case DockAction.TeleportHome:
+                ExecuteTeleportHome(press);
                 break;
         }
     }
