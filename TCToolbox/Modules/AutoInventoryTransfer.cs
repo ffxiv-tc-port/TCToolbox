@@ -67,29 +67,6 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
         ((int)VirtualKey.MENU, "ALT"),
     ];
 
-    private static readonly VirtualKey[] ModifierGroups = [VirtualKey.SHIFT, VirtualKey.CONTROL, VirtualKey.MENU];
-
-    /// <summary>Shift／Ctrl／Alt（含左右鍵）歸到通用鍵碼；其他鍵回 0。</summary>
-    private static int ModifierGroup(int vk) => vk switch
-    {
-        0x10 or 0xA0 or 0xA1 => 0x10,
-        0x11 or 0xA2 or 0xA3 => 0x11,
-        0x12 or 0xA4 or 0xA5 => 0x12,
-        _ => 0,
-    };
-
-    /// <summary>Shift／Ctrl／Alt 中，<paramref name="ownKeyCode"/> 那一組以外的有沒有按著。</summary>
-    private static bool OtherModifierHeld(int ownKeyCode)
-    {
-        var own = ModifierGroup(ownKeyCode);
-        foreach (var group in ModifierGroups)
-        {
-            if ((int)group != own && Svc.Keys[group]) return true;
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// 🔴 僱員存取走遊戲自己的道具命令：這條路徑是實機來回驗證過會動的，
     /// 而 <c>MoveItemSlot(a6: true)</c> 對僱員**還沒有實機證據**。要換請先實測。
@@ -419,23 +396,12 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
 
     public override void DrawConfig()
     {
-        var currentIndex = 0;
-        for (var i = 0; i < SelectableKeys.Length; i++)
-        {
-            if (SelectableKeys[i].Code == Config.ModifierKeyCode) currentIndex = i;
-        }
-
+        var keyCode = Config.ModifierKeyCode;
         ImGui.SetNextItemWidth(UiScale.Px(180f));
-        if (ImGui.BeginCombo("觸發鍵", SelectableKeys[currentIndex].Label))
+        if (ModifierKeyPicker.DrawCombo("觸發鍵", SelectableKeys, ref keyCode))
         {
-            for (var i = 0; i < SelectableKeys.Length; i++)
-            {
-                if (!ImGui.Selectable(SelectableKeys[i].Label, i == currentIndex)) continue;
-                Config.ModifierKeyCode = SelectableKeys[i].Code;
-                Plugin.Instance.Config.Save();
-            }
-
-            ImGui.EndCombo();
+            Config.ModifierKeyCode = keyCode;
+            Plugin.Instance.Config.Save();
         }
 
         var notify = Config.NotifyOnTransfer;

@@ -314,28 +314,11 @@ public sealed unsafe class ClickToMove : TcModule
         ImGui.Separator();
 
         // ── 修飾鍵 ──
-        var currentIndex = 0;
-        for (var i = 0; i < SelectableKeys.Length; i++)
+        var keyCode = Config.ModifierKeyCode;
+        if (ModifierKeyPicker.DrawCombo("觸發用修飾鍵##clickToMoveModifier", SelectableKeys, ref keyCode))
         {
-            if (SelectableKeys[i].Code == Config.ModifierKeyCode)
-            {
-                currentIndex = i;
-                break;
-            }
-        }
-
-        if (ImGui.BeginCombo("觸發用修飾鍵##clickToMoveModifier", SelectableKeys[currentIndex].Label))
-        {
-            for (var i = 0; i < SelectableKeys.Length; i++)
-            {
-                if (ImGui.Selectable(SelectableKeys[i].Label, i == currentIndex))
-                {
-                    Config.ModifierKeyCode = SelectableKeys[i].Code;
-                    Plugin.Instance.Config.Save();
-                }
-            }
-
-            ImGui.EndCombo();
+            Config.ModifierKeyCode = keyCode;
+            Plugin.Instance.Config.Save();
         }
 
         if (Config.ModifierKeyCode == 0)

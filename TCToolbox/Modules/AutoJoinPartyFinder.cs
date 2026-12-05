@@ -300,23 +300,12 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("留一點時間讓視窗把內容填好；也是你反悔按下取消鍵的時間。");
 
-        var currentIndex = 0;
-        for (var i = 0; i < SelectableKeys.Length; i++)
-        {
-            if (SelectableKeys[i].Code == Config.CancelKeyCode) currentIndex = i;
-        }
-
+        var keyCode = Config.CancelKeyCode;
         ImGui.SetNextItemWidth(UiScale.Px(200f));
-        if (ImGui.BeginCombo("取消鍵##pfJoinCancelKey", SelectableKeys[currentIndex].Label))
+        if (ModifierKeyPicker.DrawCombo("取消鍵##pfJoinCancelKey", SelectableKeys, ref keyCode))
         {
-            for (var i = 0; i < SelectableKeys.Length; i++)
-            {
-                if (!ImGui.Selectable(SelectableKeys[i].Label, i == currentIndex)) continue;
-                Config.CancelKeyCode = SelectableKeys[i].Code;
-                Plugin.Instance.Config.Save();
-            }
-
-            ImGui.EndCombo();
+            Config.CancelKeyCode = keyCode;
+            Plugin.Instance.Config.Save();
         }
 
         if (ImGui.IsItemHovered())

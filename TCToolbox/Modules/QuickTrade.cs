@@ -46,28 +46,6 @@ public sealed unsafe class QuickTrade : TcModule
         ((int)VirtualKey.MENU, "ALT"),
     ];
 
-    private static readonly VirtualKey[] ModifierGroups = [VirtualKey.SHIFT, VirtualKey.CONTROL, VirtualKey.MENU];
-
-    private static int ModifierGroup(int vk) => vk switch
-    {
-        0x10 or 0xA0 or 0xA1 => 0x10,
-        0x11 or 0xA2 or 0xA3 => 0x11,
-        0x12 or 0xA4 or 0xA5 => 0x12,
-        _ => 0,
-    };
-
-    /// <summary>Shift／Ctrl／Alt 中，<paramref name="ownKeyCode"/> 那一組以外的有沒有按著。</summary>
-    private static bool OtherModifierHeld(int ownKeyCode)
-    {
-        var own = ModifierGroup(ownKeyCode);
-        foreach (var group in ModifierGroups)
-        {
-            if ((int)group != own && Svc.Keys[group]) return true;
-        }
-
-        return false;
-    }
-
     private QuickTradeConfig Config => Plugin.Instance.Config.QuickTrade;
 
     private const string ContextMenuAddonName = "ContextMenu";
@@ -132,7 +110,7 @@ public sealed unsafe class QuickTrade : TcModule
         if (csFramework == null || csFramework->WindowInactive) return;
         if (!Svc.Keys[(VirtualKey)keyCode]) return;
 
-        if (OtherModifierHeld(keyCode))
+        if (ModifierKeyPicker.OtherModifierHeld(keyCode))
         {
             Svc.Log.Debug($"[{InternalName}] 修飾鍵有按，但同時按著其他修飾鍵，不動作：{inventoryType}#{slot}");
             return;
@@ -383,23 +361,12 @@ public sealed unsafe class QuickTrade : TcModule
 
     public override void DrawConfig()
     {
-        var currentIndex = 0;
-        for (var i = 0; i < SelectableKeys.Length; i++)
-        {
-            if (SelectableKeys[i].Code == Config.ModifierKeyCode) currentIndex = i;
-        }
-
+        var keyCode = Config.ModifierKeyCode;
         ImGui.SetNextItemWidth(UiScale.Px(180f));
-        if (ImGui.BeginCombo("觸發鍵", SelectableKeys[currentIndex].Label))
+        if (ModifierKeyPicker.DrawCombo("觸發鍵", SelectableKeys, ref keyCode))
         {
-            for (var i = 0; i < SelectableKeys.Length; i++)
-            {
-                if (!ImGui.Selectable(SelectableKeys[i].Label, i == currentIndex)) continue;
-                Config.ModifierKeyCode = SelectableKeys[i].Code;
-                Plugin.Instance.Config.Save();
-            }
-
-            ImGui.EndCombo();
+            Config.ModifierKeyCode = keyCode;
+            Plugin.Instance.Config.Save();
         }
 
         HelpText.Fold(

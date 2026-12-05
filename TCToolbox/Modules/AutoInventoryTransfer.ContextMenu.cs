@@ -356,7 +356,7 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         // AutoRetainer 快捷出售與 Marketbuddy 快速上架也在同一支開選單函式上、用修飾鍵觸發；兩邊同時選會打在關閉中的選單上。
         // ⇒ 同時還按著 Shift／Ctrl／Alt 中其他的（不算自己那一組）就不動作。
-        if (OtherModifierHeld(Config.ModifierKeyCode))
+        if (ModifierKeyPicker.OtherModifierHeld(Config.ModifierKeyCode))
         {
             menuTally.Add("按著其他修飾鍵、不動作", Environment.TickCount64, $"{source}#{slot}（按著其他修飾鍵）");
             return;
