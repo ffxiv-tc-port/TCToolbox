@@ -19,6 +19,8 @@ internal static class FcStockLedger
         return counts;
     }
 
+    /// <summary>兩份「每種幾次」完全相同（null 只等於 null）。</summary>
+    /// <remarks>插件內目前沒人呼叫；刻意留著：離線探針 tctoolbox_fcaction_probe 拿它驗庫存計數。</remarks>
     public static bool SameCounts(IReadOnlyDictionary<uint, int>? a, IReadOnlyDictionary<uint, int>? b)
     {
         if (a == null || b == null) return a == b;
