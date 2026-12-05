@@ -69,9 +69,7 @@ internal sealed class UniversalisPrices : IDisposable
 
     /// <summary>上一次寫失敗記錄的時間（<see cref="Environment.TickCount64"/>）。</summary>
     /// <remarks>
-    /// 🔴 這裡<b>不能用共用的 <see cref="Throttle"/></b>：那支是主執行緒專用的裸 Dictionary，
-    /// 從背景執行緒插入會把字典本身弄壞，連帶弄壞整個外掛的節流。
-    /// 同時只有一個抓取工作（<see cref="inFlight"/> 保證），所以一個 volatile 長整數就夠。
+    /// 同時只有一個抓取工作（<see cref="inFlight"/> 保證），一個長整數就夠，不必用共用的 <see cref="Throttle"/>（它有鎖、任何執行緒都能叫，也可以用）。
     /// </remarks>
     private long lastFailLogAt = -FailLogIntervalMs;
 
