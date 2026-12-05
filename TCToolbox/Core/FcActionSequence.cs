@@ -477,6 +477,15 @@ internal sealed class FcActionSequence
         Stop($"中止於「{StepName}」：{reason}", nowMs);
     }
 
+    /// <summary>全艦隊急停：還在跑就中止。</summary>
+    /// <returns>true＝這次真的叫停了；已經在收尾或結束回 false。</returns>
+    public bool AbortForEmergency(long nowMs)
+    {
+        if (phase is Phase.Closing or Phase.Done) return false;
+        Abort("收到全艦隊急停", nowMs);
+        return true;
+    }
+
     /// <summary>
     /// 遊戲回了拒絕訊息。只有正在處理某個特效（等選單／確認框／生效）時才算它的失敗並整輪停止；
     /// 其他步驟只記一行。回 <see langword="true"/>＝這一輪因此停止。

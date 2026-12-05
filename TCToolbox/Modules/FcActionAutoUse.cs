@@ -165,6 +165,15 @@ public sealed unsafe class FcActionAutoUse : TcModule
         confirmLease.Reset();
     }
 
+    /// <remarks>TickSequence 對 <c>AutomationGate.LastEmergencyStopUtc</c> 的輪詢留著當第二道；Abort 冪等。</remarks>
+    public override string? StopForFleetEmergency()
+    {
+        if (sequence is not { } run) return null;
+
+        var step = run.StepName;
+        return run.AbortForEmergency(Environment.TickCount64) ? $"{DisplayName}（「{runLabel}」中止於「{step}」）" : null;
+    }
+
     private void OnLogin()
     {
         DisarmLogin();
