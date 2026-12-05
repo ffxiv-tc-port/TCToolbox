@@ -72,6 +72,8 @@ internal sealed class MarketPriceService : IDisposable
 
         var world = ResolveHomeWorld();
         var count = Math.Min(itemIds.Length, MaxIdsPerCall);
+        if (count < itemIds.Length && Throttle.Pass("MarketPriceIpc-Oversize", 3_600_000))
+            Svc.Log.Information($"{LogPrefix} 一次要了 {itemIds.Length} 件，超過上限 {MaxIdsPerCall} 件；後面 {itemIds.Length - count} 件回「現在查不了」，不會去查（這一行每小時最多一次）");
         var ids = new uint[count];
         var flags = new bool[count];
         for (var i = 0; i < count; i++)
