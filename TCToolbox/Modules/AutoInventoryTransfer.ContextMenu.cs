@@ -451,7 +451,7 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         if (sourceIsRetainer || (retainerWindowOpen && Array.IndexOf(PlayerBags, source) >= 0))
         {
-            TransferViaRetainerCommand(agent, source, slot, itemId, displayName, sourceIsRetainer);
+            TransferViaRetainerCommand(agent, source, slot, displayName, sourceIsRetainer);
             return;
         }
 

@@ -66,7 +66,6 @@ public sealed unsafe class RetainerBatchRename : TcModule
     private const uint FantasiaItemId = 8841;
 
     private const uint LogMessageAlreadyHasRight = 404;
-    private const uint LogMessageRightGranted = 405;
 
     // 🔴 這兩句在台服的執行期會把道具名嵌進句子（實機 LogMessage 2108：
     //    「無法使用僱員幻想藥，現在已經擁有重新設定僱員容貌的權利了。」）——
@@ -149,21 +148,15 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
     private const string TalkAddon = "Talk";
 
-    // ── CharaMake 改名：形象相關確認框（取自 Lobby 表，改版換字串仍能跟著走）──
-
-    /// <summary>🔴 <c>Lobby</c>「要使用已儲存的角色形象嗎？」——保留容貌的安全閘門，按「是」。</summary>
-    private const uint LobbyRowUseSavedAppearance = 2044;
-
-    /// <summary><c>Lobby</c>「要儲存目前的形象嗎？」——按「否」（不另存範本）。</summary>
-    private const uint LobbyRowSaveAppearance = 2176;
-
-    /// <summary><c>Lobby</c>「確定要將僱員的形象設定成目前的樣子嗎？」——按「是」（此時預覽＝保留的原容貌）。</summary>
-    private const uint LobbyRowSetAppearanceNow = 621;
-
+    // ── CharaMake 改名：形象相關確認框（短錨取自 Lobby 表 2044／2176／621，按鈕對應見各常數）──
     // 🔴 形象確認框改用「短錨」比對，不用整句 Lobby 模板——實機「要儲存目前的形象嗎？」後面
     //    還接了一長串說明（「今後創建新角色時，可以讀取…」），整句模板 Contains 會漏而卡住。
+
+    /// <summary>🔴 <c>Lobby</c> 2044「要使用已儲存的角色形象嗎？」——保留容貌的安全閘門，按「是」。</summary>
     private const string UseSavedAppearanceAnchor = "要使用已儲存的角色形象";
+    /// <summary><c>Lobby</c> 2176「要儲存目前的形象嗎？」——按「否」（不另存範本）。</summary>
     private const string SaveAppearanceAnchor = "要儲存目前的形象";
+    /// <summary><c>Lobby</c> 621「確定要將僱員的形象設定成目前的樣子嗎？」——按「是」（此時預覽＝保留的原容貌）。</summary>
     private const string SetAppearanceNowAnchor = "設定成目前的樣子";
 
     // 🔴 台服僱員改名撞名時 NPCDialogue 印「無法使用此名字，」——與 Addon 2864／LogMessage 1335 的
@@ -763,9 +756,6 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
     private static string GetLogMessageText(uint rowId) =>
         Svc.Data.GetExcelSheet<LogMessage>().GetRowOrDefault(rowId)?.Text.ExtractText() ?? string.Empty;
-
-    private static string GetLobbyText(uint rowId) =>
-        Svc.Data.GetExcelSheet<Lobby>().GetRowOrDefault(rowId)?.Text.ExtractText() ?? string.Empty;
 
     // ──────────────────────────── 名單池 ────────────────────────────
 

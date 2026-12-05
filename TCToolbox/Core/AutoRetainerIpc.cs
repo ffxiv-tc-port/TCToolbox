@@ -396,10 +396,6 @@ internal static class AutoRetainerIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<uint, bool, bool, int>(
             "AutoRetainer.PluginState.RetrieveRetainerItemSlotById"));
 
-    private static readonly Lazy<ICallGateSubscriber<uint, bool, bool, int>> OpenRetainerQuantityGate =
-        new(() => Svc.PluginInterface.GetIpcSubscriber<uint, bool, bool, int>(
-            "AutoRetainer.PluginState.GetOpenRetainerItemQuantity"));
-
     private static readonly Lazy<ICallGateSubscriber<object>> ResetRetrieveTrackingGate =
         new(() => Svc.PluginInterface.GetIpcSubscriber<object>(
             "AutoRetainer.PluginState.ResetRetainerRetrieveTracking"));
@@ -609,20 +605,6 @@ internal static class AutoRetainerIpc
             //    0 會被呼叫端讀成「確定沒有這件」。
             result = RetrieveResultRetainerUnavailable;
             return false;
-        }
-    }
-
-    /// <summary>目前開著的僱員身上有幾個 <paramref name="itemId"/>。</summary>
-    /// <remarks>⚠️ <see cref="RetrieveResultRetainerUnavailable"/>（-1）是「不知道」，不是「沒有」。</remarks>
-    public static int GetOpenRetainerQuantity(uint itemId, bool hqOnly, bool includeCrystals)
-    {
-        try
-        {
-            return OpenRetainerQuantityGate.Value.InvokeFunc(itemId, hqOnly, includeCrystals);
-        }
-        catch (Exception ex) when (IsIpcFailure(ex))
-        {
-            return RetrieveResultRetainerUnavailable;
         }
     }
 

@@ -27,7 +27,7 @@ public sealed unsafe partial class AutoInventoryTransfer
     /// </summary>
     private void TransferViaRetainerCommand(
         AgentInventoryContext* agent, InventoryType source, int slot,
-        uint itemId, string displayName, bool retrieving)
+        string displayName, bool retrieving)
     {
         if (retainerItemCommand == null)
         {

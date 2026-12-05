@@ -105,15 +105,6 @@ public static class WeeklyBingoDutyResolver
             .OrderBy(c => c.SortKey)
             .ToList();
 
-    /// <summary>清掉快取（切換語言／重新載入資料表時用）。</summary>
-    public static void ClearCache()
-    {
-        Cache.Clear();
-        BandCache.Clear();
-        MultiCache.Clear();
-        sortedDuties = null;
-    }
-
     /// <summary>
     /// 解析 <c>WeeklyBingoOrderData</c> 的某一列要開什麼。結果會快取（資料表不會在執行期變動）。
     /// </summary>

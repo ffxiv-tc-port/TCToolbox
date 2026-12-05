@@ -721,7 +721,7 @@ public sealed unsafe class CharacterOverview : TcModule
             return;
         }
 
-        DrawTable(now);
+        DrawTable();
     }
 
     private static readonly (string Name, string Tip, float Width)[] Columns =
@@ -737,7 +737,7 @@ public sealed unsafe class CharacterOverview : TcModule
         ("##switch", "", 90f),
     ];
 
-    private void DrawTable(DateTime now)
+    private void DrawTable()
     {
         if (!ImGui.BeginTable("##charOverview", Columns.Length,
                 ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY))

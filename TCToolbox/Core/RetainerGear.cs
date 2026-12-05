@@ -93,26 +93,6 @@ public static unsafe class RetainerGear
         return true;
     }
 
-    public static bool TryFindEmptyBagSlot(out InventoryType type, out int slot)
-    {
-        type = InventoryType.Invalid;
-        slot = -1;
-        foreach (var bag in PlayerBags)
-        {
-            if (!TryGetContainer(bag, out var container)) continue;
-            for (var i = 0; i < container->Size; i++)
-            {
-                var item = container->GetInventorySlot(i);
-                if (item == null || item->ItemId != 0) continue;
-                type = bag;
-                slot = i;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public static int CountEmptyBagSlots()
     {
         var count = 0;

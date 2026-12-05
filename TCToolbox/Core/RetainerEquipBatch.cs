@@ -130,7 +130,6 @@ public sealed class RetainerEquipBatch
     }
 
     private readonly IWorld world;
-    private readonly Loc[] noLocs = [];
     private readonly HashSet<Loc> touched = [];
     private readonly Dictionary<ItemKey, int> baseline = [];
     private readonly Dictionary<ItemKey, int> delta = [];

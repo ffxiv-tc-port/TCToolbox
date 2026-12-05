@@ -112,14 +112,14 @@ public sealed unsafe class FastContentsFinderRegister : TcModule
             ImGui.TextDisabled("快速登記");
             ImGui.Separator();
 
-            DrawSelectionRow(agent, selection);
+            DrawSelectionRow(selection);
             DrawFavorites(agent);
         }
 
         ImGui.End();
     }
 
-    private void DrawSelectionRow(AgentContentsFinder* agent, DutyRef selection)
+    private void DrawSelectionRow(DutyRef selection)
     {
         if (!selection.IsValid)
         {

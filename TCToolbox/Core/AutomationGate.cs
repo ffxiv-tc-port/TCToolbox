@@ -211,9 +211,6 @@ internal static class AutomationGate
         return false;
     }
 
-    /// <summary>現在可以動手嗎。理由不需要時用這支。</summary>
-    public static bool IsFree() => !TryGetBusyReason(out _);
-
     /// <summary>
     /// 手動步進器（使用者按了才跑）共用的基本三項：不在遊戲中／讀圖／過場。<see langword="null"/>＝沒擋。
     /// </summary>

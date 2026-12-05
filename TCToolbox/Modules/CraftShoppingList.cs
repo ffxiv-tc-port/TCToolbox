@@ -880,7 +880,6 @@ public sealed class CraftShoppingList : TcModule
     private static readonly Vector4 UnknownColor = new(0.68f, 0.68f, 0.68f, 1f);
     private static readonly Vector4 MissingColor = new(1f, 0.65f, 0.25f, 1f);
     private static readonly Vector4 OkColor = new(0.45f, 0.85f, 0.5f, 1f);
-    private static readonly Vector4 FailColor = new(1f, 0.45f, 0.45f, 1f);
 
     public override void DrawConfig()
     {

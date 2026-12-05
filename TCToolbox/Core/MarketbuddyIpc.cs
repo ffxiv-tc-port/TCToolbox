@@ -32,20 +32,6 @@ internal static class MarketbuddyIpc
     private static bool IsIpcFailure(Exception ex) =>
         ex is IpcError or TargetInvocationException or InvalidCastException;
 
-    /// <summary>Marketbuddy 有沒有裝並載入（用唯讀的 IsLocked 探測，無副作用）。</summary>
-    public static bool IsAvailable()
-    {
-        try
-        {
-            IsLockedGate.Value.InvokeFunc(LockName);
-            return true;
-        }
-        catch (Exception ex) when (IsIpcFailure(ex))
-        {
-            return false;
-        }
-    }
-
     /// <summary>
     /// 問 Marketbuddy 現在有沒有鎖。
     /// </summary>
