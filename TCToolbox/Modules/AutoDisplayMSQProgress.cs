@@ -56,6 +56,11 @@ public sealed unsafe class AutoDisplayMSQProgress : TcModule
         cachedText = null;
 
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, AddonName, OnAddonRefresh);
+        RunOnFrameworkWhileEnabled("清單已開著就補注入", RefreshIfOpen);
+    }
+
+    private void RefreshIfOpen()
+    {
         if (UiHelper.IsAddonReady(AddonName))
             OnAddonRefresh(AddonEvent.PostRefresh, null!);
     }

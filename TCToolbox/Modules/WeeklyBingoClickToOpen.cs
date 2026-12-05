@@ -53,6 +53,11 @@ public sealed unsafe class WeeklyBingoClickToOpen : TcModule
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnPreFinalize);
 
         // 模組是在天書已經開著的狀態下才被啟用的話，PostSetup 不會再來一次。
+        RunOnFrameworkWhileEnabled("天書已開著就掛格子事件", RegisterSlotEventsIfOpen);
+    }
+
+    private void RegisterSlotEventsIfOpen()
+    {
         if (UiHelper.IsAddonReady(AddonName))
             RegisterSlotEvents();
     }

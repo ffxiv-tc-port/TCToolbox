@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace TCToolbox.Core;
 
@@ -64,9 +65,16 @@ public abstract class TcModule
     /// </remarks>
     public virtual ModuleNotice? RowNotice => null;
 
+    /// <summary>每次啟用、啟用失敗、停用都加一；延後到框架執行緒的步驟憑它判斷「還是同一次啟用」。</summary>
+    private int lifecycleGeneration;
+
+    /// <summary>延後步驟遇到「OnEnable 已回來但 IsEnabled 還沒寫上」時最多再等幾幀。</summary>
+    private const int DeferredEnableWaitTicks = 30;
+
     public void Enable()
     {
         if (IsEnabled) return;
+        Interlocked.Increment(ref lifecycleGeneration);
         try
         {
             OnEnable();
@@ -74,6 +82,7 @@ public abstract class TcModule
         }
         catch (Exception ex)
         {
+            Interlocked.Increment(ref lifecycleGeneration);
             Svc.Log.Error(ex, $"[{InternalName}] 啟用失敗");
         }
     }
@@ -81,6 +90,7 @@ public abstract class TcModule
     public void Disable()
     {
         if (!IsEnabled) return;
+        Interlocked.Increment(ref lifecycleGeneration);
         try
         {
             OnDisable();
@@ -108,6 +118,51 @@ public abstract class TcModule
         var step = queue.CurrentStep;
         queue.Abort();
         return $"{DisplayName}（中止於「{step}」）";
+    }
+
+    /// <summary>
+    /// 在框架執行緒上做一次「模組還開著才做」的步驟（典型：啟用時原生視窗已經開著，補做一次 PostSetup 該做的事）。
+    /// </summary>
+    /// <param name="step">寫進記錄的步驟名。</param>
+    /// <param name="action">要做的事；寫成具名方法，不要把碰原生 UI 的 lambda 寫在 OnEnable 本體裡。</param>
+    /// <remarks>
+    /// 插件載入時 OnEnable 跑在 Dalamud 另開的建構子執行緒（改 LoadSync 也一樣），那裡不可碰原生 UI。
+    /// 已在框架執行緒就當場做；否則排到之後的幀，回呼先判世代號與 <see cref="IsEnabled"/>——插件排的 RunOnTick 卸載時不會取消。
+    /// 一律帶 delayTicks：Dalamud 卸載期間無延遲的 RunOnTick 會就地在呼叫端執行緒跑。
+    /// </remarks>
+    protected void RunOnFrameworkWhileEnabled(string step, Action action)
+    {
+        if (Svc.Framework.IsInFrameworkUpdateThread)
+        {
+            action();
+            return;
+        }
+
+        var generation = Volatile.Read(ref lifecycleGeneration);
+        Svc.Framework.RunOnTick(() => RunDeferred(step, action, generation, 0), delayTicks: 1);
+    }
+
+    private void RunDeferred(string step, Action action, int generation, int waited)
+    {
+        if (generation != Volatile.Read(ref lifecycleGeneration)) return;
+        if (!IsEnabled)
+        {
+            // 建構子執行緒的 Enable() 還沒把 IsEnabled 寫上：同一個世代就再等一幀。
+            if (waited < DeferredEnableWaitTicks)
+                Svc.Framework.RunOnTick(() => RunDeferred(step, action, generation, waited + 1), delayTicks: 1);
+            return;
+        }
+
+        Svc.Log.Information(
+            $"[{InternalName}] 啟用時延後的「{step}」已補做（IsInFrameworkUpdateThread={Svc.Framework.IsInFrameworkUpdateThread}）");
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Error(ex, $"[{InternalName}] 補做「{step}」失敗");
+        }
     }
 
     protected abstract void OnEnable();

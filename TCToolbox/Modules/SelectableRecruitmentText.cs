@@ -53,8 +53,10 @@ public sealed unsafe class SelectableRecruitmentText : TcModule
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, DetailAddon, OnDetailToggle);
         Svc.PluginInterface.UiBuilder.Draw += DrawPanel;
 
-        detailOpen = UiHelper.IsAddonReady(DetailAddon);
+        RunOnFrameworkWhileEnabled("讀招募詳情是否已開著", SyncDetailOpen);
     }
+
+    private void SyncDetailOpen() => detailOpen = UiHelper.IsAddonReady(DetailAddon);
 
     protected override void OnDisable()
     {

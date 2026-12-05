@@ -125,7 +125,12 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnAddonFinalize);
         Svc.Framework.Update += OnUpdate;
 
-        if (Config.FollowAddon && UiHelper.IsAddonReady(AddonName))
+        RunOnFrameworkWhileEnabled("天書已開著就跟著開面板", OpenIfAddonShown);
+    }
+
+    private void OpenIfAddonShown()
+    {
+        if (window != null && Config.FollowAddon && UiHelper.IsAddonReady(AddonName))
             window.IsOpen = true;
     }
 
