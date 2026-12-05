@@ -99,6 +99,7 @@ public sealed partial class PvpFrontlineRecords
             foreach (var path in Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories))
             {
                 if (path.EndsWith(FrontlineRecordJson.AddonSuffix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (FrontlineRecordJson.IsQuarantined(dir, path)) continue;
                 try
                 {
                     var record = FrontlineRecordJson.Deserialize(File.ReadAllBytes(path));

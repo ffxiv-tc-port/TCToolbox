@@ -77,6 +77,9 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
     private int badCountLogged;
     private int captureFailLogged;
     private int writeFailLogged;
+
+    /// <summary>本次載入有幾場因為名單裡找不到自己而隔離到 <c>unverified/</c>。</summary>
+    private int unverifiedCount;
     private int addonFailLogged;
     private DateTime lastReadFailLogUtc = DateTime.MinValue;
 
@@ -116,6 +119,11 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
             if (sigChecked && !sigResolved)
                 return new ModuleNotice(ModuleNoticeLevel.Warning, "這版遊戲找不到結算函式，不會記新場次",
                     "結算處理函式的特徵碼沒有命中，多半是遊戲更新過了。\n已經存下的紀錄照樣能在報表裡看；新場次要等插件更新。");
+            var unverified = Volatile.Read(ref unverifiedCount);
+            if (unverified > 0)
+                return new ModuleNotice(ModuleNoticeLevel.Warning, $"本次有 {unverified} 場名單裡找不到自己，沒進報表",
+                    "結算資料裡找不到你的角色，多半是遊戲更新後資料位置變了、整份讀錯。\n"
+                    + $"這幾場另存在紀錄資料夾的 {FrontlineRecordJson.UnverifiedDir} 子資料夾，不算進報表；等插件更新確認後再處理。");
             return null;
         }
     }
@@ -360,7 +368,15 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
             record.AddonFile = addonFile;
             record.ScoreTimeline = timeline;
             record.SelfBattleHighMax = battleHighMax;
-            var path = WriteAtomic(dir, ctx.CapturedLocal, stem, ".json", FrontlineRecordJson.Serialize(record));
+            var quarantine = FrontlineRecordJson.NeedsQuarantine(record);
+            var target = quarantine ? Path.Combine(dir, FrontlineRecordJson.UnverifiedDir) : dir;
+            var path = WriteAtomic(target, ctx.CapturedLocal, stem, ".json", FrontlineRecordJson.Serialize(record));
+            if (quarantine)
+            {
+                Interlocked.Increment(ref unverifiedCount);
+                Svc.Log.Information($"[{InternalName}] 結算名單 {record.Players.Count} 人裡找不到自己，這場可能讀錯了：存到 {FrontlineRecordJson.UnverifiedDir}/、不進報表（{Path.GetFileName(path)}）");
+            }
+
             Svc.Log.Information($"[{InternalName}] {FrontlineSummary.Line(record, id => JobAbbr(jobs, id), Path.GetFileName(path))}");
             Svc.Log.Information($"[{InternalName}] {timeline.Summary()}");
             window?.MarkDirty();

@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -296,6 +297,21 @@ public static class FrontlineRecordJson
 
     /// <summary>旁檔副檔名；報表載入時要排除。</summary>
     public const string AddonSuffix = ".addon.json";
+
+    /// <summary>名單裡找不到自己的紀錄放在紀錄根目錄下這個子資料夾，不進報表。</summary>
+    /// <remarks>版面守衛只有人數 1～72；遊戲改版挪了欄位但特徵碼仍命中時，最先露餡的就是找不到自己。</remarks>
+    public const string UnverifiedDir = "unverified";
+
+    /// <summary>這份紀錄該不該隔離到 <see cref="UnverifiedDir"/>。</summary>
+    public static bool NeedsQuarantine(FrontlineMatchRecord record) => record.SelfIndex < 0;
+
+    /// <summary><paramref name="path"/> 在 <paramref name="root"/> 底下的 <see cref="UnverifiedDir"/> 裡（報表載入時跳過）。</summary>
+    public static bool IsQuarantined(string root, string path)
+    {
+        var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+        var slash = rel.IndexOf('/');
+        return slash > 0 && string.Equals(rel[..slash], UnverifiedDir, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>隊伍名稱與顏色索引（官方繁中，取自 GrandCompany 表 1..3）。</summary>
