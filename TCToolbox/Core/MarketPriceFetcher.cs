@@ -25,17 +25,21 @@ internal sealed class MarketPriceFetcher
     private readonly HttpClient http;
     private readonly Func<long> clock;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
+    private readonly Action? persist;
     private int running;
 
     /// <param name="clock">現在時間（Unix 毫秒）；null＝系統時鐘。</param>
     /// <param name="delay">合批、批間、等額度的等待；null＝<see cref="Task.Delay(TimeSpan, CancellationToken)"/>。</param>
+    /// <param name="persist">扣了額度、寫回一批之後呼叫（存檔）；在背景批次的執行緒上，同時只有一條。</param>
     public MarketPriceFetcher(MarketPriceBook book, HttpClient http,
-                              Func<long>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+                              Func<long>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+                              Action? persist = null)
     {
         this.book = book;
         this.http = http;
         this.clock = clock ?? (static () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         this.delay = delay ?? Task.Delay;
+        this.persist = persist;
     }
 
     /// <summary>佇列有東西時叫醒背景工作；已經在跑就什麼都不做。</summary>
@@ -71,7 +75,10 @@ internal sealed class MarketPriceFetcher
                     continue;
                 }
 
+                // 送之前就存：送到一半被卸載的話，這一批用掉的額度重載後仍算數。
+                persist?.Invoke();
                 await FetchBatch(world, items, token).ConfigureAwait(false);
+                persist?.Invoke();
                 await delay(TimeSpan.FromMilliseconds(PaceMs), token).ConfigureAwait(false);
             }
         }

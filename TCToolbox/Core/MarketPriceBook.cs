@@ -82,6 +82,30 @@ public readonly record struct MarketPriceRecord(
         || LastSaleAtUnixMs > 0 || UploadedAtUnixMs > 0;
 }
 
+/// <summary>查價快取存檔的一件（世界, 道具）。只有世界與道具編號、行情與時間，不含角色資料。</summary>
+public sealed class MarketPriceSnapshotEntry
+{
+    public uint World { get; set; }
+    public uint Item { get; set; }
+    public MarketPriceRecord? Data { get; set; }
+    public bool NoData { get; set; }
+    public bool LastFailed { get; set; }
+    public long FetchedAtMs { get; set; }
+    public long RetryAtMs { get; set; }
+}
+
+/// <summary>查價快取與每小時額度的存檔內容（插件重載後接續用）。</summary>
+public sealed class MarketPriceSnapshot
+{
+    public const int CurrentVersion = 1;
+
+    public int Version { get; set; } = CurrentVersion;
+    public List<MarketPriceSnapshotEntry> Entries { get; set; } = [];
+
+    /// <summary>滾動一小時內每個已送請求的時間（Unix 毫秒）。</summary>
+    public List<long> RequestTimes { get; set; } = [];
+}
+
 /// <summary>
 /// 查價 IPC 的快取與排程表（純邏輯，不碰 Dalamud；離線探針直接編譯本檔）。
 /// </summary>
@@ -314,6 +338,87 @@ public sealed class MarketPriceBook
             retryAtMs = 0;
             return true;
         }
+    }
+
+    /// <summary>還在新鮮期的才值得留：有查到的 <see cref="FreshMs"/>、沒資料的 <see cref="NoDataRecheckMs"/>、失敗冷卻還沒到期的。</summary>
+    private static bool WorthKeeping(bool noData, long fetchedAtMs, long retryAtMs, long nowMs)
+    {
+        // 時鐘倒退時「未來」的時間戳會一直被當成新鮮，留一分鐘誤差以外的一律丟。
+        if (fetchedAtMs > nowMs + 60_000 || retryAtMs > nowMs + FailedRetryMs + 60_000) return false;
+        if (retryAtMs > nowMs) return true;
+        return fetchedAtMs > 0 && nowMs - fetchedAtMs <= (noData ? NoDataRecheckMs : FreshMs);
+    }
+
+    /// <summary>匯出還在新鮮期的快取與這一小時的請求時間。佇列與在路上的狀態不匯出（重載後照常重查）。</summary>
+    public MarketPriceSnapshot ExportSnapshot(long nowMs)
+    {
+        var snapshot = new MarketPriceSnapshot();
+        lock (gate)
+        {
+            foreach (var (key, e) in entries)
+            {
+                if (!WorthKeeping(e.NoData, e.FetchedAtMs, e.RetryAtMs, nowMs)) continue;
+                snapshot.Entries.Add(new MarketPriceSnapshotEntry
+                {
+                    World = key.World,
+                    Item = key.Item,
+                    Data = e.Data,
+                    NoData = e.NoData,
+                    LastFailed = e.LastFailed,
+                    FetchedAtMs = e.FetchedAtMs,
+                    RetryAtMs = e.RetryAtMs,
+                });
+            }
+
+            foreach (var t in requestTimes)
+            {
+                if (nowMs - t < BudgetWindowMs) snapshot.RequestTimes.Add(t);
+            }
+        }
+
+        return snapshot;
+    }
+
+    /// <summary>讀回存檔：照同一套新鮮期規則挑，已在表裡的（世界, 道具）不蓋掉。</summary>
+    /// <returns>（讀回件數, 讀回的請求數）。</returns>
+    public (int Entries, int Requests) ImportSnapshot(MarketPriceSnapshot snapshot, long nowMs)
+    {
+        if (snapshot.Version != MarketPriceSnapshot.CurrentVersion) return (0, 0);
+
+        var imported = 0;
+        var times = new List<long>();
+        foreach (var t in snapshot.RequestTimes)
+        {
+            if (t <= nowMs && nowMs - t < BudgetWindowMs) times.Add(t);
+        }
+
+        times.Sort();
+        lock (gate)
+        {
+            foreach (var s in snapshot.Entries)
+            {
+                if (s == null || s.World == 0 || s.Item == 0) continue;
+                if (!WorthKeeping(s.NoData, s.FetchedAtMs, s.RetryAtMs, nowMs)) continue;
+                if (entries.ContainsKey((s.World, s.Item))) continue;
+                entries[(s.World, s.Item)] = new Entry
+                {
+                    Data = s.Data,
+                    NoData = s.NoData,
+                    LastFailed = s.LastFailed,
+                    FetchedAtMs = s.FetchedAtMs,
+                    RetryAtMs = s.RetryAtMs,
+                };
+                imported++;
+            }
+
+            var merged = new List<long>(requestTimes);
+            merged.AddRange(times);
+            merged.Sort();
+            requestTimes.Clear();
+            foreach (var t in merged) requestTimes.Enqueue(t);
+        }
+
+        return (imported, times.Count);
     }
 
     /// <summary>解析 Universalis <c>/api/v2/aggregated/{世界}/{道具…}</c>，取該世界的普通品與高品質。</summary>

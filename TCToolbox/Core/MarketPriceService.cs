@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.Http;
 using System.Threading;
 using Dalamud.Utility;
@@ -27,6 +28,7 @@ internal sealed class MarketPriceService : IDisposable
     private readonly MarketPriceBook book = new();
     private readonly HttpClient http;
     private readonly MarketPriceFetcher fetcher;
+    private readonly MarketPriceStore store;
     private readonly List<Action> unregister = [];
     private readonly object marketableGate = new();
     private readonly Dictionary<uint, bool> marketable = [];
@@ -43,7 +45,13 @@ internal sealed class MarketPriceService : IDisposable
 
         // 與 UniversalisPrices／UniversalisAggregated 同一個 User-Agent：沒有 User-Agent 的請求 Universalis 回 403。
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TCToolbox/1.0 (+https://github.com/ffxiv-tc-port/TCToolbox)");
-        fetcher = new MarketPriceFetcher(book, http);
+        // 建構子不在框架執行緒上（插件建構子跑在另開的執行緒），讀一個小檔可以；存檔只在背景批次。
+        store = new MarketPriceStore(Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "MarketPriceCache", "prices.json"));
+        var (entries, requests) = store.Load(book, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (entries > 0 || requests > 0)
+            Svc.Log.Information($"{LogPrefix} 接續上次載入的查價快取 {entries} 件、這一小時已送 {requests} 個請求");
+        fetcher = new MarketPriceFetcher(book, http,
+            persist: () => store.Save(book, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
 
         var version = Svc.PluginInterface.GetIpcProvider<int>(Prefix + "ApiVersion");
         version.RegisterFunc(() => ApiVersion);
