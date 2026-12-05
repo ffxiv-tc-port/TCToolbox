@@ -51,14 +51,7 @@ public sealed class GlamourArmoireCleanup : TcModule
         Svc.Framework.Update += OnUpdate;
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!runner.IsBusy) return null;
-
-        var step = runner.CurrentStep;
-        runner.Abort(notify: false);
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => runner.StopForFleetEmergency(DisplayName);
 
     protected override void OnDisable()
     {
@@ -144,17 +137,7 @@ public sealed class GlamourArmoireCleanup : TcModule
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!runner.IsBusy))
-        {
-            if (ImGui.Button("停止##glamour-armoire"))
-                runner.Abort();
-        }
-
-        if (runner.IsBusy)
-        {
-            ImGui.SameLine();
-            ImGui.TextDisabled($"{runner.CurrentStep}（已取出 {runner.RestoredCount} 件）");
-        }
+        runner.DrawStopAndProgress("停止##glamour-armoire");
 
         ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
                           "⚠ 只會取回背包，不會自動收進收藏櫃 —— 取出後請自行到收藏櫃收納，否則只是換個地方佔位。");

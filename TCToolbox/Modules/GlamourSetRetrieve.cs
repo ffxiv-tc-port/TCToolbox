@@ -62,14 +62,7 @@ public sealed class GlamourSetRetrieve : TcModule
         Svc.Framework.Update += OnUpdate;
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!runner.IsBusy) return null;
-
-        var step = runner.CurrentStep;
-        runner.Abort(notify: false);
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => runner.StopForFleetEmergency(DisplayName);
 
     protected override void OnDisable()
     {
@@ -326,17 +319,7 @@ public sealed class GlamourSetRetrieve : TcModule
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!runner.IsBusy))
-        {
-            if (ImGui.Button("停止##glamour-set"))
-                runner.Abort();
-        }
-
-        if (runner.IsBusy)
-        {
-            ImGui.SameLine();
-            ImGui.TextDisabled($"{runner.CurrentStep}（已取出 {runner.RestoredCount} 件）");
-        }
+        runner.DrawStopAndProgress("停止##glamour-set");
 
         ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
                           "⚠ 整組件數可能很多，開始前請確認背包空位夠 —— 空位用完會停在半途（已取出的不會退回）。");

@@ -42,14 +42,7 @@ public sealed class GlamourDuplicateCleanup : TcModule
 
     protected override void OnEnable() => Svc.Framework.Update += OnUpdate;
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!runner.IsBusy) return null;
-
-        var step = runner.CurrentStep;
-        runner.Abort(notify: false);
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => runner.StopForFleetEmergency(DisplayName);
 
     protected override void OnDisable()
     {
@@ -147,17 +140,7 @@ public sealed class GlamourDuplicateCleanup : TcModule
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!runner.IsBusy))
-        {
-            if (ImGui.Button("停止##glamour-dup"))
-                runner.Abort();
-        }
-
-        if (runner.IsBusy)
-        {
-            ImGui.SameLine();
-            ImGui.TextDisabled($"{runner.CurrentStep}（已取出 {runner.RestoredCount} 件）");
-        }
+        runner.DrawStopAndProgress("停止##glamour-dup");
 
         ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
                           "⚠ 取出的幻影會回到背包，不會消失；但背包沒空位時流程會停下。");

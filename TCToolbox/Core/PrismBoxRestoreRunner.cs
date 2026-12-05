@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility.Raii;
 
 namespace TCToolbox.Core;
 
@@ -85,6 +87,32 @@ public sealed class PrismBoxRestoreRunner
         queue.Abort();
         if (notify)
             Svc.Chat.Print($"[TC Toolbox] {tag}：已停止（本輪已取出 {restoredCount} 件）。");
+    }
+
+    /// <summary>全艦隊急停：在跑就中止（不發聊天訊息）並回結果列文字，沒在跑回 <see langword="null"/>。</summary>
+    public string? StopForFleetEmergency(string displayName)
+    {
+        if (!IsBusy) return null;
+
+        var step = CurrentStep;
+        Abort(notify: false);
+        return $"{displayName}（中止於「{step}」）";
+    }
+
+    /// <summary>設定頁「停止」鈕（沒在跑時停用）＋執行中的步驟與件數；呼叫端先畫好同一列的開始鈕並 <c>SameLine</c>。</summary>
+    public void DrawStopAndProgress(string stopButtonLabel)
+    {
+        using (ImRaii.Disabled(!IsBusy))
+        {
+            if (ImGui.Button(stopButtonLabel))
+                Abort();
+        }
+
+        if (IsBusy)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled($"{CurrentStep}（已取出 {RestoredCount} 件）");
+        }
     }
 
     /// <summary>模組停用時用；不發聊天訊息。</summary>
