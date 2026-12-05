@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Events;
 using Dalamud.Game.Addon.Events.EventDataTypes;

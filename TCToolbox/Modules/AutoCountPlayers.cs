@@ -8,7 +8,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Text.SeStringHandling;
-using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Game.Gui.Dtr;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;

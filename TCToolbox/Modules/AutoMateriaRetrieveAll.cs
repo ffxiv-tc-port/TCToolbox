@@ -5,7 +5,6 @@ using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
-using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 
 namespace TCToolbox.Modules;

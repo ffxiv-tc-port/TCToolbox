@@ -1,4 +1,3 @@
-using System.Numerics;
 using Dalamud.Interface.Windowing;
 using TCToolbox.Core;
 using TCToolbox.Modules;

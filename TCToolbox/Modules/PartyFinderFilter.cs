@@ -7,7 +7,6 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Gui.PartyFinder.Types;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 

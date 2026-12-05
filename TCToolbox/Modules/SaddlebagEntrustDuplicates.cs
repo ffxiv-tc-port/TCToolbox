@@ -7,7 +7,6 @@ using Dalamud.Memory;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;

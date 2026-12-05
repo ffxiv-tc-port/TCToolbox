@@ -1,8 +1,5 @@
-using System;
 using System.Collections.Generic;
 using Dalamud.Configuration;
-using TCToolbox.Core;
-using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace TCToolbox;
 
