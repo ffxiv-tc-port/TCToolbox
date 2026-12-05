@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
@@ -298,6 +299,19 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Config.Save();
+    }
+
+    /// <summary>模組停用時收掉自己加進來的獨立視窗，並把欄位清成 null；欄位已是 null 就什麼都不做。</summary>
+    /// <remarks>插件卸載時 <see cref="Dispose"/> 先 <c>RemoveAllWindows()</c> 才停用模組，對不在清單裡的視窗呼叫 <c>RemoveWindow</c> 會擲 <c>ArgumentException</c>。</remarks>
+    public void RemoveModuleWindow<T>(ref T? window) where T : Window
+    {
+        if (window == null) return;
+
+        if (WindowSystem.Windows.Contains(window))
+            WindowSystem.RemoveWindow(window);
+
+        window.IsOpen = false;
+        window = null;
     }
 
     /// <summary>這個模組有沒有被釘選成「常用」。</summary>

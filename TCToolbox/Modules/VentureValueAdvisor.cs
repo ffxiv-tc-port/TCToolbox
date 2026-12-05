@@ -161,15 +161,7 @@ public sealed partial class VentureValueAdvisor : TcModule
 
         Svc.Commands.RemoveHandler(Command);
 
-        if (window != null)
-        {
-            // 外掛卸載時 Plugin.Dispose 先 RemoveAllWindows() 才停用模組，對不在清單裡的視窗 RemoveWindow 會擲例外。
-            if (Plugin.Instance.WindowSystem.Windows.Contains(window))
-                Plugin.Instance.WindowSystem.RemoveWindow(window);
-
-            window.IsOpen = false;
-            window = null;
-        }
+        Plugin.Instance.RemoveModuleWindow(ref window);
 
         fetcher?.Dispose();
         fetcher = null;

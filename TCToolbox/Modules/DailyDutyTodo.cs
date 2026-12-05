@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using System.Text;
 using Dalamud.Bindings.ImGui;
@@ -210,16 +209,7 @@ public sealed class DailyDutyTodo : TcModule
     {
         Svc.Framework.Update -= OnUpdate;
 
-        if (window != null)
-        {
-            // 🔴 外掛整個卸載時 Plugin.Dispose 先 RemoveAllWindows() 才停用模組，而對不在清單裡的視窗
-            //    呼叫 RemoveWindow 會擲 ArgumentException。
-            if (Plugin.Instance.WindowSystem.Windows.Contains(window))
-                Plugin.Instance.WindowSystem.RemoveWindow(window);
-
-            window.IsOpen = false;
-            window = null;
-        }
+        Plugin.Instance.RemoveModuleWindow(ref window);
 
         Svc.Commands.RemoveHandler(Command);
 

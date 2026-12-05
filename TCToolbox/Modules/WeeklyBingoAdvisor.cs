@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
@@ -136,16 +135,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         Svc.AddonLifecycle.UnregisterListener(OnAddonSetup);
         Svc.AddonLifecycle.UnregisterListener(OnAddonFinalize);
 
-        if (window != null)
-        {
-            // 🔴 RemoveWindow 對「不在清單裡」的視窗會擲 ArgumentException，而外掛整個卸載時
-            //    Plugin.Dispose 是先 RemoveAllWindows() 再 module.Disable()。
-            if (Plugin.Instance.WindowSystem.Windows.Contains(window))
-                Plugin.Instance.WindowSystem.RemoveWindow(window);
-
-            window.IsOpen = false;
-            window = null;
-        }
+        Plugin.Instance.RemoveModuleWindow(ref window);
 
         ResetState();
     }

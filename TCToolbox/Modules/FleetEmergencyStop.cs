@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Command;
@@ -115,17 +114,7 @@ public sealed class FleetEmergencyStop : TcModule
         Svc.Framework.Update -= OnUpdate;
         hotkey.Reset();
 
-        if (window != null)
-        {
-            // 🔴 WindowSystem.RemoveWindow 對「不在清單裡」的視窗會擲 ArgumentException，
-            //    而外掛整個卸載時 Plugin.Dispose 是先 RemoveAllWindows() 再 module.Disable()
-            //    —— 沒有這道檢查，每次卸載都會在記錄裡留下一行 Error。
-            if (Plugin.Instance.WindowSystem.Windows.Contains(window))
-                Plugin.Instance.WindowSystem.RemoveWindow(window);
-
-            window.IsOpen = false;
-            window = null;
-        }
+        Plugin.Instance.RemoveModuleWindow(ref window);
 
         NavStop.Release();
 
