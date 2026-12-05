@@ -1544,7 +1544,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
             var manager = InventoryManager.Instance();
             if (manager == null) return AbortWith("取不到 InventoryManager。");
 
-            if (!TryFindEmptyBagSlot(manager, out var destination, out var destinationSlot))
+            if (!InventoryScan.TryFindEmptySlot(manager, PlayerBags, out var destination, out var destinationSlot))
                 return AbortWith("背包已滿，無法繼續卸裝。");
 
             // ⚠️ 名稱一定要在搬移之前抓：MoveItemSlot 會同步清空來源格。
@@ -3207,30 +3207,6 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         container = found;
         return true;
-    }
-
-    private static bool TryFindEmptyBagSlot(
-        InventoryManager* manager, out InventoryType destination, out int destinationSlot)
-    {
-        destination = InventoryType.Invalid;
-        destinationSlot = -1;
-
-        foreach (var type in PlayerBags)
-        {
-            if (!InventoryScan.TryGet(manager, type, out var inventory)) continue;
-
-            for (var i = 0; i < inventory->Size; i++)
-            {
-                var item = inventory->GetInventorySlot(i);
-                if (item == null || item->ItemId != 0) continue;
-
-                destination = type;
-                destinationSlot = i;
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool TryFindInBags(

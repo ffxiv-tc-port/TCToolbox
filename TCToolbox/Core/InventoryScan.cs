@@ -28,6 +28,30 @@ internal static unsafe class InventoryScan
         return container->Items != null;
     }
 
+    /// <summary>依 <paramref name="types"/> 的順序找第一個空格；容器判法同 <see cref="TryGet"/>。找不到回 false、<paramref name="type"/>＝Invalid、<paramref name="slot"/>＝-1。</summary>
+    public static bool TryFindEmptySlot(InventoryManager* manager, InventoryType[] types, out InventoryType type, out int slot)
+    {
+        type = InventoryType.Invalid;
+        slot = -1;
+
+        foreach (var candidate in types)
+        {
+            if (!TryGet(manager, candidate, out var container)) continue;
+
+            for (var i = 0; i < container->Size; i++)
+            {
+                var item = container->GetInventorySlot(i);
+                if (item == null || item->ItemId != 0) continue;
+
+                type = candidate;
+                slot = i;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool TryGetCore(InventoryManager* manager, InventoryType type, bool requireLoaded, out InventoryContainer* container)
     {
         container = null;

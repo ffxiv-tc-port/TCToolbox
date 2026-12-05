@@ -197,30 +197,6 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
         return found;
     }
 
-    private static bool TryFindEmptyBagSlot(
-        InventoryManager* manager, out InventoryType destination, out int destinationSlot)
-    {
-        destination = InventoryType.Invalid;
-        destinationSlot = -1;
-
-        foreach (var type in PlayerBags)
-        {
-            if (!InventoryScan.TryGet(manager, type, out var inventory)) continue;
-
-            for (var i = 0; i < inventory->Size; i++)
-            {
-                var item = inventory->GetInventorySlot(i);
-                if (item == null || item->ItemId != 0) continue;
-
-                destination = type;
-                destinationSlot = i;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// 這一刻能不能動作。
     /// ⚠️ <c>BetweenAreas</c> 期間庫存查詢會回 0 —— 那會被解讀成「沒有東西要搬」或「背包全空」，
@@ -355,7 +331,7 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
                     return true;
                 }
 
-                if (!TryFindEmptyBagSlot(mgr, out var destination, out var destinationSlot))
+                if (!InventoryScan.TryFindEmptySlot(mgr, PlayerBags, out var destination, out var destinationSlot))
                 {
                     Svc.Log.Information($"[{InternalName}] 背包已滿，中止（本輪已搬移 {movedCount} 件）。");
                     Svc.Chat.PrintError(
