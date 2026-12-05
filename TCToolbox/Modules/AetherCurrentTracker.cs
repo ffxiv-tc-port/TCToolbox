@@ -167,14 +167,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
             $"　場地標記：{(placePresetAvailable ? "可用" : placePresetFailure)}");
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!navQueue.IsBusy) return null;
-
-        var step = navQueue.CurrentStep;
-        navQueue.Abort();
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => AbortQueueForFleetEmergency(navQueue);
 
     protected override void OnDisable()
     {

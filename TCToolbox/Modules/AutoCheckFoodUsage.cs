@@ -94,14 +94,7 @@ public sealed unsafe class AutoCheckFoodUsage : TcModule
         }
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!queue.IsBusy) return null;
-
-        var step = queue.CurrentStep;
-        queue.Abort();
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => AbortQueueForFleetEmergency(queue);
 
     protected override void OnDisable()
     {

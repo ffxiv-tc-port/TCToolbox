@@ -160,14 +160,7 @@ public sealed class CustomDeliveriesOverview : TcModule
         mappy.OnEnable(MappySyncThrottleKey, MappyForceResyncThrottleKey);
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!navQueue.IsBusy) return null;
-
-        var step = navQueue.CurrentStep;
-        navQueue.Abort();
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => AbortQueueForFleetEmergency(navQueue);
 
     protected override void OnDisable()
     {

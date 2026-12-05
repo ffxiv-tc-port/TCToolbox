@@ -52,14 +52,7 @@ public sealed class LoginCommands : TcModule
         //    那不是「登入」——把它當成登入會讓每次改設定都莫名其妙送出一輪指令。
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!queue.IsBusy) return null;
-
-        var step = queue.CurrentStep;
-        queue.Abort();
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => AbortQueueForFleetEmergency(queue);
 
     protected override void OnDisable()
     {

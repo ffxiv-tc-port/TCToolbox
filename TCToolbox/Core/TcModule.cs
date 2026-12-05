@@ -100,6 +100,16 @@ public abstract class TcModule
     /// <remarks>不改使用者的模組開關。會自己操作遊戲（佇列、排好的傳送、導航）的模組都要覆寫。</remarks>
     public virtual string? StopForFleetEmergency() => null;
 
+    /// <summary>給「急停＝清掉一條 <see cref="TaskQueue"/>」的模組直接回傳：佇列在跑就中止並回結果列文字，沒在跑回 <see langword="null"/>。</summary>
+    protected string? AbortQueueForFleetEmergency(TaskQueue queue)
+    {
+        if (!queue.IsBusy) return null;
+
+        var step = queue.CurrentStep;
+        queue.Abort();
+        return $"{DisplayName}（中止於「{step}」）";
+    }
+
     protected abstract void OnEnable();
 
     protected abstract void OnDisable();

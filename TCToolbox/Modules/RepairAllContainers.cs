@@ -79,14 +79,7 @@ public sealed unsafe class RepairAllContainers : TcModule
         Svc.Log.Information($"[{InternalName}] 模組啟用：等待「修理」視窗開啟後顯示按鈕。");
     }
 
-    public override string? StopForFleetEmergency()
-    {
-        if (!queue.IsBusy) return null;
-
-        var step = queue.CurrentStep;
-        queue.Abort();
-        return $"{DisplayName}（中止於「{step}」）";
-    }
+    public override string? StopForFleetEmergency() => AbortQueueForFleetEmergency(queue);
 
     protected override void OnDisable()
     {
