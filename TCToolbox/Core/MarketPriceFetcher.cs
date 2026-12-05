@@ -17,7 +17,9 @@ namespace TCToolbox.Core;
 /// </remarks>
 internal sealed class MarketPriceFetcher
 {
-    public const int DebounceMs = 250;
+    /// <summary>叫醒後先等這麼久再取一批：消費端逐件丟道具時併成一批。</summary>
+    /// <remarks>ICE 轉盤有道具還在查時每秒再問一次、最多等 8 秒就照手動權重先選；2 秒合批＋一次回應仍在 8 秒內。上限 3 秒。</remarks>
+    public const int DebounceMs = 2_000;
     public const int PaceMs = 300;
     private const string LogPrefix = "[MarketPriceIpc]";
 
