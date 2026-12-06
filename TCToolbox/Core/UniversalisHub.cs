@@ -110,7 +110,7 @@ internal sealed class UniversalisHubOptions
 /// 🔴 每次 GET（含重試）都先扣所屬通道的額度：互動在這裡扣 <see cref="InteractiveBudget"/>，背景由呼叫端傳 mayAttempt。
 /// 🔴 等待互動的背景請求只等「互動工作做完」，互動工作是使用者按的、有限次數，不會永遠擋住背景。
 /// </remarks>
-internal sealed class UniversalisHub : IDisposable
+internal sealed partial class UniversalisHub : IDisposable
 {
     public const int PaceMs = 300;
     public const int InteractivePerHour = 240;
@@ -430,11 +430,17 @@ internal sealed class UniversalisHub : IDisposable
     public void SaveTableNow()
     {
         if (TablePath is not { } path) return;
-        var version = Table.Version;
-        if (version == Volatile.Read(ref savedTableVersion)) return;
-        Volatile.Write(ref lastTableSaveMs, Environment.TickCount64);
-        if (WriteAtomic(path, Table.Export(Clock()))) Volatile.Write(ref savedTableVersion, version);
+        // 存檔自己一把鎖（不是表的鎖）：同時兩個存檔會搶同一個暫存檔。
+        lock (saveGate)
+        {
+            var version = Table.Version;
+            if (version == Volatile.Read(ref savedTableVersion)) return;
+            Volatile.Write(ref lastTableSaveMs, Environment.TickCount64);
+            if (WriteAtomic(path, Table.Export(Clock()))) Volatile.Write(ref savedTableVersion, version);
+        }
     }
+
+    private readonly object saveGate = new();
 
     /// <summary>測試用：寫檔前呼叫（模擬慢磁碟）。</summary>
     internal Action? BeforeWriteForTest { get; set; }
@@ -475,8 +481,6 @@ internal sealed class UniversalisHub : IDisposable
     }
 
     private readonly object flushGate = new();
-
-    private string? TakeExternalStats() => null;
 
     /// <summary>滿一小時（或 <paramref name="force"/>）就寫一行 Information 並歸零；整段沒有動靜不寫。回傳寫出的那行。</summary>
     public string? FlushHourly(bool force)

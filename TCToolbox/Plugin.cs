@@ -38,6 +38,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>本插件對 Universalis 的唯一出口（查價 IPC、探險收益、換 World 面板共用）；模組啟用前建好、模組全停用後才收。</summary>
     internal UniversalisHub UniversalisHub { get; }
 
+    /// <summary>樞紐對其他插件開放的端點（<c>TCToolbox.Universalis.*</c>）；恆常註冊，與模組開關無關。</summary>
+    private readonly UniversalisHubIpc universalisHubIpc;
+
     /// <summary>
     /// 自動園圃作業的聊天指令。與 <see cref="gardeningIpc"/> 同樣<b>恆常註冊</b>：
     /// 模組關著時要回一句看得懂的話，而不是讓遊戲回「無此指令」。
@@ -218,6 +221,7 @@ public sealed class Plugin : IDalamudPlugin
 
         gardeningIpc = new GardeningIpc();
         marketPriceService = new MarketPriceService(UniversalisHub);
+        universalisHubIpc = new UniversalisHubIpc(UniversalisHub);
         gardeningCommand = new GardeningCommand();
         declutterCommand = new DeclutterCommand();
 
@@ -385,6 +389,7 @@ public sealed class Plugin : IDalamudPlugin
 
         gardeningIpc.Dispose();
         marketPriceService.Dispose();
+        universalisHubIpc.Dispose();
         gardeningCommand.Dispose();
         declutterCommand.Dispose();
 
