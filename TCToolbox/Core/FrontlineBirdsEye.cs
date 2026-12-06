@@ -164,6 +164,7 @@ public static class FrontlineTeamRules
 /// <summary>
 /// 遊戲的 Battalion 表：列＝自己的 Battalion、欄＝對方的，true＝互相敵對（台服表對稱）。
 /// 前線判敵我的備援用這張表，不只靠 CharacterData 的敵對旗標：那個旗標在台服前線實測對敵隊玩家都是 false。
+/// Battalion 判敵我與 TataruPraise 的 PvP 警示（Core/PvpEnemyJudge.cs）同源，改一邊要 grep 另一邊（符號 CharacterData.Battalion、LooksLikeFrontline）。
 /// </summary>
 public sealed class BattalionTable
 {
