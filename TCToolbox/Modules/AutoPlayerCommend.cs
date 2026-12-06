@@ -31,6 +31,12 @@ public sealed unsafe class AutoPlayerCommend : TcModule
 
     public override bool HasConfigUI => true;
 
+    /// <inheritdoc/>
+    public override ModuleNotice? RowNotice => SimpleTweaksProbe.BuildNotice(
+        "AutoOpenCommendWindow",
+        "自動開啟最優隊員推薦視窗 (AutoOpenCommendWindow)",
+        "兩邊都在副本結束時對 _Notification 送 (0,11) 打開最優隊員推薦視窗，可能落在同一幀。");
+
     private const string MipDisplayConfigKey = "MipDispType";
 
     /// <summary>常駐 HUD 的通知容器；對它送「點了第 N 種通知」的合成事件。</summary>

@@ -34,6 +34,12 @@ public sealed unsafe class AutoDisplayMSQProgress : TcModule
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
+    /// <inheritdoc/>
+    public override ModuleNotice? RowNotice => SimpleTweaksProbe.BuildNotice(
+        "ScenarioProgressionDisplay",
+        "劇情進度顯示 (UiAdjustments@ScenarioProgressionDisplay)",
+        "兩邊都改主線按鈕的同一個文字節點；這邊寫完會呼叫 OnRefresh，讓 SimpleTweaks 在裡面再改一次。");
+
     private const string AddonName = "ScenarioTree";
 
     /// <summary>主線劇情任務的日誌類別圖示（台服實查 <c>JournalGenre</c> 14 列皆為此值）。</summary>
