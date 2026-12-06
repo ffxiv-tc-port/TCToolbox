@@ -6,7 +6,8 @@ using System.Text.Json;
 namespace TCToolbox.Core;
 
 /// <summary>aggregated 回應裡一件道具的原始 result 元素（UTF-8；建好之後不改，跨執行緒共用）。</summary>
-public readonly record struct UniversalisAggElement(uint ItemId, byte[] Raw);
+/// <param name="HasData">見 <see cref="UniversalisAgg.HasAnyData"/>；只用於量測，不影響查表。</param>
+public readonly record struct UniversalisAggElement(uint ItemId, byte[] Raw, bool HasData = true);
 
 /// <summary>
 /// Universalis <c>/api/v2/aggregated/{世界}/{道具…}</c> 的唯一解析器：拆出每件的原始元素與 failedItems；
@@ -46,7 +47,7 @@ public static class UniversalisAgg
             {
                 if (r.ValueKind != JsonValueKind.Object) continue;
                 if (!r.TryGetProperty("itemId", out var idElement) || !idElement.TryGetUInt32(out var itemId)) continue;
-                results.Add(new UniversalisAggElement(itemId, JsonMarshal.GetRawUtf8Value(r).ToArray()));
+                results.Add(new UniversalisAggElement(itemId, JsonMarshal.GetRawUtf8Value(r).ToArray(), HasAnyData(r)));
             }
 
             if (root.TryGetProperty("failedItems", out var failed) && failed.ValueKind == JsonValueKind.Array)
@@ -59,6 +60,40 @@ public static class UniversalisAgg
         }
 
         return true;
+    }
+
+    private static readonly string[] Qualities = ["nq", "hq"];
+    private static readonly string[] Scopes = ["world", "dc", "region"];
+
+    /// <summary>
+    /// 這件有沒有任何一筆價格或成交：判準對齊 PriceInsight <c>MarketBoardData.HasAnyData</c>
+    /// （nq／hq 的最低價、最近成交有 price，或平均價、日銷量大於 0；三個範圍任一處）。
+    /// </summary>
+    public static bool HasAnyData(JsonElement result)
+    {
+        if (result.ValueKind != JsonValueKind.Object) return false;
+        foreach (var quality in Qualities)
+        {
+            if (!result.TryGetProperty(quality, out var q) || q.ValueKind != JsonValueKind.Object) continue;
+            if (AnyScope(q, "minListing", "price", false) || AnyScope(q, "recentPurchase", "price", false)
+                || AnyScope(q, "averageSalePrice", "price", true) || AnyScope(q, "dailySaleVelocity", "quantity", true))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool AnyScope(JsonElement quality, string group, string field, bool mustBePositive)
+    {
+        if (!quality.TryGetProperty(group, out var g) || g.ValueKind != JsonValueKind.Object) return false;
+        foreach (var scope in Scopes)
+        {
+            if (!g.TryGetProperty(scope, out var s) || s.ValueKind != JsonValueKind.Object) continue;
+            if (!s.TryGetProperty(field, out var v) || v.ValueKind != JsonValueKind.Number) continue;
+            if (!mustBePositive || (v.TryGetDouble(out var d) && d > 0)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>解析一個原始元素並交給投影；元素壞了回 <paramref name="fallback"/>。</summary>

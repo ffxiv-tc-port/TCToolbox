@@ -120,6 +120,9 @@ internal sealed partial class UniversalisHub : IDisposable
     private const int ResponseSizeLimitBytes = 8 * 1024 * 1024;
     private const string LogPrefix = "[UniversalisHub]";
 
+    /// <summary>TCToolbox 自己送的請求在共用表裡的寫入者名字。</summary>
+    public const string SelfWriter = "TCToolbox";
+
     private sealed class Waiter(UniversalisLane lane)
     {
         public readonly UniversalisLane Lane = lane;
@@ -337,19 +340,20 @@ internal sealed partial class UniversalisHub : IDisposable
     /// <summary>
     /// 解析一份 aggregated 成功回應並寫進共用表（只收 <paramref name="requested"/> 裡的道具）。
     /// </summary>
+    /// <param name="writer">記進表的寫入者（量測用）；預設是 TCToolbox 自己的請求。</param>
     /// <returns>false＝回應形狀不對，什麼都沒寫。</returns>
     public bool RecordAggregated(uint worldId, IReadOnlyCollection<uint> requested, byte[] payload, long fetchedAtMs,
-                                 out List<UniversalisAggElement> results, out List<uint> failedItems)
+                                 out List<UniversalisAggElement> results, out List<uint> failedItems, string writer = SelfWriter)
     {
         if (!UniversalisAgg.TryParse(payload, out results, out failedItems)) return false;
-        if (Table.Put(worldId, results, failedItems, fetchedAtMs, new HashSet<uint>(requested)) > 0) ScheduleTableSave();
+        if (Table.Put(worldId, results, failedItems, fetchedAtMs, new HashSet<uint>(requested), writer) > 0) ScheduleTableSave();
         return true;
     }
 
     /// <summary>單件查詢回 400：標成「不在可上市清單」。多件的 400 不採信（可能是一件壞編號就拒整批）。</summary>
-    public void RecordNotListed(uint worldId, uint itemId, long atMs)
+    public void RecordNotListed(uint worldId, uint itemId, long atMs, string writer = SelfWriter)
     {
-        if (Table.MarkNotListed(worldId, itemId, atMs)) ScheduleTableSave();
+        if (Table.MarkNotListed(worldId, itemId, atMs, writer)) ScheduleTableSave();
     }
 
     // ── 存檔 ──────────────────────────────────────────────────────────
@@ -497,13 +501,15 @@ internal sealed partial class UniversalisHub : IDisposable
             var ia = Interlocked.Exchange(ref iaSent, 0);
             var iaR = Interlocked.Exchange(ref iaRetries, 0);
             var (pauses, pausedMs) = Health.TakeStats();
-            var extra = TakeExternalStats();
+            var (extra, split) = TakeExternalStats();
             if (bg + ia + pauses == 0 && extra == null) return null;
 
+            // 新欄位只往行尾加：已有腳本照位置與字樣解析前面那段。
             var span = elapsed >= RollingBudget.WindowMs ? "本小時" : $"近 {Math.Max(1, elapsed / 60_000)} 分";
             var line = $"{LogPrefix} {span}：TCToolbox 背景 {bg}／互動 {ia}（重試 {bgR + iaR}）"
                        + (extra ?? string.Empty)
-                       + $"；健康暫停 {pauses} 次共 {pausedMs / 1000} 秒";
+                       + $"；健康暫停 {pauses} 次共 {pausedMs / 1000} 秒"
+                       + (split ?? string.Empty);
             Svc.Log.Information(line);
             return line;
         }

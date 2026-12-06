@@ -26,14 +26,28 @@ internal sealed partial class UniversalisHub
         public int Batches;
         public int Savable;
         public int FullHits;
+        public int Other, Self, Unknown, EmptyExpired, NotListed, FullOther, FullSavable;
     }
+
+    private const long DefaultCallerMaxAgeMs = 60 * 60_000L;
 
     /// <summary>呼叫者宣告的新鮮期（量測「先問表能省幾件」用，不影響行為）；沒列的用 60 分鐘。</summary>
     private static readonly Dictionary<string, long> CallerMaxAgeMs = new(StringComparer.OrdinalIgnoreCase)
     {
         ["PriceInsight"] = 90 * 60_000L,
         ["Marketbuddy"] = 30 * 60_000L,
-        ["InventoryTools"] = 60 * 60_000L,
+        ["InventoryTools"] = DefaultCallerMaxAgeMs,
+    };
+
+    /// <summary>
+    /// 呼叫者對「空結果」只信多久；沒列的同上表。PriceInsight 空結果 10 分鐘就重查；
+    /// Marketbuddy 的「查不到」也是 30 分鐘；InventoryTools 不分空結果，同它的新鮮期。
+    /// </summary>
+    private static readonly Dictionary<string, long> CallerEmptyMaxAgeMs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PriceInsight"] = 10 * 60_000L,
+        ["Marketbuddy"] = 30 * 60_000L,
+        ["InventoryTools"] = DefaultCallerMaxAgeMs,
     };
 
     private const int MaxDistinctCallers = 8;
@@ -224,29 +238,41 @@ internal sealed partial class UniversalisHub
     {
         var now = Clock();
         var at = Math.Clamp(item.FetchedAtMs, now - PublishSkewMs, now);
-        var maxAge = CallerMaxAgeMs.TryGetValue(item.Caller, out var m) ? m : 60 * 60_000L;
-        var savable = Table.CountFresh(item.World, item.Ids, maxAge, now);
+        var maxAge = CallerMaxAgeMs.TryGetValue(item.Caller, out var m) ? m : DefaultCallerMaxAgeMs;
+        var emptyMaxAge = CallerEmptyMaxAgeMs.TryGetValue(item.Caller, out var e) ? e : maxAge;
+        var split = Table.CountFreshBySource(item.World, item.Ids, item.Caller, maxAge, emptyMaxAge, now);
         lock (publishGate)
         {
             var key = callerStats.ContainsKey(item.Caller) || callerStats.Count < MaxDistinctCallers ? item.Caller : OtherCaller;
             if (!callerStats.TryGetValue(key, out var s)) callerStats[key] = s = new CallerStats();
             s.Batches++;
-            s.Savable += savable;
-            if (savable == item.Ids.Length) s.FullHits++;
+            s.Savable += split.Fresh;
+            if (split.Fresh == item.Ids.Length) s.FullHits++;
+            s.Other += split.Other;
+            s.Self += split.Self;
+            s.Unknown += split.Unknown;
+            s.EmptyExpired += split.EmptyExpired;
+            s.NotListed += split.NotListed;
+            if (split.AllOther) s.FullOther++;
+            if (split.AllSavable) s.FullSavable++;
         }
 
         if (item.Status == 400)
         {
-            RecordNotListed(item.World, item.Ids[0], at);
+            RecordNotListed(item.World, item.Ids[0], at, item.Caller);
             return;
         }
 
-        if (!RecordAggregated(item.World, item.Ids, Encoding.UTF8.GetBytes(item.Body!), at, out _, out _))
+        if (!RecordAggregated(item.World, item.Ids, Encoding.UTF8.GetBytes(item.Body!), at, out _, out _, item.Caller))
             Interlocked.Increment(ref publishBadBody);
     }
 
-    /// <summary>小時行的跨插件那一段；整段沒有動靜回 null。</summary>
-    private string? TakeExternalStats()
+    /// <summary>小時行的跨插件那一段（<c>Mid</c>）與行尾的可省拆分（<c>Tail</c>）；整段沒有動靜兩個都回 null。</summary>
+    /// <remarks>
+    /// 拆分欄位：別人＋自己＋不明＋空結果過期＝同一呼叫者前段的「可省」件數（一致性錨點）。
+    /// 「整批可省 別人」只算整批都由別的插件寫入且未過期的批；「含自己與不明」是上界。
+    /// </remarks>
+    private (string? Mid, string? Tail) TakeExternalStats()
     {
         List<(string Caller, CallerStats S)> callers;
         lock (publishGate)
@@ -260,7 +286,7 @@ internal sealed partial class UniversalisHub
         var dropped = Interlocked.Exchange(ref publishDropped, 0);
         var bad = Interlocked.Exchange(ref publishBadBody, 0);
         var errors = Interlocked.Exchange(ref handlerErrors, 0);
-        if (callers.Count == 0 && pItems == 0 && dropped + bad + errors == 0) return null;
+        if (callers.Count == 0 && pItems == 0 && dropped + bad + errors == 0) return (null, null);
 
         var sb = new StringBuilder("；收到發布 ");
         sb.Append(callers.Count == 0
@@ -269,6 +295,15 @@ internal sealed partial class UniversalisHub
         sb.Append($"；Peek {pItems} 件命中 {pHits}；發布佇列丟棄 {dropped}");
         if (bad > 0) sb.Append($"；發布本文讀不懂 {bad}");
         if (errors > 0) sb.Append($"；IPC 處理例外 {errors}");
-        return sb.ToString();
+
+        string? tail = null;
+        if (callers.Count > 0)
+        {
+            tail = "；可省拆分 " + string.Join("、", callers.Select(c =>
+                $"{c.Caller}（別人 {c.S.Other}／自己 {c.S.Self}／不明 {c.S.Unknown} 件、空結果過期 {c.S.EmptyExpired} 件、其中不在清單 {c.S.NotListed} 件；"
+                + $"整批可省 別人 {c.S.FullOther}／含自己與不明 {c.S.FullSavable} 批）"));
+        }
+
+        return (sb.ToString(), tail);
     }
 }
