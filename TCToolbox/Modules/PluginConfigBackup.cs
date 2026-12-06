@@ -50,8 +50,17 @@ public sealed class PluginConfigBackup : TcModule
         "同時檢查設定檔有沒有變成全 NUL、空檔、JSON 不完整，或比上次完好時小很多（可能被重置成預設值）；" +
         "發現就在這裡列出、聊天提示一次。還原要你自己按，而且只在該插件停用時能按。" +
         "戰鬥錄影、導航網格快取、記錄檔等大型可重建的資料不備份。" +
+        "存著明文金鑰（API 金鑰、兩台串接的配對金鑰、密碼、權杖）的設定檔也不備份，設定頁會列出排除了哪些。" +
         "也一併備份遊戲本體的設定（熱鍵列、巨集、按鍵、介面配置等，可在設定裡關掉），存在 " + GameBackupDirDisplay + "；" +
         "這部分不從插件裡寫回，要還原時解開到資料夾、關掉遊戲後自己複製回去。";
+
+    private const string SecretExclusionHelp =
+        "為什麼排除：備份是同一台電腦上的另一份副本，含金鑰的檔多存一份就多一個外洩的地方。\n" +
+        "怎麼判：只看 .json。已知會存金鑰的鍵（TataruPraise 的 Gemini／語音 API 金鑰、ChatTwo 的串接金鑰與網頁密碼、" +
+        "Marketbuddy 的代掃配對金鑰）有值就排除；其他插件的鍵名以 ApiKey、Token、Secret、Password、PairingKey 等結尾、" +
+        "值是 8 個字以上沒有空白的字串也排除。\n" +
+        "代價：這些檔壞了沒有備份可還原，要自己重設。\n" +
+        "判錯（不是金鑰卻被排除）只是那個檔不進備份，不影響插件本身；金鑰移出設定檔之後，下次備份就會照常收。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
@@ -494,6 +503,9 @@ public sealed class PluginConfigBackup : TcModule
             + (rotation != null ? $"；保留 {rotation.Kept} 份共 {FormatBytes(rotation.TotalBytes)}、本次刪 {rotation.Deleted} 份" : string.Empty)
             + $"；位置 {location}");
 
+        foreach (var s in m.SecretExcluded)
+            Svc.Log.Information($"[{ModuleInternalName}] {label}排除 {s.Path}（{FormatBytes(s.Size)}）：含明文金鑰（鍵 {s.Key}）");
+
         foreach (var s in m.Skipped.Take(20))
             Svc.Log.Information($"[{ModuleInternalName}] {label}略過 {s.Path}（{FormatBytes(s.Size)}）：{s.Reason}");
         if (m.Skipped.Count > 20)
@@ -751,6 +763,14 @@ public sealed class PluginConfigBackup : TcModule
             ImGui.TextUnformatted(text);
         }
 
+        if (scan is { Manifest.SecretExcluded.Count: > 0 } secretScan)
+        {
+            var secrets = secretScan.Manifest.SecretExcluded;
+            ImGui.TextUnformatted($"這次排除 {secrets.Count} 個含明文金鑰的設定檔（滑過看是哪些）");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(string.Join("\n", secrets.Select(x => $"{x.Path}：鍵「{x.Key}」")) + "\n\n" + SecretExclusionHelp);
+        }
+
         if (rotation != null)
         {
             ImGui.TextDisabled($"目前保留 {rotation.Kept} 份，共 {FormatBytes(rotation.TotalBytes)}。");
@@ -962,6 +982,16 @@ public sealed class PluginConfigBackup : TcModule
                 var total = manifest?.Excluded.FirstOrDefault(e => e.Pattern == rule.Pattern);
                 var size = total == null ? "?" : total.Files == 0 ? "本次沒有" : $"{total.Files} 個檔 {FormatBytes(total.Bytes)}";
                 ImGui.BulletText($"{rule.Pattern}：{rule.Reason}（{size}）");
+                if (rule.Pattern == ConfigBackupEngine.SecretPattern && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(SecretExclusionHelp);
+            }
+
+            if (manifest is { SecretExcluded.Count: > 0 })
+            {
+                ImGui.Spacing();
+                ImGui.TextUnformatted($"上次因含明文金鑰排除 {manifest.SecretExcluded.Count} 個檔：");
+                foreach (var s in manifest.SecretExcluded)
+                    ImGui.BulletText($"{s.Path}（{FormatBytes(s.Size)}）：鍵「{s.Key}」");
             }
 
             if (manifest == null || manifest.Skipped.Count == 0) return;

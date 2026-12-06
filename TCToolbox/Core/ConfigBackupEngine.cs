@@ -83,7 +83,10 @@ public sealed class ConfigBackupProfile
     /// <summary><see cref="ConfigBackupEngine.RestoreFile"/> 准不准寫回來源資料夾。</summary>
     public bool AllowRestoreIntoSource { get; init; }
 
-    /// <summary>插件設定（pluginConfigs）：既有行為，原樣保留。</summary>
+    /// <summary>讀到的內容含明文金鑰就不收（見 <see cref="ConfigBackupEngine.FindPlaintextSecret"/>）。</summary>
+    public bool ExcludeSecrets { get; init; }
+
+    /// <summary>插件設定（pluginConfigs）。含明文金鑰的檔不收。</summary>
     public static readonly ConfigBackupProfile PluginConfigs = new()
     {
         ZipPrefix = ConfigBackupEngine.ZipPrefix,
@@ -92,6 +95,7 @@ public sealed class ConfigBackupProfile
         OwnerOf = ConfigBackupEngine.OwnerOf,
         Classify = ConfigBackupEngine.Classify,
         AllowRestoreIntoSource = true,
+        ExcludeSecrets = true,
     };
 
     /// <summary>
@@ -120,6 +124,17 @@ public sealed class ConfigBackupSkip
     public string Reason { get; set; } = string.Empty;
 }
 
+/// <summary>因為含明文金鑰而沒放進備份的檔（只記鍵名，絕不記值）。</summary>
+public sealed class ConfigBackupSecretSkip
+{
+    public string Path { get; set; } = string.Empty;
+    public long Size { get; set; }
+    public string Key { get; set; } = string.Empty;
+}
+
+/// <summary>已知會存明文金鑰的插件設定鍵（插件內部名＋JSON 鍵名）。</summary>
+public sealed record KnownSecretKey(string Owner, string Key);
+
 /// <summary>每條排除規則這次擋掉多少。</summary>
 public sealed class ConfigBackupExcludedTotal
 {
@@ -139,6 +154,9 @@ public sealed class ConfigBackupManifest
     public List<ConfigBackupFileEntry> Files { get; set; } = [];
     public List<ConfigBackupSkip> Skipped { get; set; } = [];
     public List<ConfigBackupExcludedTotal> Excluded { get; set; } = [];
+
+    /// <summary>含明文金鑰而沒收的檔；舊版清單沒有這欄＝空。</summary>
+    public List<ConfigBackupSecretSkip> SecretExcluded { get; set; } = [];
 
     /// <summary>沒有任何未確認的問題檔。最新一份乾淨的備份永遠不被輪替刪掉。</summary>
     public bool IsClean => Files.All(f => !ConfigBackupEngine.IsProblem(f.Status));
@@ -208,7 +226,33 @@ public sealed class ConfigBackupEngine
         new("*.dll、*.exe、*.pak、*.pdb", "程式元件"),
         new("*.wav、*.mp3、*.ogg", "音訊快取"),
         new("*.tmp、*.lock、*-shm、*-journal", "暫存檔、鎖定檔、SQLite 暫存索引"),
+        new(SecretPattern, "存著明文的 API 金鑰、配對金鑰、密碼或權杖：不多留一份副本。代價是這些檔壞了沒有備份可還原"),
     ];
+
+    /// <summary>含明文金鑰的排除規則名（看內容判，不是看路徑；<see cref="ExclusionFor"/> 永遠不回它）。</summary>
+    public const string SecretPattern = "含明文金鑰的設定檔";
+
+    /// <summary>已知存明文金鑰的鍵：值非空（字串或陣列）就排除，不看長度。</summary>
+    public static readonly KnownSecretKey[] KnownSecretKeys =
+    [
+        new("TataruPraise", "GeminiApiKey"),
+        new("TataruPraise", "TtsApiKey"),
+        new("ChatTwo", "LinkKey"),
+        new("ChatTwo", "WebinterfacePassword"),
+        new("ChatTwo", "AuthStore"),
+        new("Marketbuddy", "SurveyLinkHostKey"),
+        new("Marketbuddy", "SurveyLinkClientKey"),
+    ];
+
+    /// <summary>通用偵測：鍵名（忽略大小寫）以這些字結尾。</summary>
+    public static readonly string[] SecretKeySuffixes =
+    [
+        "apikey", "api_key", "token", "secret", "password", "passwd", "passphrase",
+        "pairedkey", "pairingkey", "accesskey", "privatekey", "authkey", "webhookurl",
+    ];
+
+    /// <summary>通用偵測的值至少幾個字元。短值多半是選項名（"Name"、"Off"），不是金鑰。</summary>
+    public const int GenericSecretMinLength = 8;
 
     private static readonly string[] ExcludedExtensions =
         [".log", ".dll", ".exe", ".pak", ".pdb", ".wav", ".mp3", ".ogg", ".tmp", ".lock"];
@@ -411,6 +455,89 @@ public sealed class ConfigBackupEngine
             or (byte)'t' or (byte)'f' or (byte)'n' or (byte)'N' or (byte)'I' or (byte)'/');
     }
 
+    /// <summary>
+    /// 找 .json 設定裡的明文金鑰，回傳第一個命中的鍵名（<c>null</c>＝沒有）。只看鍵名與值的形狀，任何深度都算。
+    /// 已知鍵（<see cref="KnownSecretKeys"/>）：值是非空字串或非空陣列就算；
+    /// 通用鍵（<see cref="SecretKeySuffixes"/>）：值要是至少 <see cref="GenericSecretMinLength"/> 字、不含空白的字串。
+    /// </summary>
+    /// <remarks>寧可多排除：誤判只是那個檔不進備份（設定頁看得到檔名與鍵名），漏判才會多一份金鑰副本。</remarks>
+    public static string? FindPlaintextSecret(string relPath, ReadOnlySpan<byte> d)
+    {
+        if (!Path.GetExtension(relPath).Equals(".json", StringComparison.OrdinalIgnoreCase) || LooksBinary(d)) return null;
+        var owner = OwnerOf(relPath);
+
+        var i = d.Length >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF ? 3 : 0;
+        while (i < d.Length)
+        {
+            var c = d[i];
+            if (c == '/' && i + 1 < d.Length && (d[i + 1] == '/' || d[i + 1] == '*'))
+            {
+                if (!SkipComment(d, ref i)) return null;
+                continue;
+            }
+
+            if (c != '"')
+            {
+                i++;
+                continue;
+            }
+
+            var keyStart = i + 1;
+            if (!SkipString(d, ref i)) return null;
+            var keyEnd = i - 1;
+            var j = SkipBlank(d, i);
+            if (j >= d.Length || d[j] != ':') continue;
+
+            var key = System.Text.Encoding.UTF8.GetString(d[keyStart..keyEnd]);
+            var v = SkipBlank(d, j + 1);
+            i = v;
+            if (v >= d.Length) return null;
+
+            var known = IsKnownSecretKey(owner, key);
+            if (d[v] == '"')
+            {
+                var valStart = v + 1;
+                if (!SkipString(d, ref i)) return null;
+                var val = d[valStart..(i - 1)];
+                if (known ? val.Length > 0 && val.IndexOfAnyExcept(Blank) >= 0 : IsGenericSecret(key, val)) return key;
+            }
+            else if (known && d[v] == '[' && SkipBlank(d, v + 1) is var first && first < d.Length && d[first] != ']')
+                return key;
+        }
+
+        return null;
+    }
+
+    private static ReadOnlySpan<byte> Blank => " \t\r\n"u8;
+
+    private static int SkipBlank(ReadOnlySpan<byte> d, int i)
+    {
+        while (i < d.Length && Blank.Contains(d[i])) i++;
+        return i;
+    }
+
+    private static bool IsKnownSecretKey(string owner, string key)
+    {
+        foreach (var k in KnownSecretKeys)
+        {
+            if (k.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && k.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsGenericSecret(string key, ReadOnlySpan<byte> value)
+    {
+        if (value.Length < GenericSecretMinLength || value.IndexOfAny(Blank) >= 0) return false;
+        foreach (var s in SecretKeySuffixes)
+        {
+            if (key.EndsWith(s, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
     public static bool IsShrunk(long size, long referenceSize) =>
         referenceSize >= ShrinkMinReferenceBytes &&
         size < referenceSize * ShrinkRatio &&
@@ -577,6 +704,7 @@ public sealed class ConfigBackupEngine
         manifest.Excluded = Profile.Exclusions
             .Select(e => excluded.TryGetValue(e.Pattern, out var t) ? t : new ConfigBackupExcludedTotal { Pattern = e.Pattern })
             .ToList();
+        var secretTotal = manifest.Excluded.FirstOrDefault(e => e.Pattern == SecretPattern);
 
         string? tmpZip = null;
         FileStream? zipStream = null;
@@ -654,6 +782,19 @@ public sealed class ConfigBackupEngine
                 {
                     manifest.Skipped.Add(new ConfigBackupSkip
                         { Path = rel, Size = data.Length, Reason = "讀取時檔案正在被寫入，這次不收（下次備份再收）" });
+                    continue;
+                }
+
+                // 不收的檔也不進 Files：問題檔的「最近完好備份」只從真的收進去的檔找。
+                if (Profile.ExcludeSecrets && FindPlaintextSecret(rel, data) is { } secretKey)
+                {
+                    manifest.SecretExcluded.Add(new ConfigBackupSecretSkip { Path = rel, Size = data.Length, Key = secretKey });
+                    if (secretTotal != null)
+                    {
+                        secretTotal.Files++;
+                        secretTotal.Bytes += data.Length;
+                    }
+
                     continue;
                 }
 
