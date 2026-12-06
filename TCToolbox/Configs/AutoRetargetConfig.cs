@@ -13,4 +13,7 @@ public sealed class AutoRetargetConfig
 
     /// <summary>只在戰鬥中生效。</summary>
     public bool OnlyInCombat;
+
+    /// <summary>跳過 Bossmod Reborn 標成「不要打」（優先度 ≤ -4）的敵人；BMR 不在＝照舊不過濾。</summary>
+    public bool SkipBmrForbidden = true;
 }

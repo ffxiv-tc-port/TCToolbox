@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Ipc;
+using Dalamud.Plugin.Ipc.Exceptions;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
@@ -25,7 +26,8 @@ public sealed class AutoRetarget : TcModule
     public override string Description =>
         $"目前沒有選中目標時，自動選中範圍內最近的敵人。另可開啟「{ForlornDisplayName}優先」——" +
         "這兩種 FATE 稀有敵出現時即使已選中其他目標也會自動切過去。" +
-        "AutoDuty 跑冒險者小隊小怪路段時（AutoDuty 要先下號令讓坦克接手），沒有目標也不自動選，交給 AutoDuty。";
+        "AutoDuty 跑冒險者小隊小怪路段時（AutoDuty 要先下號令讓坦克接手），沒有目標也不自動選，交給 AutoDuty。" +
+        "Bossmod Reborn 標成「打了可能滅團」的敵人不會被選中。";
 
     public override ModuleCategory Category => ModuleCategory.Combat;
 
@@ -67,6 +69,49 @@ public sealed class AutoRetarget : TcModule
         }
     }
 
+    private readonly BmrForbiddenTargetGate forbiddenGate = new();
+
+    // 提供端 BossmodReborn IPCProvider：Register("Hints.ForbiddenTargets", ulong[]) 與 ("Hints.ForbiddenTargetPriorities", int[])，前綴 "BossMod."。
+    private static readonly Lazy<ICallGateSubscriber<ulong[]>> BmrForbiddenIds =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<ulong[]>("BossMod.Hints.ForbiddenTargets"));
+
+    private static readonly Lazy<ICallGateSubscriber<int[]>> BmrForbiddenPriorities =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<int[]>("BossMod.Hints.ForbiddenTargetPriorities"));
+
+    /// <remarks>刻意攔所有例外：理由同 <see cref="QueryAutoDutyOwned"/>。兩支在同一拍、同一個處理器裡連讀，BMR 不會在中間重算。</remarks>
+    private static BmrForbiddenTargetGate.Fetch FetchBmrForbidden()
+    {
+        try
+        {
+            var ids = BmrForbiddenIds.Value.InvokeFunc();
+            if (ids is { Length: 0 })
+                return new(BmrForbiddenTargetGate.FetchKind.Ok, ids, []);
+            var priorities = BmrForbiddenPriorities.Value.InvokeFunc();
+            return new(BmrForbiddenTargetGate.FetchKind.Ok, ids, priorities);
+        }
+        catch (IpcNotReadyError)
+        {
+            return new(BmrForbiddenTargetGate.FetchKind.NotReady, null, null);
+        }
+        catch (IpcTypeMismatchError ex)
+        {
+            return new(BmrForbiddenTargetGate.FetchKind.TypeMismatch, null, null, ex.GetType().Name);
+        }
+        catch (Exception ex)
+        {
+            return new(BmrForbiddenTargetGate.FetchKind.Error, null, null, ex.GetType().Name);
+        }
+    }
+
+    private BmrForbiddenTargetGate.Snapshot ReadForbidden()
+    {
+        if (!Config.SkipBmrForbidden)
+            return default;
+        var snapshot = forbiddenGate.Read(Environment.TickCount64, FetchBmrForbidden, out var log);
+        if (log != null) Svc.Log.Information($"[AutoRetarget] {log}");
+        return snapshot;
+    }
+
     protected override void OnEnable()
     {
         // 遊戲字串走 Lumina sheet（台服自帶繁中）
@@ -100,14 +145,17 @@ public sealed class AutoRetarget : TcModule
 
         var inCombat = Svc.Condition[ConditionFlag.InCombat];
         yieldGate.NoteCombat(inCombat);
+        forbiddenGate.NoteCombat(inCombat);
         if (Config.OnlyInCombat && !inCombat) return;
 
         var current = Svc.Targets.Target;
+        var forbidden = default(BmrForbiddenTargetGate.Snapshot);
+        var forbiddenRead = false;
 
         // 迷失者優先：即使已經有目標也搶過去
         if (Config.PrioritizeForlorn)
         {
-            var forlorn = FindNearest(localPlayer.Position, onlyForlorn: true);
+            var forlorn = FindNearest(localPlayer.Position, onlyForlorn: true, ref forbidden, ref forbiddenRead);
             if (forlorn != null)
             {
                 if (current == null || current.GameObjectId != forlorn.GameObjectId)
@@ -126,12 +174,13 @@ public sealed class AutoRetarget : TcModule
         }
         if (yieldLog != null) Svc.Log.Information($"[AutoRetarget] {yieldLog}（{lastQueryError ?? "?"}）");
 
-        var next = FindNearest(localPlayer.Position, onlyForlorn: false);
+        var next = FindNearest(localPlayer.Position, onlyForlorn: false, ref forbidden, ref forbiddenRead);
         if (next != null)
             Svc.Targets.Target = next;
     }
 
-    private IGameObject? FindNearest(Vector3 origin, bool onlyForlorn)
+    /// <param name="forbidden">BMR「不要打」清單；第一個範圍內的候選出現時才讀，一拍最多讀一次（<paramref name="forbiddenRead"/>）。</param>
+    private IGameObject? FindNearest(Vector3 origin, bool onlyForlorn, ref BmrForbiddenTargetGate.Snapshot forbidden, ref bool forbiddenRead)
     {
         IGameObject? best = null;
         var bestDistanceSquared = float.MaxValue;
@@ -154,6 +203,18 @@ public sealed class AutoRetarget : TcModule
             var distanceSquared = Vector3.DistanceSquared(origin, npc.Position);
             if (distanceSquared > maxDistanceSquared) continue;
             if (distanceSquared >= bestDistanceSquared) continue;
+
+            if (!forbiddenRead)
+            {
+                forbidden = ReadForbidden();
+                forbiddenRead = true;
+            }
+            if (forbidden.IsForbidden(npc.EntityId, out var priority))
+            {
+                var skipLog = forbiddenGate.NoteSkipped(npc.Name.TextValue, npc.EntityId, priority);
+                if (skipLog != null) Svc.Log.Information($"[AutoRetarget] {skipLog}");
+                continue;
+            }
 
             bestDistanceSquared = distanceSquared;
             best = npc;
@@ -192,6 +253,22 @@ public sealed class AutoRetarget : TcModule
         {
             Config.OnlyInCombat = onlyInCombat;
             Plugin.Instance.Config.Save();
+        }
+
+        var skipForbidden = Config.SkipBmrForbidden;
+        if (ImGui.Checkbox("跳過 Bossmod Reborn 標成「不要打」的敵人", ref skipForbidden))
+        {
+            Config.SkipBmrForbidden = skipForbidden;
+            Plugin.Instance.Config.Save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("只跳過 BMR 標成「打了可能滅團」（優先度 -4 以下）的敵人；還沒跟隊伍開打的怪照選。\nBMR 沒載入或版本太舊時照舊選最近的敵人。");
+        if (Config.SkipBmrForbidden && forbiddenGate.LastFailure is { } failure)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled("(?) 目前讀不到，不過濾");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(failure);
         }
 
         HelpText.Fold("DR 原版的「標點光柱追蹤」未移植（原版預設也是關閉）。");
