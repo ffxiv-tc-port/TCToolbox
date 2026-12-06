@@ -50,17 +50,21 @@ public sealed class PluginConfigBackup : TcModule
         "同時檢查設定檔有沒有變成全 NUL、空檔、JSON 不完整，或比上次完好時小很多（可能被重置成預設值）；" +
         "發現就在這裡列出、聊天提示一次。還原要你自己按，而且只在該插件停用時能按。" +
         "戰鬥錄影、導航網格快取、記錄檔等大型可重建的資料不備份。" +
-        "存著明文金鑰（API 金鑰、兩台串接的配對金鑰、密碼、權杖）的設定檔也不備份，設定頁會列出排除了哪些。" +
+        "存著明文金鑰（API 金鑰、兩台串接的配對金鑰、密碼、權杖）的設定檔會把金鑰欄位拿掉後照常備份，設定頁會列出遮蔽了哪些。" +
         "也一併備份遊戲本體的設定（熱鍵列、巨集、按鍵、介面配置等，可在設定裡關掉），存在 " + GameBackupDirDisplay + "；" +
         "這部分不從插件裡寫回，要還原時解開到資料夾、關掉遊戲後自己複製回去。";
 
+    private const string MaskedRestoreNote =
+        "還原這份備份時這些鍵會是空的（回到插件的預設值）：網頁密碼會重產、配對要重配、API 金鑰要重填。";
+
     private const string SecretExclusionHelp =
-        "為什麼排除：備份是同一台電腦上的另一份副本，含金鑰的檔多存一份就多一個外洩的地方。\n" +
+        "為什麼遮蔽：備份是同一台電腦上的另一份副本，金鑰多存一份就多一個外洩的地方。" +
+        "所以存進備份前把金鑰欄位拿掉，其他設定（例如 ChatTwo 的分頁）照常備份。\n" +
         "怎麼判：只看 .json。已知會存金鑰的鍵（TataruPraise 的 Gemini／語音 API 金鑰、ChatTwo 的串接金鑰與網頁密碼、" +
-        "Marketbuddy 的代掃配對金鑰）有值就排除；其他插件的鍵名以 ApiKey、Token、Secret、Password、PairingKey 等結尾、" +
-        "值是 8 個字以上沒有空白的字串也排除。\n" +
-        "代價：這些檔壞了沒有備份可還原，要自己重設。\n" +
-        "判錯（不是金鑰卻被排除）只是那個檔不進備份，不影響插件本身；金鑰移出設定檔之後，下次備份就會照常收。";
+        "Marketbuddy 的代掃配對金鑰）有值就遮蔽；其他插件的鍵名以 ApiKey、Token、Secret、Password、PairingKey 等結尾、" +
+        "值是 8 個字以上沒有空白的字串也遮蔽。\n" +
+        MaskedRestoreNote + "\n" +
+        "讀不懂內容、沒辦法只拿掉金鑰的檔（例如 JSON 裡有不加引號的 NaN）才整檔不收，那些檔壞了沒有備份可還原。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
@@ -369,7 +373,10 @@ public sealed class PluginConfigBackup : TcModule
             {
                 var saved = eng.RestoreFile(restoreTarget.GoodZipName!, restoreTarget.Path, DateTime.UtcNow);
                 var msg = $"已從 {FormatLocal(restoreTarget.GoodBackupUtc)} 的備份還原 {restoreTarget.Path}"
-                          + (saved.Length > 0 ? "（原本的檔已另存到備份資料夾的 restore-saved）" : string.Empty);
+                          + (saved.Length > 0 ? "（原本的檔已另存到備份資料夾的 restore-saved）" : string.Empty)
+                          + (restoreTarget.GoodMaskedKeys is { Count: > 0 } mk
+                              ? $"。這份是遮蔽版，{string.Join("、", mk)} 是空的，要重新設定"
+                              : string.Empty);
                 Svc.Log.Information($"[{ModuleInternalName}] {msg}");
                 if (gen == Volatile.Read(ref generation)) lastActionMessage = msg;
             }
@@ -503,8 +510,11 @@ public sealed class PluginConfigBackup : TcModule
             + (rotation != null ? $"；保留 {rotation.Kept} 份共 {FormatBytes(rotation.TotalBytes)}、本次刪 {rotation.Deleted} 份" : string.Empty)
             + $"；位置 {location}");
 
+        foreach (var f in m.MaskedFiles)
+            Svc.Log.Information($"[{ModuleInternalName}] {label}遮蔽 {f.Path} 的金鑰後收進備份（鍵 {string.Join("、", f.MaskedKeys!)}）");
+
         foreach (var s in m.SecretExcluded)
-            Svc.Log.Information($"[{ModuleInternalName}] {label}排除 {s.Path}（{FormatBytes(s.Size)}）：含明文金鑰（鍵 {s.Key}）");
+            Svc.Log.Information($"[{ModuleInternalName}] {label}排除 {s.Path}（{FormatBytes(s.Size)}）：含明文金鑰且無法只拿掉金鑰（鍵 {s.Key}）");
 
         foreach (var s in m.Skipped.Take(20))
             Svc.Log.Information($"[{ModuleInternalName}] {label}略過 {s.Path}（{FormatBytes(s.Size)}）：{s.Reason}");
@@ -763,12 +773,24 @@ public sealed class PluginConfigBackup : TcModule
             ImGui.TextUnformatted(text);
         }
 
-        if (scan is { Manifest.SecretExcluded.Count: > 0 } secretScan)
+        if (scan != null)
         {
-            var secrets = secretScan.Manifest.SecretExcluded;
-            ImGui.TextUnformatted($"這次排除 {secrets.Count} 個含明文金鑰的設定檔（滑過看是哪些）");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(string.Join("\n", secrets.Select(x => $"{x.Path}：鍵「{x.Key}」")) + "\n\n" + SecretExclusionHelp);
+            var masked = scan.Manifest.MaskedFiles.ToList();
+            if (masked.Count > 0)
+            {
+                ImGui.TextUnformatted($"這次{(scan.WroteBackup ? "備份" : "檢查")}遮蔽了 {masked.Count} 個檔的金鑰（滑過看是哪些）");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(string.Join("\n", masked.Select(x => $"{x.Path}：鍵「{string.Join("、", x.MaskedKeys!)}」"))
+                                     + "\n\n" + SecretExclusionHelp);
+            }
+
+            var secrets = scan.Manifest.SecretExcluded;
+            if (secrets.Count > 0)
+            {
+                ImGui.TextColored(WarnColor, $"這次有 {secrets.Count} 個含明文金鑰的設定檔無法只拿掉金鑰，整檔沒收（滑過看是哪些）");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(string.Join("\n", secrets.Select(x => $"{x.Path}：鍵「{x.Key}」")) + "\n\n" + SecretExclusionHelp);
+            }
         }
 
         if (rotation != null)
@@ -849,7 +871,16 @@ public sealed class PluginConfigBackup : TcModule
                 ImGui.PopTextWrapPos();
 
                 ImGui.TableNextColumn();
-                if (issue.GoodBackupUtc is { } goodUtc) ImGui.TextUnformatted(FormatLocal(goodUtc));
+                if (issue.GoodBackupUtc is { } goodUtc)
+                {
+                    ImGui.TextUnformatted(FormatLocal(goodUtc));
+                    if (issue.GoodMaskedKeys is { Count: > 0 } mk)
+                    {
+                        ImGui.TextColored(WarnColor, "遮蔽版（金鑰是空的）");
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip($"這份備份存進去前拿掉了：{string.Join("、", mk)}。\n{MaskedRestoreNote}\n其他設定是完整的。");
+                    }
+                }
                 else ImGui.TextDisabled("沒有");
 
                 ImGui.TableNextColumn();
@@ -986,10 +1017,18 @@ public sealed class PluginConfigBackup : TcModule
                     ImGui.SetTooltip(SecretExclusionHelp);
             }
 
+            if (manifest != null && manifest.MaskedFiles.Any())
+            {
+                ImGui.Spacing();
+                ImGui.TextUnformatted("上次拿掉金鑰欄位後照常備份的檔（還原後這些鍵是空的）：");
+                foreach (var f in manifest.MaskedFiles)
+                    ImGui.BulletText($"{f.Path}：鍵「{string.Join("、", f.MaskedKeys!)}」");
+            }
+
             if (manifest is { SecretExcluded.Count: > 0 })
             {
                 ImGui.Spacing();
-                ImGui.TextUnformatted($"上次因含明文金鑰排除 {manifest.SecretExcluded.Count} 個檔：");
+                ImGui.TextUnformatted($"上次因含明文金鑰又無法只拿掉金鑰而整檔排除 {manifest.SecretExcluded.Count} 個檔：");
                 foreach (var s in manifest.SecretExcluded)
                     ImGui.BulletText($"{s.Path}（{FormatBytes(s.Size)}）：鍵「{s.Key}」");
             }

@@ -5,7 +5,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 
@@ -57,6 +59,17 @@ public sealed class ConfigBackupFileEntry
     /// <summary>存進備份的內容的 SHA-256（小寫十六進位）；<c>null</c>＝這類備份不算雜湊，或內容沒存進去。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Sha256 { get; set; }
+
+    /// <summary>存進備份前拿掉的金鑰鍵名（只記鍵名，絕不記值）；<c>null</c>＝原樣收進去。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? MaskedKeys { get; set; }
+
+    /// <summary>存進 zip 的長度（拿掉金鑰後和 <see cref="Size"/> 不同）；<c>null</c>＝和 <see cref="Size"/> 相同。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoredSize { get; set; }
+
+    [JsonIgnore]
+    public bool IsMasked => MaskedKeys is { Count: > 0 };
 }
 
 /// <summary>判一個檔的內容（相對路徑、讀到的內容、最近一次完好時的大小）。</summary>
@@ -83,10 +96,13 @@ public sealed class ConfigBackupProfile
     /// <summary><see cref="ConfigBackupEngine.RestoreFile"/> 准不准寫回來源資料夾。</summary>
     public bool AllowRestoreIntoSource { get; init; }
 
-    /// <summary>讀到的內容含明文金鑰就不收（見 <see cref="ConfigBackupEngine.FindPlaintextSecret"/>）。</summary>
+    /// <summary>
+    /// 讀到的內容含明文金鑰（見 <see cref="ConfigBackupEngine.FindPlaintextSecret"/>）：拿掉那些鍵後收進備份，
+    /// 拿不掉（解析失敗）就整檔不收（見 <see cref="ConfigBackupEngine.MaskSecrets"/>）。
+    /// </summary>
     public bool ExcludeSecrets { get; init; }
 
-    /// <summary>插件設定（pluginConfigs）。含明文金鑰的檔不收。</summary>
+    /// <summary>插件設定（pluginConfigs）。含明文金鑰的檔拿掉金鑰後收。</summary>
     public static readonly ConfigBackupProfile PluginConfigs = new()
     {
         ZipPrefix = ConfigBackupEngine.ZipPrefix,
@@ -155,8 +171,12 @@ public sealed class ConfigBackupManifest
     public List<ConfigBackupSkip> Skipped { get; set; } = [];
     public List<ConfigBackupExcludedTotal> Excluded { get; set; } = [];
 
-    /// <summary>含明文金鑰而沒收的檔；舊版清單沒有這欄＝空。</summary>
+    /// <summary>含明文金鑰、又拿不掉（解析失敗）而整檔沒收的檔；舊版清單沒有這欄＝空。</summary>
     public List<ConfigBackupSecretSkip> SecretExcluded { get; set; } = [];
+
+    /// <summary>拿掉金鑰後收進來的檔。</summary>
+    [JsonIgnore]
+    public IEnumerable<ConfigBackupFileEntry> MaskedFiles => Files.Where(f => f.IsMasked);
 
     /// <summary>沒有任何未確認的問題檔。最新一份乾淨的備份永遠不被輪替刪掉。</summary>
     public bool IsClean => Files.All(f => !ConfigBackupEngine.IsProblem(f.Status));
@@ -172,6 +192,7 @@ public sealed class ConfigBackupAck
 }
 
 /// <summary>掃描發現的一個問題檔，附上能拿來還原的最近一份完好備份。</summary>
+/// <param name="GoodMaskedKeys">那份完好備份裡這個檔被拿掉的金鑰鍵名；<c>null</c>＝原樣收的。</param>
 public sealed record ConfigBackupIssue(
     string Path,
     string Owner,
@@ -180,7 +201,8 @@ public sealed record ConfigBackupIssue(
     long ReferenceSize,
     long WriteUtcTicks,
     string? GoodZipName,
-    DateTime? GoodBackupUtc);
+    DateTime? GoodBackupUtc,
+    IReadOnlyList<string>? GoodMaskedKeys = null);
 
 /// <summary>一次掃描（可順便寫備份）的結果。</summary>
 public sealed record ConfigBackupScanResult(
@@ -226,10 +248,11 @@ public sealed class ConfigBackupEngine
         new("*.dll、*.exe、*.pak、*.pdb", "程式元件"),
         new("*.wav、*.mp3、*.ogg", "音訊快取"),
         new("*.tmp、*.lock、*-shm、*-journal", "暫存檔、鎖定檔、SQLite 暫存索引"),
-        new(SecretPattern, "存著明文的 API 金鑰、配對金鑰、密碼或權杖：不多留一份副本。代價是這些檔壞了沒有備份可還原"),
+        new(SecretPattern, "存著明文的 API 金鑰、配對金鑰、密碼或權杖，而且讀不懂內容、沒辦法只拿掉金鑰的檔：整檔不收" +
+                           "（讀得懂的會拿掉金鑰欄位後照常備份）"),
     ];
 
-    /// <summary>含明文金鑰的排除規則名（看內容判，不是看路徑；<see cref="ExclusionFor"/> 永遠不回它）。</summary>
+    /// <summary>含明文金鑰又拿不掉的排除規則名（看內容判，不是看路徑；<see cref="ExclusionFor"/> 永遠不回它）。</summary>
     public const string SecretPattern = "含明文金鑰的設定檔";
 
     /// <summary>已知存明文金鑰的鍵：值非空（字串或陣列）就排除，不看長度。</summary>
@@ -538,6 +561,100 @@ public sealed class ConfigBackupEngine
         return false;
     }
 
+    private static readonly JsonDocumentOptions MaskParseOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 256,
+    };
+
+    private static readonly JsonWriterOptions MaskWriteOptions = new()
+    {
+        Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>
+    /// 把 .json 設定裡 <see cref="FindPlaintextSecret"/> 會命中的鍵整個拿掉（任何深度），回傳要存進備份的內容；
+    /// 鍵名照順序去重後填進 <paramref name="maskedKeys"/>。解析失敗、沒拿到任何鍵、或拿完還找得到金鑰都回 <c>null</c>（呼叫端整檔不收）。
+    /// </summary>
+    /// <remarks>
+    /// 刻意拿掉鍵而不是填空字串：還原後插件讀到的是「沒設過」的預設值（等同新安裝）。
+    /// 空字串對某些插件是合法狀態：ChatTwo 網頁介面拿空字串當密碼比對，送空白密碼就能登入。
+    /// 其餘欄位與 <c>$type</c> 照原順序保留；註解會消失、縮排與跳脫寫法可能不同，內容等價。
+    /// </remarks>
+    public static byte[]? MaskSecrets(string relPath, byte[] data, List<string> maskedKeys)
+    {
+        if (!Path.GetExtension(relPath).Equals(".json", StringComparison.OrdinalIgnoreCase) || LooksBinary(data)) return null;
+        var bom = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF;
+        var owner = OwnerOf(relPath);
+        var keys = new List<string>();
+        byte[] result;
+        try
+        {
+            var root = JsonNode.Parse(data.AsSpan(bom ? 3 : 0), documentOptions: MaskParseOptions);
+            if (root == null) return null;
+            StripSecrets(root, owner, keys);
+            if (keys.Count == 0) return null;
+
+            using var ms = new MemoryStream(data.Length);
+            if (bom) ms.Write([0xEF, 0xBB, 0xBF]);
+            using (var w = new Utf8JsonWriter(ms, MaskWriteOptions)) root.WriteTo(w);
+            result = ms.ToArray();
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+
+        if (FindPlaintextSecret(relPath, result) != null) return null;
+        foreach (var k in keys)
+        {
+            if (!maskedKeys.Contains(k, StringComparer.Ordinal)) maskedKeys.Add(k);
+        }
+
+        return result;
+    }
+
+    private static void StripSecrets(JsonNode node, string owner, List<string> keys)
+    {
+        if (node is JsonArray arr)
+        {
+            foreach (var item in arr)
+            {
+                if (item != null) StripSecrets(item, owner, keys);
+            }
+
+            return;
+        }
+
+        if (node is not JsonObject obj) return;
+        List<string>? remove = null;
+        foreach (var (name, value) in obj)
+        {
+            if (value == null) continue;
+            if (IsSecretValue(owner, name, value)) (remove ??= []).Add(name);
+            else StripSecrets(value, owner, keys);
+        }
+
+        if (remove == null) return;
+        foreach (var name in remove)
+        {
+            obj.Remove(name);
+            keys.Add(name);
+        }
+    }
+
+    /// <summary>和 <see cref="FindPlaintextSecret"/> 同一套判準，只是看解析後的值。</summary>
+    private static bool IsSecretValue(string owner, string key, JsonNode value)
+    {
+        var kind = value.GetValueKind();
+        if (IsKnownSecretKey(owner, key))
+        {
+            if (kind == JsonValueKind.Array) return value.AsArray().Count > 0;
+            return kind == JsonValueKind.String && value.GetValue<string>().AsSpan().IndexOfAnyExcept(" \t\r\n") >= 0;
+        }
+
+        return kind == JsonValueKind.String && IsGenericSecret(key, System.Text.Encoding.UTF8.GetBytes(value.GetValue<string>()));
+    }
+
     public static bool IsShrunk(long size, long referenceSize) =>
         referenceSize >= ShrinkMinReferenceBytes &&
         size < referenceSize * ShrinkRatio &&
@@ -785,17 +902,25 @@ public sealed class ConfigBackupEngine
                     continue;
                 }
 
-                // 不收的檔也不進 Files：問題檔的「最近完好備份」只從真的收進去的檔找。
+                // 判定與大小一律看原檔；只有存進 zip 的是拿掉金鑰的版本。
+                // 整檔不收的不進 Files：問題檔的「最近完好備份」只從真的收進去的檔找。
+                var stored = data;
+                List<string>? maskedKeys = null;
                 if (Profile.ExcludeSecrets && FindPlaintextSecret(rel, data) is { } secretKey)
                 {
-                    manifest.SecretExcluded.Add(new ConfigBackupSecretSkip { Path = rel, Size = data.Length, Key = secretKey });
-                    if (secretTotal != null)
+                    maskedKeys = [];
+                    if (MaskSecrets(rel, data, maskedKeys) is { } masked) stored = masked;
+                    else
                     {
-                        secretTotal.Files++;
-                        secretTotal.Bytes += data.Length;
-                    }
+                        manifest.SecretExcluded.Add(new ConfigBackupSecretSkip { Path = rel, Size = data.Length, Key = secretKey });
+                        if (secretTotal != null)
+                        {
+                            secretTotal.Files++;
+                            secretTotal.Bytes += data.Length;
+                        }
 
-                    continue;
+                        continue;
+                    }
                 }
 
                 reference.TryGetValue(rel, out var refSize);
@@ -808,7 +933,9 @@ public sealed class ConfigBackupEngine
                 var fileEntry = new ConfigBackupFileEntry
                 {
                     Path = rel, Size = data.Length, WriteUtcTicks = writeUtc.Ticks, Status = status, ReferenceSize = refSize,
-                    Sha256 = Profile.VerifyArchive && store ? Convert.ToHexStringLower(SHA256.HashData(data)) : null,
+                    Sha256 = Profile.VerifyArchive && store ? Convert.ToHexStringLower(SHA256.HashData(stored)) : null,
+                    MaskedKeys = maskedKeys,
+                    StoredSize = ReferenceEquals(stored, data) ? null : stored.Length,
                 };
                 manifest.Files.Add(fileEntry);
                 total += data.Length;
@@ -818,7 +945,7 @@ public sealed class ConfigBackupEngine
                     var entry = zip.CreateEntry(rel, CompressionLevel.Optimal);
                     if (writeUtc.Year is >= 1980 and < 2107) entry.LastWriteTime = writeUtc.ToLocalTime();
                     using var es = entry.Open();
-                    es.Write(data, 0, data.Length);
+                    es.Write(stored, 0, stored.Length);
                 }
             }
 
@@ -877,7 +1004,7 @@ public sealed class ConfigBackupEngine
             if (!expected.TryGetValue(entry.FullName, out var f))
                 throw new InvalidDataException($"備份寫入後驗證失敗：多出 {entry.FullName}");
             var data = ReadEntry(entry);
-            if (data.Length != f.Size || Convert.ToHexStringLower(SHA256.HashData(data)) != f.Sha256)
+            if (data.Length != (f.StoredSize ?? f.Size) || Convert.ToHexStringLower(SHA256.HashData(data)) != f.Sha256)
                 throw new InvalidDataException($"備份寫入後驗證失敗：{entry.FullName} 內容對不上");
         }
     }
@@ -943,9 +1070,12 @@ public sealed class ConfigBackupEngine
             if (!IsProblem(f.Status)) continue;
 
             ConfigBackupManifest? good = null;
+            ConfigBackupFileEntry? goodEntry = null;
             foreach (var m in history)
             {
-                if (m.Files.Any(x => string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase) && !IsProblem(x.Status)))
+                goodEntry = m.Files.FirstOrDefault(x =>
+                    string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase) && !IsProblem(x.Status));
+                if (goodEntry != null)
                 {
                     good = m;
                     break;
@@ -953,7 +1083,7 @@ public sealed class ConfigBackupEngine
             }
 
             issues.Add(new ConfigBackupIssue(f.Path, Profile.OwnerOf(f.Path), f.Status, f.Size, f.ReferenceSize, f.WriteUtcTicks,
-                good?.ZipName, good?.CreatedUtc));
+                good?.ZipName, good?.CreatedUtc, goodEntry is { IsMasked: true } ? goodEntry.MaskedKeys : null));
         }
 
         return issues;
