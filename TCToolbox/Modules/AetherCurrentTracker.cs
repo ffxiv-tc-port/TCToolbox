@@ -1149,12 +1149,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
     {
         var current = Config.MappyIconId is 0 ? DefaultMappyIconId : Config.MappyIconId;
 
-        var wrap = GameIcons.TryGet(current);
-        if (wrap != null)
-        {
-            ImGui.Image(wrap.Handle, UiScale.Px(24f, 24f));
-            ImGui.SameLine();
-        }
+        GameIcons.DrawIconPreview(current);
 
         ImGui.SetNextItemWidth(UiScale.Px(120f));
 
