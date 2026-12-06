@@ -266,20 +266,36 @@ public sealed unsafe class OptimizedEnemyList : TcModule
         _ => value.ToString(),
     };
 
+    /// <remarks>
+    /// 列數＝數字陣列第 1 格（遊戲自己也拿 min(它, 8) 當顯示列數）。
+    /// 刻意不看 <c>ActiveInList</c>（第 9+6i 格）：那是 0／1 旗標，遊戲只拿來選列的透明度（1＝0xFF、0＝0x99），
+    /// 半透明的列仍在清單上；列數以外的列遊戲不會清這一格。
+    /// </remarks>
     private void CollectRows()
     {
         rows.Clear();
 
-        var numbers = EnemyListNumberArray.Instance();
-        var strings = EnemyListStringArray.Instance();
-        if (numbers == null) return;
+        var stage = AtkStage.Instance();
+        if (stage == null) return;
 
+        var numberData = stage->GetNumberArrayData(NumberArrayType.EnemyList);
+        if (numberData == null || numberData->IntArray == null
+            || numberData->AtkArrayData.Size < sizeof(EnemyListNumberArray) / sizeof(int))
+            return;
+        var numbers = (EnemyListNumberArray*)numberData->IntArray;
+
+        EnemyListStringArray* strings = null;
+        var stringData = stage->GetStringArrayData(StringArrayType.EnemyList);
+        if (stringData != null && stringData->StringArray != null
+            && stringData->AtkArrayData.Size >= sizeof(EnemyListStringArray) / sizeof(nint))
+            strings = (EnemyListStringArray*)stringData->StringArray;
+
+        var rowCount = Math.Clamp(numbers->Unk1, 0, MaxRows);
         var localPlayerId = Svc.Objects.LocalPlayer?.EntityId ?? 0u;
 
-        for (var i = 0; i < MaxRows; i++)
+        for (var i = 0; i < rowCount; i++)
         {
             var entry = numbers->Enemies[i];
-            if (!entry.ActiveInList) continue;
 
             var entityId = (uint)entry.EntityId;
             if (entityId is 0 or 0xE000_0000) continue;
