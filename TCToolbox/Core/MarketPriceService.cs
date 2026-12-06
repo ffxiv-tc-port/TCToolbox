@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.Http;
 using System.Threading;
 using Dalamud.Utility;
 using Item = Lumina.Excel.Sheets.Item;
@@ -14,19 +13,16 @@ namespace TCToolbox.Core;
 /// <remarks>
 /// 🔴 外部網站紅線：只走 Universalis 聚合端點、一次最多 100 件、快取 6 小時、每小時最多 60 個請求、同件不重複送；網址只有世界與道具編號。
 /// 🔴 端點不擋呼叫端：只在 <see cref="MarketPriceBook"/> 的鎖內查表，HTTP 一律在背景；「還在查」回 <see cref="MarketPriceState.Pending"/>，下次呼叫再拿。
-/// 背景批次在 <see cref="MarketPriceFetcher"/>（執行緒池，不碰 Dalamud 服務、不呼叫別的插件）。
+/// 背景批次在 <see cref="MarketPriceFetcher"/>（執行緒池，不碰 Dalamud 服務、不呼叫別的插件），HTTP 走 <see cref="UniversalisHub"/> 的背景通道。
 /// </remarks>
 internal sealed class MarketPriceService : IDisposable
 {
     public const int ApiVersion = 1;
     private const string Prefix = "TCToolbox.Market.";
     private const string LogPrefix = "[MarketPriceIpc]";
-    private const int HttpTimeoutSeconds = 20;
-    private const int ResponseSizeLimitBytes = 8 * 1024 * 1024;
     private const int MaxIdsPerCall = 500;
 
     private readonly MarketPriceBook book = new();
-    private readonly HttpClient http;
     private readonly MarketPriceFetcher fetcher;
     private readonly MarketPriceStore store;
     private readonly List<Action> unregister = [];
@@ -35,22 +31,14 @@ internal sealed class MarketPriceService : IDisposable
     private CancellationTokenSource? cts = new();
     private uint lastHomeWorld;
 
-    public MarketPriceService()
+    public MarketPriceService(UniversalisHub hub)
     {
-        http = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(HttpTimeoutSeconds),
-            MaxResponseContentBufferSize = ResponseSizeLimitBytes,
-        };
-
-        // 與 UniversalisPrices／UniversalisAggregated 同一個 User-Agent：沒有 User-Agent 的請求 Universalis 回 403。
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TCToolbox/1.0 (+https://github.com/ffxiv-tc-port/TCToolbox)");
         // 建構子不在框架執行緒上（插件建構子跑在另開的執行緒），讀一個小檔可以；存檔只在背景批次。
         store = new MarketPriceStore(Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "MarketPriceCache", "prices.json"));
         var (entries, requests) = store.Load(book, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (entries > 0 || requests > 0)
             Svc.Log.Information($"{LogPrefix} 接續上次載入的查價快取 {entries} 件、這一小時已送 {requests} 個請求");
-        fetcher = new MarketPriceFetcher(book, http,
+        fetcher = new MarketPriceFetcher(book, hub,
             persist: () => store.Save(book, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
 
         var version = Svc.PluginInterface.GetIpcProvider<int>(Prefix + "ApiVersion");
@@ -141,6 +129,5 @@ internal sealed class MarketPriceService : IDisposable
 
         unregister.Clear();
         Interlocked.Exchange(ref cts, null)?.Cancel();
-        http.Dispose();
     }
 }

@@ -204,7 +204,7 @@ public sealed partial class WorldTravelPanel : TcModule
         window = new WorldTravelWindow(this);
         Plugin.Instance.WindowSystem.AddWindow(window);
 
-        prices = new UniversalisPrices();
+        prices = new UniversalisPrices(Plugin.Instance.UniversalisHub);
 
         // 剛啟用時把快取清空：不要讓上一次啟用留下的舊值先閃一下。
         ResetState();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
@@ -33,6 +34,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary>對其他插件開放的唯讀批量查價（<c>TCToolbox.Market.*</c>）；恆常註冊，與模組開關無關。</summary>
     private readonly MarketPriceService marketPriceService;
+
+    /// <summary>本插件對 Universalis 的唯一出口（查價 IPC、探險收益、換 World 面板共用）；模組啟用前建好、模組全停用後才收。</summary>
+    internal UniversalisHub UniversalisHub { get; }
 
     /// <summary>
     /// 自動園圃作業的聊天指令。與 <see cref="gardeningIpc"/> 同樣<b>恆常註冊</b>：
@@ -194,6 +198,12 @@ public sealed class Plugin : IDalamudPlugin
         //    真正的防線在 AddonPressGuard.OnAddonLifecycle 的「這一幀才登記的不清」。
         AddonPressGuard.EnsureWatching();
 
+        UniversalisHub = new UniversalisHub(options: new UniversalisHubOptions
+        {
+            StateDir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "UniversalisCache"),
+        });
+        UniversalisHub.LoadState();
+
         foreach (var module in Modules)
         {
             if (Config.EnabledModules.Contains(module.InternalName))
@@ -207,7 +217,7 @@ public sealed class Plugin : IDalamudPlugin
         HotkeyConflictProbe.EnsureWatching();
 
         gardeningIpc = new GardeningIpc();
-        marketPriceService = new MarketPriceService();
+        marketPriceService = new MarketPriceService(UniversalisHub);
         gardeningCommand = new GardeningCommand();
         declutterCommand = new DeclutterCommand();
 
@@ -385,6 +395,8 @@ public sealed class Plugin : IDalamudPlugin
 
         foreach (var module in Modules)
             module.Disable();
+
+        UniversalisHub.Dispose();
 
         // 🔴 硬拆共用的停止移動看門狗：模組停用路徑的 NavStop.Release 會「延後拆卸」
         //    讓補送窗口活到最後（見 NavStop.Release 的說明），但外掛整個卸載時

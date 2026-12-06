@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,7 +39,7 @@ internal sealed record PriceFetchResult(
 /// 不自動換世界，也不會自己排程——每一次查詢都必須是使用者當下按下去的。
 /// 🔴 抓取跑在背景執行緒，<b>不碰任何 Dalamud 服務</b>（<c>Svc.Log</c> 是 Serilog，執行緒安全）。
 /// 結果用 <see cref="Interlocked.Exchange{T}"/> 交給主執行緒，主執行緒在 <see cref="Consume"/> 取走。
-/// 退避重試走 <see cref="UniversalisRetry"/>，與 <see cref="UniversalisAggregated"/> 同一套。
+/// HTTP 走 <see cref="UniversalisHub"/> 的互動通道（節奏、重試、每小時上限）；資料中心端點的結果不進共用表。
 /// 📌 一次 DC 查詢就夠：Universalis 的資料中心端點把掛單<b>照單價升冪</b>排好並附上每一筆的
 /// <c>worldID</c>，所以逐世界取最小值就是各世界最低價，不必對八個世界各送一次。
 /// </remarks>
@@ -50,15 +49,10 @@ internal sealed class UniversalisPrices : IDisposable
     /// <remarks>實測單筆回應 100 筆約 20 KB；再往上拉對「找最便宜的世界」沒有幫助。</remarks>
     public const int ListingCap = 100;
 
-    private const int HttpTimeoutSeconds = 15;
-
-    /// <summary>回應大小上界，只是不讓意外的回應無上限地配置記憶體。</summary>
-    private const int ResponseSizeLimitBytes = 8 * 1024 * 1024;
-
     /// <summary>同一種失敗最多多久寫一次記錄（毫秒）。</summary>
     private const long FailLogIntervalMs = 600_000;
 
-    private readonly HttpClient http;
+    private readonly UniversalisHub hub;
     private CancellationTokenSource? cts;
 
     /// <summary>0＝閒置，1＝有一次查詢還沒回來。</summary>
@@ -73,18 +67,11 @@ internal sealed class UniversalisPrices : IDisposable
     /// </remarks>
     private long lastFailLogAt = -FailLogIntervalMs;
 
-    public UniversalisPrices()
+    public UniversalisPrices(UniversalisHub hub)
     {
+        this.hub = hub;
         Stats = new UniversalisRequestStats("[WorldTravelPanel]", Environment.TickCount64);
         cts = new CancellationTokenSource();
-        http = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(HttpTimeoutSeconds),
-            MaxResponseContentBufferSize = ResponseSizeLimitBytes,
-        };
-
-        // Universalis 對沒有 User-Agent 的請求會回 403。
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TCToolbox/1.0 (+https://github.com/ffxiv-tc-port/TCToolbox)");
     }
 
     /// <summary>最近一次查價的結果（<c>null</c>＝還沒查過）。<b>只在主執行緒讀寫。</b></summary>
@@ -132,8 +119,9 @@ internal sealed class UniversalisPrices : IDisposable
             var url = $"https://universalis.app/api/v2/{Uri.EscapeDataString(dcName)}/{itemId}"
                       + $"?listings={ListingCap}&entries=0";
 
-            var (payload, error) = await UniversalisRetry.GetAsync(
-                http, url, "[UniversalisPrices]", $"道具 {itemId}／{dcName}", token, Stats.Attempt).ConfigureAwait(false);
+            var reply = await hub.SendAsync(UniversalisLane.Interactive, url, "[UniversalisPrices]", $"道具 {itemId}／{dcName}", token,
+                                            onAttempt: Stats.Attempt).ConfigureAwait(false);
+            var (payload, error) = (reply.Payload, reply.Error);
             if (payload == null)
             {
                 Stats.Failed();
@@ -251,10 +239,8 @@ internal sealed class UniversalisPrices : IDisposable
 
     public void Dispose()
     {
-        // 先取消再收 HttpClient：進行中的請求會擲 OperationCanceled／ObjectDisposed，
-        // 兩種都由 RunFetch 自己吞掉。
+        // 進行中的請求會擲 OperationCanceled，由 RunFetch 自己吞掉。HttpClient 屬於樞紐，不在這裡收。
         Interlocked.Exchange(ref cts, null)?.Cancel();
-        http.Dispose();
         Interlocked.Exchange(ref incoming, null);
         Latest = null;
     }

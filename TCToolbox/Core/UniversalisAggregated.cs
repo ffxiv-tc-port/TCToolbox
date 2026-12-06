@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,35 +23,22 @@ internal sealed record AggregatedBatch(
 /// <remarks>
 /// 🔴 紅線：純顯示。只送 HTTP GET，網址只有世界編號與物品編號（不送角色名等任何個資）；每一次都必須是使用者當下按的，這裡不排程。
 /// 🔴 抓取跑在背景執行緒、不碰 Dalamud 服務（<c>Svc.Log</c> 是 Serilog，執行緒安全）；結果經佇列交給主執行緒，主執行緒用 <see cref="TryTake"/> 取走。
-/// 退避重試走 <see cref="UniversalisRetry"/>；請求之間固定間隔，不平行。
+/// HTTP 走 <see cref="UniversalisHub"/> 的互動通道（節奏、重試、每小時上限都在那裡）；整輪標成一段互動工作，期間背景查價讓路。
+/// 結果寫進共用表；單件 400 才算「Universalis 查無」，多件 400 整批算失敗。
 /// </remarks>
 internal sealed class UniversalisAggregated : IDisposable
 {
     /// <summary>聚合端點一次最多 100 件。</summary>
-    public const int BatchSize = 100;
+    public const int BatchSize = UniversalisAgg.MaxItemsPerRequest;
 
-    private const int PaceMs = 300;
-    private const int HttpTimeoutSeconds = 20;
-    private const int ResponseSizeLimitBytes = 8 * 1024 * 1024;
-
-    private readonly HttpClient http;
+    private readonly UniversalisHub hub;
     private readonly ConcurrentQueue<AggregatedBatch> results = new();
     private CancellationTokenSource? cts = new();
     private int inFlight;
     private int done;
     private int total;
 
-    public UniversalisAggregated()
-    {
-        http = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(HttpTimeoutSeconds),
-            MaxResponseContentBufferSize = ResponseSizeLimitBytes,
-        };
-
-        // 與 UniversalisPrices 同一個 User-Agent：沒有 User-Agent 的請求 Universalis 回 403。
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TCToolbox/1.0 (+https://github.com/ffxiv-tc-port/TCToolbox)");
-    }
+    public UniversalisAggregated(UniversalisHub hub) => this.hub = hub;
 
     public bool IsFetching => Volatile.Read(ref inFlight) != 0;
 
@@ -88,9 +74,9 @@ internal sealed class UniversalisAggregated : IDisposable
     {
         try
         {
+            using var demand = hub.BeginInteractive();
             for (var i = 0; i < batches.Count; i++)
             {
-                if (i > 0) await Task.Delay(PaceMs, token).ConfigureAwait(false);
                 var (worldId, items) = batches[i];
                 results.Enqueue(await FetchWithRetry(worldId, items, token).ConfigureAwait(false));
                 Interlocked.Increment(ref done);
@@ -113,14 +99,22 @@ internal sealed class UniversalisAggregated : IDisposable
     private async Task<AggregatedBatch> FetchWithRetry(uint worldId, uint[] items, CancellationToken token)
     {
         var url = $"https://universalis.app/api/v2/aggregated/{worldId}/{string.Join(',', items)}";
-        var (payload, error) = await UniversalisRetry.GetAsync(
-            http, url, "[VentureValue]", $"世界 {worldId}，{items.Length} 件", token).ConfigureAwait(false);
-        if (payload == null) return Failure(worldId, items, error ?? "未知錯誤");
+        var reply = await hub.SendAsync(
+            UniversalisLane.Interactive, url, "[VentureValue]", $"世界 {worldId}，{items.Length} 件", token).ConfigureAwait(false);
+        var now = hub.Clock();
+        if (reply.Payload == null)
+        {
+            if (reply.Status != 400 || items.Length != 1) return Failure(worldId, items, reply.Error ?? "未知錯誤");
+            hub.RecordNotListed(worldId, items[0], now);
+            return new AggregatedBatch(worldId, items, new Dictionary<uint, WorldItemMarket>(), items, now, null);
+        }
 
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        return VentureValueMath.TryParseAggregated(payload, worldId, out var parsed, out var failed)
-            ? new AggregatedBatch(worldId, items, parsed, failed, now, null)
-            : Failure(worldId, items, "回應形狀不對");
+        if (!hub.RecordAggregated(worldId, items, reply.Payload, now, out var results, out var failed))
+            return Failure(worldId, items, "回應形狀不對");
+
+        var parsed = new Dictionary<uint, WorldItemMarket>(results.Count);
+        foreach (var e in results) parsed[e.ItemId] = VentureValueMath.Project(e.Raw, worldId);
+        return new AggregatedBatch(worldId, items, parsed, failed, now, null);
     }
 
     private static AggregatedBatch Failure(uint worldId, uint[] items, string error) =>
@@ -129,7 +123,6 @@ internal sealed class UniversalisAggregated : IDisposable
     public void Dispose()
     {
         Interlocked.Exchange(ref cts, null)?.Cancel();
-        http.Dispose();
         while (results.TryDequeue(out _)) { }
     }
 }

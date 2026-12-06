@@ -282,6 +282,12 @@ public sealed partial class WorldTravelPanel
     {
         if (itemId == 0 || prices == null || string.IsNullOrEmpty(dcName)) return;
 
+        if (Plugin.Instance.UniversalisHub.InteractiveBlockedText() is { } blocked)
+        {
+            priceHint = blocked + "。";
+            return;
+        }
+
         if (!prices.TryStart(itemId, dcName))
         {
             priceHint = "上一次查詢還沒回來。";

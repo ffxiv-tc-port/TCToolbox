@@ -136,7 +136,7 @@ public sealed partial class VentureValueAdvisor : TcModule
     protected override void OnEnable()
     {
         ResetState();
-        fetcher = new UniversalisAggregated();
+        fetcher = new UniversalisAggregated(Plugin.Instance.UniversalisHub);
 
         window = new VentureValueWindow(this);
         Plugin.Instance.WindowSystem.AddWindow(window);
@@ -432,6 +432,13 @@ public sealed partial class VentureValueAdvisor : TcModule
         {
             fetchSummary = fresh.Count > 0 ? $"都在 5 分鐘內查過（{fresh.Count} 件），沒有重查" : "沒有要查的物品";
             Svc.Log.Information($"[VentureValue] 沒有送出查價：{fetchSummary}；世界對不上而略過 {noWorld} 個角色");
+            return;
+        }
+
+        if (Plugin.Instance.UniversalisHub.InteractiveBlockedText() is { } blocked)
+        {
+            fetchSummary = blocked;
+            Svc.Log.Information($"[VentureValue] 沒有送出查價：{blocked}");
             return;
         }
 

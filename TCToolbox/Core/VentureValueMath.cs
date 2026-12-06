@@ -94,70 +94,23 @@ public static class VentureValueMath
                                           out Dictionary<uint, WorldItemMarket> items, out List<uint> failed)
     {
         items = new Dictionary<uint, WorldItemMarket>();
-        failed = [];
-        if (utf8.Length >= 3 && utf8[0] == 0xEF && utf8[1] == 0xBB && utf8[2] == 0xBF) utf8 = utf8[3..];
-
-        JsonDocument? document;
-        try
-        {
-            var reader = new Utf8JsonReader(utf8);
-            if (!JsonDocument.TryParseValue(ref reader, out document)) return false;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        using (document)
-        {
-            var root = document!.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return false;
-            if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array) return false;
-
-            foreach (var r in results.EnumerateArray())
-            {
-                if (r.ValueKind != JsonValueKind.Object) continue;
-                if (!r.TryGetProperty("itemId", out var idElement) || !idElement.TryGetUInt32(out var itemId)) continue;
-
-                r.TryGetProperty("nq", out var nq);
-                var market = new WorldItemMarket(
-                    WorldNumber(nq, "minListing", "price"),
-                    WorldNumber(nq, "averageSalePrice", "price"),
-                    WorldNumber(nq, "dailySaleVelocity", "quantity"),
-                    UploadTime(r, worldId));
-                items[itemId] = market;
-            }
-
-            if (root.TryGetProperty("failedItems", out var failedElement) && failedElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var f in failedElement.EnumerateArray())
-                {
-                    if (f.TryGetUInt32(out var id)) failed.Add(id);
-                }
-            }
-        }
-
+        if (!UniversalisAgg.TryParse(utf8, out var results, out failed)) return false;
+        foreach (var e in results) items[e.ItemId] = Project(e.Raw, worldId);
         return true;
     }
 
-    private static double WorldNumber(JsonElement nq, string group, string field)
-    {
-        if (nq.ValueKind != JsonValueKind.Object) return 0;
-        if (!nq.TryGetProperty(group, out var g) || g.ValueKind != JsonValueKind.Object) return 0;
-        if (!g.TryGetProperty("world", out var w) || w.ValueKind != JsonValueKind.Object) return 0;
-        if (!w.TryGetProperty(field, out var v) || v.ValueKind != JsonValueKind.Number) return 0;
-        return v.TryGetDouble(out var d) && double.IsFinite(d) ? d : 0;
-    }
-
-    private static long UploadTime(JsonElement result, uint worldId)
-    {
-        if (!result.TryGetProperty("worldUploadTimes", out var times) || times.ValueKind != JsonValueKind.Array) return 0;
-        foreach (var t in times.EnumerateArray())
+    /// <summary>原始 result 元素 → 本世界普通品行情；元素壞了回全 0。</summary>
+    public static WorldItemMarket Project(byte[] raw, uint worldId) =>
+        UniversalisAgg.Project(raw, r =>
         {
-            if (t.ValueKind != JsonValueKind.Object) continue;
-            if (!t.TryGetProperty("worldId", out var w) || !w.TryGetUInt32(out var id) || id != worldId) continue;
-            if (t.TryGetProperty("timestamp", out var ts) && ts.TryGetInt64(out var at)) return at;
-        }
-        return 0;
-    }
+            r.TryGetProperty("nq", out var nq);
+            return new WorldItemMarket(
+                WorldNumber(nq, "minListing", "price"),
+                WorldNumber(nq, "averageSalePrice", "price"),
+                WorldNumber(nq, "dailySaleVelocity", "quantity"),
+                UniversalisAgg.WorldUploadTime(r, worldId));
+        }, default);
+
+    private static double WorldNumber(JsonElement nq, string group, string field) =>
+        UniversalisAgg.TryWorld(nq, group, field, out var v) && v.TryGetDouble(out var d) && double.IsFinite(d) ? d : 0;
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace TCToolbox.Core;
@@ -320,6 +321,56 @@ public sealed class MarketPriceBook
         return (withData, noData);
     }
 
+    /// <summary>
+    /// 一批查完寫回（樞紐版）：<paramref name="parsed"/> 有的照行情、<paramref name="notListed"/> 有的算沒資料，
+    /// 兩邊都沒有的算這次沒查到（失敗冷卻 <see cref="FailedRetryMs"/>），不當成沒資料。
+    /// </summary>
+    /// <param name="fetchedAt">每件資料實際取得的時間（從共用表拿的要用表裡的時間）；沒列的用 <paramref name="nowMs"/>。</param>
+    /// <returns>（有資料件數, 沒資料件數, 沒查到件數）。</returns>
+    public (int WithData, int NoData, int Missing) CompleteResponse(
+        uint worldId, IReadOnlyList<uint> itemIds, IReadOnlyDictionary<uint, MarketPriceRecord> parsed,
+        IReadOnlyCollection<uint> notListed, long nowMs, IReadOnlyDictionary<uint, long>? fetchedAt = null)
+    {
+        var withData = 0;
+        var noData = 0;
+        var missing = 0;
+        lock (gate)
+        {
+            foreach (var itemId in itemIds)
+            {
+                if (!entries.TryGetValue((worldId, itemId), out var e)) continue;
+                e.InFlight = false;
+
+                var hasRecord = parsed.TryGetValue(itemId, out var rec);
+                if (!hasRecord && !notListed.Contains(itemId))
+                {
+                    e.LastFailed = true;
+                    e.RetryAtMs = nowMs + FailedRetryMs;
+                    missing++;
+                    continue;
+                }
+
+                e.LastFailed = false;
+                e.RetryAtMs = 0;
+                e.FetchedAtMs = fetchedAt != null && fetchedAt.TryGetValue(itemId, out var at) ? Math.Min(at, nowMs) : nowMs;
+                if (hasRecord && rec.HasAnyData)
+                {
+                    e.Data = rec;
+                    e.NoData = false;
+                    withData++;
+                }
+                else
+                {
+                    e.Data = null;
+                    e.NoData = true;
+                    noData++;
+                }
+            }
+        }
+
+        return (withData, noData, missing);
+    }
+
     /// <summary>送一個請求前先扣額度；滾動一小時內超過 <see cref="MaxRequestsPerHour"/> 回 false 並給出可再送的時間。</summary>
     public bool TryConsumeBudget(long nowMs, out long retryAtMs)
     {
@@ -427,72 +478,31 @@ public sealed class MarketPriceBook
     public static bool TryParseAggregated(ReadOnlySpan<byte> utf8, uint worldId, out Dictionary<uint, MarketPriceRecord> items)
     {
         items = [];
-        if (utf8.Length >= 3 && utf8[0] == 0xEF && utf8[1] == 0xBB && utf8[2] == 0xBF) utf8 = utf8[3..];
-
-        JsonDocument? document;
-        try
-        {
-            var reader = new Utf8JsonReader(utf8);
-            if (!JsonDocument.TryParseValue(ref reader, out document)) return false;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        using (document)
-        {
-            var root = document!.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return false;
-            if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array) return false;
-
-            foreach (var r in results.EnumerateArray())
-            {
-                if (r.ValueKind != JsonValueKind.Object) continue;
-                if (!r.TryGetProperty("itemId", out var idElement) || !idElement.TryGetUInt32(out var itemId)) continue;
-
-                r.TryGetProperty("nq", out var nq);
-                r.TryGetProperty("hq", out var hq);
-                var lastSale = Math.Max(WorldLong(nq, "recentPurchase", "timestamp"), WorldLong(hq, "recentPurchase", "timestamp"));
-                items[itemId] = new MarketPriceRecord(
-                    WorldPositive(nq, "minListing", "price"),
-                    WorldPositive(nq, "averageSalePrice", "price"),
-                    WorldPositive(nq, "dailySaleVelocity", "quantity"),
-                    WorldPositive(hq, "minListing", "price"),
-                    WorldPositive(hq, "averageSalePrice", "price"),
-                    lastSale,
-                    UploadTime(r, worldId));
-            }
-        }
-
+        if (!UniversalisAgg.TryParse(utf8, out var results, out _)) return false;
+        foreach (var e in results) items[e.ItemId] = Project(e.Raw, worldId);
         return true;
     }
 
-    private static bool TryWorld(JsonElement quality, string group, string field, out JsonElement value)
-    {
-        value = default;
-        if (quality.ValueKind != JsonValueKind.Object) return false;
-        if (!quality.TryGetProperty(group, out var g) || g.ValueKind != JsonValueKind.Object) return false;
-        if (!g.TryGetProperty("world", out var w) || w.ValueKind != JsonValueKind.Object) return false;
-        return w.TryGetProperty(field, out value) && value.ValueKind == JsonValueKind.Number;
-    }
+    /// <summary>原始 result 元素 → 本世界的普通品與高品質行情；元素壞了回全空（＝沒資料）。</summary>
+    public static MarketPriceRecord Project(byte[] raw, uint worldId) =>
+        UniversalisAgg.Project(raw, r =>
+        {
+            r.TryGetProperty("nq", out var nq);
+            r.TryGetProperty("hq", out var hq);
+            var lastSale = Math.Max(WorldLong(nq, "recentPurchase", "timestamp"), WorldLong(hq, "recentPurchase", "timestamp"));
+            return new MarketPriceRecord(
+                WorldPositive(nq, "minListing", "price"),
+                WorldPositive(nq, "averageSalePrice", "price"),
+                WorldPositive(nq, "dailySaleVelocity", "quantity"),
+                WorldPositive(hq, "minListing", "price"),
+                WorldPositive(hq, "averageSalePrice", "price"),
+                lastSale,
+                UniversalisAgg.WorldUploadTime(r, worldId));
+        }, default);
 
     private static double? WorldPositive(JsonElement quality, string group, string field) =>
-        TryWorld(quality, group, field, out var v) && v.TryGetDouble(out var d) && double.IsFinite(d) && d > 0 ? d : null;
+        UniversalisAgg.TryWorld(quality, group, field, out var v) && v.TryGetDouble(out var d) && double.IsFinite(d) && d > 0 ? d : null;
 
     private static long WorldLong(JsonElement quality, string group, string field) =>
-        TryWorld(quality, group, field, out var v) && v.TryGetInt64(out var l) && l > 0 ? l : 0;
-
-    private static long UploadTime(JsonElement result, uint worldId)
-    {
-        if (!result.TryGetProperty("worldUploadTimes", out var times) || times.ValueKind != JsonValueKind.Array) return 0;
-        foreach (var t in times.EnumerateArray())
-        {
-            if (t.ValueKind != JsonValueKind.Object) continue;
-            if (!t.TryGetProperty("worldId", out var w) || !w.TryGetUInt32(out var id) || id != worldId) continue;
-            if (t.TryGetProperty("timestamp", out var ts) && ts.TryGetInt64(out var at)) return at;
-        }
-
-        return 0;
-    }
+        UniversalisAgg.TryWorld(quality, group, field, out var v) && v.TryGetInt64(out var l) && l > 0 ? l : 0;
 }
