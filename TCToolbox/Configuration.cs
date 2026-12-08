@@ -150,6 +150,7 @@ public sealed partial class Configuration : IPluginConfiguration
     public NativeShortcutDockConfig NativeShortcutDock { get; set; } = new();
     public PluginToggleDtrConfig PluginToggleDtr { get; set; } = new();
     public RetainerEquipBestConfig RetainerEquipBest { get; set; } = new();
+    public CharacterSettingsSyncConfig CharacterSettingsSync { get; set; } = new();
 
     public void Save() => Svc.PluginInterface.SavePluginConfig(this);
 }

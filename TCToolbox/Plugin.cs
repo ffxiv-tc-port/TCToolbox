@@ -188,6 +188,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new PluginUpdateNotice());
         Modules.Add(new DailyDutyTodo());
         Modules.Add(new PluginConfigBackup());
+        Modules.Add(new CharacterSettingsSync());
         Modules.Add(new NativeShortcutDock());
 
         // 🔴 一定要在模組 Enable() 之前：同一插件的 Framework.Update 處理器共用一個 try，前面的擲例外、後面那一幀全跳過。

@@ -215,6 +215,9 @@ public sealed record ConfigBackupScanResult(
 /// <summary>輪替的結果。</summary>
 public sealed record ConfigBackupRotation(int Kept, int Deleted, string? PinnedZip, long TotalBytes);
 
+/// <summary><see cref="ConfigBackupEngine.ReadStable"/> 的結果。</summary>
+public sealed record StableRead(byte[]? Data, long Length, DateTime WriteUtc, string? Failure);
+
 public sealed class ConfigBackupEngine
 {
     /// <summary>單檔上限。實測最大的設定類檔約 5.3 MB（AutoHook），超過這個的都是資料庫或錄影。</summary>
@@ -988,6 +991,53 @@ public sealed class ConfigBackupEngine
     {
         var fi = new FileInfo(path);
         return new FileStamp(fi.Length, fi.LastWriteTimeUtc);
+    }
+
+    /// <summary>
+    /// 和 <see cref="Scan"/> 同一套讀法讀單一檔：不搶鎖、讀前讀後大小與修改時間都要相同。
+    /// 失敗時 <see cref="StableRead.Failure"/> 是給人看的原因，<see cref="StableRead.Data"/> 為 <c>null</c>。
+    /// </summary>
+    public static StableRead ReadStable(string path, long cap = DefaultMaxFileBytes)
+    {
+        try
+        {
+            var before = Stat(path);
+            if (before.Length > cap) return new StableRead(null, before.Length, before.WriteUtc, "單檔超過上限");
+            byte[] data;
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                data = ReadAll(fs, cap);
+            var after = Stat(path);
+            if (after != before || after.Length != data.Length)
+                return new StableRead(null, after.Length, after.WriteUtc, "讀取時檔案正在被寫入");
+            return new StableRead(data, after.Length, after.WriteUtc, null);
+        }
+        catch (FileNotFoundException)
+        {
+            return new StableRead(null, 0, default, "檔案不存在");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new StableRead(null, 0, default,
+                ex is UnauthorizedAccessException ? "沒有讀取權限" : "檔案被鎖住（可能正在寫入）");
+        }
+    }
+
+    /// <summary>讀出備份裡的一個檔，並對清單記的長度與 SHA-256；對不上或清單沒有雜湊就擲例外。</summary>
+    public byte[] ReadBackupEntry(string zipName, string relPath)
+    {
+        if (!IsOwnZipName(zipName)) throw new InvalidOperationException("備份檔名不合法");
+        var manifest = LoadManifests().FirstOrDefault(m => string.Equals(m.ZipName, zipName, StringComparison.Ordinal))
+                       ?? throw new FileNotFoundException("找不到這份備份的清單", zipName);
+        var entryInfo = manifest.Files.FirstOrDefault(f => string.Equals(f.Path, relPath, StringComparison.Ordinal) && f.Sha256 != null)
+                        ?? throw new FileNotFoundException("備份裡沒有這個檔", relPath);
+
+        using var zip = ZipFile.OpenRead(Path.Combine(BackupDir, zipName));
+        var entry = zip.GetEntry(relPath) ?? throw new FileNotFoundException("備份裡沒有這個檔", relPath);
+        var data = ReadEntry(entry);
+        if (data.Length != (entryInfo.StoredSize ?? entryInfo.Size) ||
+            Convert.ToHexStringLower(SHA256.HashData(data)) != entryInfo.Sha256)
+            throw new InvalidDataException($"備份裡的 {relPath} 和清單記的雜湊對不上");
+        return data;
     }
 
     /// <summary>暫存 zip 寫完後整份讀回：清單裡有雜湊的檔必須在、長度與 SHA-256 都對；多出的項目也算壞。失敗擲例外。</summary>

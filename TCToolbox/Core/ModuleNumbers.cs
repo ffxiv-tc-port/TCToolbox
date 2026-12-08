@@ -131,6 +131,7 @@ public static class ModuleNumbers
         ("NativeShortcutDock", 113),
         ("PluginToggleDtr", 114),
         ("RetainerEquipBest", 115),
+        ("CharacterSettingsSync", 116),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);
