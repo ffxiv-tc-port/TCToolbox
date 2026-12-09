@@ -1168,7 +1168,7 @@ public sealed unsafe partial class AutoGardensWork : TcModule
 
         ImGui.Spacing();
         ImGui.Separator();
-        HelpText.Fold(
+        HelpText.Fold(static () =>
             $"支援庭院園圃地壟與室內園藝花盆（{string.Join("／", GetPotNames())}）；\n"
             + "純裝飾用的花盆（例如南瓜花盆）不能種東西，不會被列入。\n\n"
             + "本模組啟用時另提供 TCToolbox.Gardening.* IPC，讓本機腳本（如 SND）逐格操作；\n"

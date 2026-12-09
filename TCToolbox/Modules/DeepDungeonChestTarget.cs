@@ -354,7 +354,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
 
         if (string.IsNullOrEmpty(ChestIdentity.DegradedReason))
         {
-            HelpText.Fold(
+            HelpText.Fold(static () =>
                 $"辨識方式：ObjectKind.Treasure（銅寶箱與一般副本寶箱）"
                 + $"＋ EObjName 表裡與第 {ChestIdentity.ReferenceChestEObjNameRow} 列同名的 "
                 + $"{ChestIdentity.EventObjIds.Count} 個 EventObj"

@@ -227,7 +227,7 @@ public sealed unsafe class PFPageSizeCustomize : TcModule
 
         using (ImRaii.PushIndent())
         {
-            HelpText.Fold(
+            HelpText.Fold(static () =>
                 $"遊戲預設 {GameDefaultPageSize}，拉到 {MaxPageSize} 可讓一頁塞滿。"
                 + "\n" + $"{MaxPageSize} 是客端硬上限——再多遊戲自己就不收了，設更大沒有意義。", sameLine: true);
         }

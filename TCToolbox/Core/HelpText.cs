@@ -60,6 +60,60 @@ public static class HelpText
         if (open) Wrapped(text);
     }
 
+    // 延遲取字版的展開狀態以委派為鍵：static lambda 每個呼叫點恆為同一實例，不必先組字才查得到。
+    private static readonly HashSet<System.Delegate> ExpandedLazy = new();
+
+    /// <summary>同 <see cref="Fold(string, bool)"/>，但只在「顯示全部說明」、滑鼠指著或已展開時才組字。</summary>
+    /// <param name="text">一律傳 static lambda（同時當展開狀態的鍵）；組出來不可為空字串。</param>
+    public static void Fold(System.Func<string> text, bool sameLine = false)
+        => FoldLazy(text, text, static f => f(), sameLine);
+
+    /// <summary>同 <see cref="Fold(System.Func{string}, bool)"/>，組字要用到呼叫端的狀態時用（state 傳進 static lambda，不捕獲）。</summary>
+    public static void Fold<T>(T state, System.Func<T, string> text, bool sameLine = false)
+        => FoldLazy(text, state, text, sameLine);
+
+    // 兩條分支的畫法與判斷順序分別照抄 TcUi.FoldText 與上面的 Fold(string)，只把字串換成用到才組。
+    private static void FoldLazy<T>(System.Delegate key, T state, System.Func<T, string> text, bool sameLine)
+    {
+        if (ShowAll)
+        {
+            Wrapped(text(state));
+            return;
+        }
+
+        var open = ExpandedLazy.Contains(key);
+        bool clicked;
+        if (sameLine)
+        {
+            if (TcUi.InfoMarker(sameLine: true, clickable: true) && !open)
+                TcUi.Tooltip(text(state));
+            clicked = ImGui.IsItemClicked();
+        }
+        else
+        {
+            var hovered = TcUi.InfoMarker(sameLine: false, clickable: true);
+            clicked = ImGui.IsItemClicked();
+            ImGui.SameLine();
+            ImGui.TextDisabled(open ? "收起說明" : "說明");
+            if (TcUi.Hovered())
+            {
+                hovered = true;
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+            clicked |= ImGui.IsItemClicked();
+
+            if (hovered && !open) TcUi.Tooltip(text(state));
+        }
+
+        if (clicked)
+        {
+            if (!ExpandedLazy.Remove(key)) ExpandedLazy.Add(key);
+            open = !open;
+        }
+
+        if (open) Wrapped(text(state));
+    }
+
     /// <summary>灰字、在可用寬度內自動換行（說明展開時的畫法）。</summary>
     public static void Wrapped(string text) => TcUi.Wrapped(text);
 

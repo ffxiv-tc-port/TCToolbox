@@ -698,7 +698,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
     {
         var title = recycleTitle.Length > 0 ? recycleTitle : "幻卡回收";
 
-        HelpText.Fold(
+        HelpText.Fold(title, static title =>
             $"列出背包（主四袋）裡「幻卡列表已經收錄、所以是多的」九宮幻卡，以及各自回收可得多少金碟幣。"
             + $"在遊戲的「{title}」視窗開著時，可以按一下幫你送出一張。");
 

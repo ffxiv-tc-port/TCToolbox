@@ -176,7 +176,7 @@ public sealed unsafe class CopyItemNameContextMenu : TcModule
 
         using (ImRaii.PushIndent())
         {
-            HelpText.Fold(
+            HelpText.Fold(static () =>
                 $"選單文字取自遊戲介面用語：「{ResolveMenuLabel()}」。"
                 + "\n" + "背包／僱員背包／陸行鳥鞍囊／裝備欄的右鍵選單都會加上。"
                 + "\n" + "聊天欄道具連結、製作筆記的素材原生就有這一項，所以不重複加入；"

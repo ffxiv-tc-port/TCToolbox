@@ -97,7 +97,7 @@ public sealed unsafe class AutoIgnoreLoginLock : TcModule
                           "被判定異常的後果由帳號承擔——只有在你清楚自己在做什麼的時候才開。");
 
         ImGui.Spacing();
-        HelpText.Fold(
+        HelpText.Fold(static () =>
             $"遊戲原文：{LockMessage}（LogMessage #{LockMessageRow}）"
             + "\n" + "作用範圍只有角色選擇／標題畫面，登入後自動停止動作。");
 

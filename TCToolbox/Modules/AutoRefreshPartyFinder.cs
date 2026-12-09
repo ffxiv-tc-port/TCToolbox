@@ -151,7 +151,7 @@ public sealed unsafe class AutoRefreshPartyFinder : TcModule
         }
 
         using (ImRaii.PushIndent())
-            HelpText.Fold($"下限 {MinIntervalSeconds} 秒——遊戲自己的更新鈕就有冷卻，不要比它更積極。", sameLine: true);
+            HelpText.Fold(static () => $"下限 {MinIntervalSeconds} 秒——遊戲自己的更新鈕就有冷卻，不要比它更積極。", sameLine: true);
 
         var onlyIdle = Config.OnlyWhenIdle;
         if (ImGui.Checkbox("清單剛更新過就重新計時", ref onlyIdle))
