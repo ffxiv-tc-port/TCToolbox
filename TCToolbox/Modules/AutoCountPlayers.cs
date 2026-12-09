@@ -16,6 +16,7 @@ using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using CSCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 using CSGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -842,9 +843,8 @@ public sealed class AutoCountPlayers : TcModule
         ImGui.Separator();
         ImGui.TextUnformatted("玩家偵測規則");
         ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+        if (TcUi.InfoMarker(sameLine: false))
+            TcUi.Tooltip(
                 "命中的玩家「出現」時觸發（進入視野；離開後再出現需超過冷卻時間才會再次觸發）。\n" +
                 "一條規則可以同時設定多個條件（名稱／線上狀態／公會簡稱／距離），\n" +
                 "由每條規則自己的「任一／全部」決定怎麼合併——沒勾的條件不參與判定。\n" +

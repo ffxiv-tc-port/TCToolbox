@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -331,9 +332,8 @@ public sealed unsafe class ShopDefaults : TcModule
         ImGui.Separator();
         ImGui.TextDisabled("「商店預設購買數量」尚未實作");
         ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+        if (TcUi.InfoMarker(sameLine: false))
+            TcUi.Tooltip(
                 "承載購買數量的是哪一個原生視窗，離線查不出來——\n" +
                 "候選有 ShopExchangeCurrencyDialog、InputNumeric、ShopCardDialog 等，\n" +
                 "而 InputNumeric 同時被市場委託、僱員、房屋等介面共用。\n" +

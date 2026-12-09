@@ -2,6 +2,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -65,8 +66,7 @@ public sealed unsafe class AutoAntiAfk : TcModule
         }
 
         ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("這個計時器同時控制待機動作與鏡頭回正，重置後角色不會再自動進入待機姿勢。\n只是要避免被登出的話不需要勾。");
+        if (TcUi.InfoMarker(sameLine: false))
+            TcUi.Tooltip("這個計時器同時控制待機動作與鏡頭回正，重置後角色不會再自動進入待機姿勢。\n只是要避免被登出的話不需要勾。");
     }
 }

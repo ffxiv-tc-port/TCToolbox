@@ -5,6 +5,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -352,10 +353,9 @@ public sealed unsafe class OptimizedTargetInfo : TcModule
         }
 
         ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
+        if (TcUi.InfoMarker(sameLine: false))
         {
-            ImGui.SetTooltip("文字改由遊戲介面本身繪製：使用遊戲字型與外框，跟著 HUD 配置的縮放與隱藏，\n" +
+            TcUi.Tooltip("文字改由遊戲介面本身繪製：使用遊戲字型與外框，跟著 HUD 配置的縮放與隱藏，\n" +
                              "會被上層的遊戲視窗蓋住。清除焦點按鈕仍是疊圖。\n" +
                              "實驗功能：本次遊戲內出過錯就自動改回疊圖，原因寫在 dalamud.log。");
         }

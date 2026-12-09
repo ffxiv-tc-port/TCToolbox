@@ -11,6 +11,7 @@ using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -417,8 +418,7 @@ public sealed unsafe partial class AutoFCWSDeliver
         {
             ImGui.TextDisabled("整件專案剩下的總需求：不知道進度");
             ImGui.SameLine();
-            ImGui.TextDisabled("(?)");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(projectUnknownTooltip);
+            if (TcUi.InfoMarker(sameLine: false)) TcUi.Tooltip(projectUnknownTooltip);
             return;
         }
 

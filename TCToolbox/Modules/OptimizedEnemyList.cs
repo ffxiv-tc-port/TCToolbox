@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -483,9 +484,8 @@ public sealed unsafe class OptimizedEnemyList : TcModule
         }
 
         ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("文字一律畫在整列的外側，不會蓋到原生的名稱、體力條與詠唱列。\n敵對列表若貼在畫面右緣，把這個取消改畫在左側。");
+        if (TcUi.InfoMarker(sameLine: false))
+            TcUi.Tooltip("文字一律畫在整列的外側，不會蓋到原生的名稱、體力條與詠唱列。\n敵對列表若貼在畫面右緣，把這個取消改畫在左側。");
 
         ImGui.SetNextItemWidth(UiScale.Px(180f));
         var offset = new Vector2(Config.OffsetX, Config.OffsetY);

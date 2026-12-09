@@ -9,6 +9,7 @@ using Dalamud.Plugin.Ipc.Exceptions;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -266,9 +267,8 @@ public sealed class AutoRetarget : TcModule
         if (Config.SkipBmrForbidden && forbiddenGate.LastFailure is { } failure)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled("(?) 目前讀不到，不過濾");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(failure);
+            if (TcUi.Status(TcTone.Unknown, "? 目前讀不到，不過濾"))
+                TcUi.Tooltip(failure);
         }
 
         HelpText.Fold("DR 原版的「標點光柱追蹤」未移植（原版預設也是關閉）。");

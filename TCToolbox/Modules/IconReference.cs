@@ -11,6 +11,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -444,9 +445,8 @@ public sealed class IconReference : TcModule
         using var tab = ImRaii.TabItem($"{label}###tab_{id}");
         if (!tab) return;
 
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(hint);
+        if (TcUi.InfoMarker(sameLine: false))
+            TcUi.Tooltip(hint);
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1f);

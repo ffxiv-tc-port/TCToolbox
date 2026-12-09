@@ -12,6 +12,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -418,8 +419,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
         {
             ImGui.TextDisabled("這個階段的缺料：讀不懂合建視窗");
             ImGui.SameLine();
-            ImGui.TextDisabled("(?)");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(shortfallUnreadableReason);
+            if (TcUi.InfoMarker(sameLine: false)) TcUi.Tooltip(shortfallUnreadableReason);
         }
         else if (shortfallRows.Count == 0)
             ImGui.TextDisabled("這個階段沒有「數量不足」的素材。");

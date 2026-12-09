@@ -11,6 +11,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -981,9 +982,8 @@ public sealed class DailyDutyTodo : TcModule
         {
             DrawName(entry.Name, statusUnknown);
             ImGui.SameLine();
-            ImGui.TextDisabled("(?)");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("DailyDuty 沒有回這一項的名稱，這裡顯示的是它的內部名稱。");
+            if (TcUi.InfoMarker(sameLine: false))
+                TcUi.Tooltip("DailyDuty 沒有回這一項的名稱，這裡顯示的是它的內部名稱。");
         }
 
         if (statusUnknown)

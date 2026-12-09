@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using TCToolbox.Core;
 using TCToolbox.Modules;
+using TcUiKit;
 
 namespace TCToolbox.Windows;
 
@@ -783,8 +784,8 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip(HotkeyConflictProbe.ScanSummary);
     }
 
-    private static readonly Vector4 NoticeWarnColor = new(1f, 0.65f, 0.25f, 1f);
-    private static readonly Vector4 NoticeUnknownColor = new(0.68f, 0.68f, 0.68f, 1f);
+    private static Vector4 NoticeWarnColor => TcUi.ToneColor(TcTone.Warning);
+    private static Vector4 NoticeUnknownColor => TcUi.ToneColor(TcTone.Unknown);
 
     /// <summary>已釘選的星號顏色（金）。</summary>
     private static readonly Vector4 FavoriteOnColor = new(1f, 0.80f, 0.30f, 1f);
@@ -846,12 +847,12 @@ public sealed class MainWindow : Window
 
         if (notice is not { } value || string.IsNullOrEmpty(value.Text)) return;
 
-        ImGui.SameLine();
-        ImGui.TextColored(
-            value.Level == ModuleNoticeLevel.Warning ? NoticeWarnColor : NoticeUnknownColor,
-            value.Text);
+        var hovered = TcUi.Status(
+            value.Level == ModuleNoticeLevel.Warning ? TcTone.Warning : TcTone.Unknown,
+            value.Text,
+            sameLine: true);
 
-        if (!string.IsNullOrEmpty(value.Tooltip) && ImGui.IsItemHovered())
-            ImGui.SetTooltip(value.Tooltip);
+        if (!string.IsNullOrEmpty(value.Tooltip) && hovered)
+            TcUi.Tooltip(value.Tooltip);
     }
 }
