@@ -717,7 +717,7 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>模組設定畫面繪製失敗時，那一列顯示的紅字。</summary>
-    private static readonly Vector4 ConfigErrorColor = new(1f, 0.35f, 0.35f, 1f);
+    private static Vector4 ConfigErrorColor => TcUi.ToneColor(TcTone.Error);
 
     /// <summary>
     /// 畫單一模組的設定內容，並把它的例外隔離在這一列裡。

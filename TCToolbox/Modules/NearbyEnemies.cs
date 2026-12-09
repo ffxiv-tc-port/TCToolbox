@@ -36,7 +36,7 @@ public sealed class NearbyEnemies : NearbyObjectListModule
     private const byte KindBattleNpc = 2;
     private const int StatsDelayMs = 5000;
 
-    private static readonly Vector4 ColorTargetsMe = new(1f, 0.55f, 0.3f, 1f);
+    private static Vector4 ColorTargetsMe => TcUi.ToneColor(TcTone.Warning);
     private static readonly string?[] PercentTexts = new string?[101];
 
     private static readonly NearbyColumn[] ColumnSet =

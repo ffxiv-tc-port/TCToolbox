@@ -593,7 +593,7 @@ public sealed unsafe class TradeAllCollectables : TcModule
             "每件之間的間隔（毫秒）##tradeAllCollectablesInterval", 200, 2_000,
             "結束時在聊天欄報告##tradeAllCollectablesNotify", lastSummary);
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 只交出目前分頁（職業）的收藏品，而且會交完為止——確定分頁對了再按。");
     }
 

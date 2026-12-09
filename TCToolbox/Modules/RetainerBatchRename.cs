@@ -3767,9 +3767,9 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
     // ──────────────────────────── UI ────────────────────────────
 
-    private static readonly Vector4 BadColor = new(1f, 0.45f, 0.4f, 1f);
-    private static readonly Vector4 WarnColor = new(1f, 0.8f, 0.35f, 1f);
-    private static readonly Vector4 GoodColor = new(0.5f, 0.9f, 0.55f, 1f);
+    private static Vector4 BadColor => TcUi.ToneColor(TcTone.Error);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
+    private static Vector4 GoodColor => TcUi.ToneColor(TcTone.Ok);
 
     public override void DrawConfig()
     {

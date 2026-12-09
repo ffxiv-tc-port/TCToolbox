@@ -632,13 +632,13 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
     {
         if (!sigResolved && IsEnabled)
         {
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "找不到移動速度倍率計算函式或本地玩家位址的特徵碼。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "找不到移動速度倍率計算函式或本地玩家位址的特徵碼。");
             ImGui.TextDisabled("這個模組目前不會有任何作用（沒有掛任何 hook）。多半是遊戲更新過了。");
             ImGui.Separator();
         }
 
         // 🔴 這段紅字是使用者裁決的一部分，不要改成比較婉轉的說法。
-        ImGui.TextColored(new Vector4(1f, 0.35f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
             "⚠ 超過遊戲原生速度有被伺服器判定異常的風險，後果自負。");
         HelpText.Fold("上限 3.00（應要求自 1.50 提高）。伺服器端真正的容忍門檻無法從客戶端證明，" +
                       "倍率開多高等於拿帳號試多少——原生疾跑約 1.3~1.4 倍，超過越多越顯眼。", sameLine: true);
@@ -729,14 +729,14 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
     {
         var active = activeMultiplier;
         if (active > 1f + Epsilon)
-            ImGui.TextColored(new Vector4(0.45f, 0.9f, 0.5f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Ok),
                 $"目前生效中：{active:0.00} 倍（{DescribeCurrentMap()}）");
         else
             ImGui.TextDisabled($"目前未生效（{DescribeCurrentMap()}）——原速。");
 
         var state = speedState;
         if (GuardStatusText(state) is { } guardText)
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f), guardText);
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), guardText);
         else if (ReasonText(state) is { } reason)
             ImGui.TextDisabled(reason);
 
@@ -790,7 +790,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         ImGui.Text($"白名單地圖（{whitelist.Count}）");
 
         if (whitelist.Count == 0)
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f), "空的——目前不會在任何地圖生效。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "空的——目前不會在任何地圖生效。");
 
         // 「加入目前地圖」：最常用的一條路，而且不必打字就不會加錯。
         var currentId = CurrentTerritoryId();

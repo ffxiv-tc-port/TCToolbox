@@ -62,8 +62,8 @@ public sealed unsafe class CharacterOverview : TcModule
 
     private static readonly TimeSpan SquadronResaveInterval = TimeSpan.FromMinutes(30);
 
-    private static readonly Vector4 ReadyColor = new(0.5f, 1f, 0.5f, 1f);
-    private static readonly Vector4 WarnColor = new(1f, 0.75f, 0.35f, 1f);
+    private static Vector4 ReadyColor => TcUi.ToneColor(TcTone.Ok);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
 
     private CharacterOverviewConfig Config => Plugin.Instance.Config.CharacterOverview;
 

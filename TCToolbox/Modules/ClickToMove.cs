@@ -324,7 +324,7 @@ public sealed unsafe class ClickToMove : TcModule
 
         if (Config.ModifierKeyCode == 0)
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                 "⚠ 裸左鍵：選取目標與點地面會共用同一個動作。");
             HelpText.Fold("（按住左鍵轉鏡頭仍然不會觸發移動——拖曳一律排除。）", sameLine: true);
         }
@@ -356,14 +356,14 @@ public sealed unsafe class ClickToMove : TcModule
     {
         if (!vnavInstalled)
         {
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "未偵測到 vnavmesh —— 這個模組不會有任何作用。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "未偵測到 vnavmesh —— 這個模組不會有任何作用。");
             HelpText.Fold("點擊移動完全依賴 vnavmesh 尋路；本模組不會自己接管角色移動。", sameLine: true);
             return;
         }
 
         if (!vnavReady)
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f), "vnavmesh 已安裝，但導航網格尚未就緒。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "vnavmesh 已安裝，但導航網格尚未就緒。");
             return;
         }
 

@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -176,7 +177,7 @@ public sealed unsafe partial class NativeShortcutDock
         if (check == ShortcutCommandCheck.Ok) return;
 
         NativeShortcutRules.Split(Config.IceScriptCommand.Trim(), out var verb, out _);
-        ImGui.TextColored(new Vector4(1f, 0.6f, 0.3f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             $"這行指令不會被送出：{NativeShortcutRules.Describe(check, verb)}（只接受 {string.Join("、", NativeShortcutRules.ScriptVerbs)} 開頭）");
     }
 }

@@ -652,14 +652,14 @@ public sealed unsafe class CabinetStoreAll : TcModule
         // 特徵碼沒解出來時，按鈕為什麼是灰的必須看得見，不能只寫在記錄裡。
         if (executeCommand == null)
         {
-            ImGui.TextColored(new Vector4(1f, 0.55f, 0.35f, 1f), $"⚠ 功能停用：{sigFailure}");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), $"⚠ 功能停用：{sigFailure}");
         }
         else if (skipCounts.Count > 0)
         {
             var total = 0;
             foreach (var pair in skipCounts) total += pair.Value;
 
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f), $"已跳過 {total} 件");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), $"已跳過 {total} 件");
             if (ImGui.IsItemHovered())
             {
                 var lines = new List<string> { "這些存進去會出事，所以一律不碰：" };
@@ -711,7 +711,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
         }
 
         ImGui.Spacing();
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 染色／武具投影／精煉度／魔晶石／耐久不足 100% 的裝備一律跳過。");
         if (ImGui.IsItemHovered())
         {

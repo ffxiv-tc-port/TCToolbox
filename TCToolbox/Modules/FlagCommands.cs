@@ -428,11 +428,11 @@ public sealed unsafe class FlagCommands : TcModule
         var vnavInstalled = ExternalNav.IsVnavmeshInstalled();
 
         ImGui.TextColored(
-            lifestream ? new Vector4(0.6f, 0.9f, 0.6f, 1f) : new Vector4(1f, 0.5f, 0.4f, 1f),
+            lifestream ? TcUi.ToneColor(TcTone.Ok) : TcUi.ToneColor(TcTone.Error),
             lifestream ? "Lifestream：已偵測到" : "Lifestream：未偵測到（/tpflag 不能用）");
 
         ImGui.TextColored(
-            vnavInstalled ? new Vector4(0.6f, 0.9f, 0.6f, 1f) : new Vector4(1f, 0.5f, 0.4f, 1f),
+            vnavInstalled ? TcUi.ToneColor(TcTone.Ok) : TcUi.ToneColor(TcTone.Error),
             vnavInstalled ? "vnavmesh：已偵測到" : "vnavmesh：未偵測到（/gotoflag 不能用）");
 
         ImGui.TextDisabled($"移動中可用 {NavStop.Command} 停下。");

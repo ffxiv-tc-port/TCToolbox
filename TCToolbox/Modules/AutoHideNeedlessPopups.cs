@@ -7,6 +7,7 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -128,7 +129,7 @@ public sealed unsafe class AutoHideNeedlessPopups : TcModule
     public override void DrawConfig()
     {
         ImGui.TextDisabled("勾起來＝該視窗一出現就立刻關掉。");
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "注意：標了［也能手動開］的視窗勾起來之後，你自己從選單點開也會被關掉。");
 
         ImGui.Spacing();
@@ -170,7 +171,7 @@ public sealed unsafe class AutoHideNeedlessPopups : TcModule
             if (popup.ManuallyOpenable)
             {
                 ImGui.SameLine();
-                ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f), "［也能手動開］");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "［也能手動開］");
             }
 
             using (ImRaii.PushIndent())

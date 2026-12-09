@@ -330,7 +330,7 @@ public sealed class DutyAnnounce : TcModule
         if (HasMessage(message) && channelRow != TextCommands.ChatChannelRows.Echo)
         {
             ImGui.SameLine();
-            ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f), "其他玩家看得到");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "其他玩家看得到");
         }
 
         // 預覽：把樣板套上目前所在區域，讓人看得到真的會送出去的那一行。

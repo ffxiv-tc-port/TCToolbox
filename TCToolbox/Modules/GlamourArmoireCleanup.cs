@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -139,7 +140,7 @@ public sealed class GlamourArmoireCleanup : TcModule
         ImGui.SameLine();
         runner.DrawStopAndProgress("停止##glamour-armoire");
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 只會取回背包，不會自動收進收藏櫃 —— 取出後請自行到收藏櫃收納，否則只是換個地方佔位。");
     }
 }

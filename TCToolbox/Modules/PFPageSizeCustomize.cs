@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -212,7 +213,7 @@ public sealed unsafe class PFPageSizeCustomize : TcModule
     {
         if (Failure is { } reason)
         {
-            ImGui.TextColored(new Vector4(1f, 0.6f, 0.2f, 1f), $"這個遊戲版本無法使用：{reason}");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), $"這個遊戲版本無法使用：{reason}");
             return;
         }
 

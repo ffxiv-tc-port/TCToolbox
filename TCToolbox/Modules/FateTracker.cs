@@ -65,8 +65,8 @@ public sealed class FateTracker : TcModule
     /// </remarks>
     private static readonly TimeSpan StopEnforceAbsoluteCap = TimeSpan.FromSeconds(30);
 
-    private static readonly Vector4 WarnColor = new(1f, 0.65f, 0.25f, 1f);
-    private static readonly Vector4 UnknownColor = new(0.68f, 0.68f, 0.68f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
+    private static Vector4 UnknownColor => TcUi.ToneColor(TcTone.Unknown);
     private static readonly Vector4 BonusColor = new(1f, 0.80f, 0.30f, 1f);
 
     /// <summary>

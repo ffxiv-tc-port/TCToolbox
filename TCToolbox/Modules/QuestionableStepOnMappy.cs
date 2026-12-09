@@ -692,7 +692,7 @@ public sealed class QuestionableStepOnMappy : TcModule
     }
 
     /// <summary>橘字：橘色代表「有事」，與模組列上的 <see cref="ModuleNoticeLevel.Warning"/> 同一個語氣。</summary>
-    private static readonly Vector4 ConflictColor = new(1f, 0.68f, 0.26f, 1f);
+    private static Vector4 ConflictColor => TcUi.ToneColor(TcTone.Warning);
 
     /// <summary>
     /// 設定畫面上的衝突提示。沒有衝突可談的時候<b>整行不畫</b>。

@@ -525,7 +525,7 @@ public sealed unsafe class LetterCollectAll : TcModule
 
         if (takeAllLabel.Length == 0)
         {
-            ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                               $"這個客戶端的 Addon 第 {TakeAllLabelRow} 列是空的，" +
                               "無法確認要按哪一顆按鈕，功能已鎖住。");
         }

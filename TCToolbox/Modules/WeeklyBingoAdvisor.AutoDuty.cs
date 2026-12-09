@@ -81,7 +81,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
         + "⚠ 天書承不承認劇情輔助器通關，遊戲資料裡查不到："
         + "跑完聊天欄沒出現「完成了天書奇談中指定的任務」就是不算。";
 
-    private static readonly Vector4 AutoDutyWarnColor = new(1f, 0.8f, 0.35f, 1f);
+    private static Vector4 AutoDutyWarnColor => TcUi.ToneColor(TcTone.Warning);
 
     /// <summary>按鈕按下去時記下的目標（下一次 Update 才執行）。FromBand＝從一格的多個副本裡挑出來的。</summary>
     private readonly record struct PendingAutoDutyRun(int Slot, uint CfcId, string Name, bool FromBand, RunMethod Method);

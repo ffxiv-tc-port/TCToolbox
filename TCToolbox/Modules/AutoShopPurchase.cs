@@ -161,7 +161,7 @@ public sealed unsafe class AutoShopPurchase : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             "花錢的最後確認一律由你自己按：本模組只把清單點擊重播出來叫出購買對話框，不自動買、不連續買。");
         ImGui.Separator();
 

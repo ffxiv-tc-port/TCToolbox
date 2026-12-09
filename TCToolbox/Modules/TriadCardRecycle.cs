@@ -702,7 +702,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
             $"列出背包（主四袋）裡「幻卡列表已經收錄、所以是多的」九宮幻卡，以及各自回收可得多少金碟幣。"
             + $"在遊戲的「{title}」視窗開著時，可以按一下幫你送出一張。");
 
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             "遊戲自己的回收確認框永遠由你按——本模組不自動確認、也不會連續回收。");
 
         ImGui.Spacing();
@@ -741,7 +741,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
             return;
         }
 
-        ImGui.TextColored(new Vector4(1f, 0.65f, 0.25f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             "幻卡列表收錄狀態未知——下面每一張都畫「?」");
         if (ImGui.IsItemHovered())
             TcUi.Tooltip(
@@ -814,7 +814,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
             //    缺字時畫出來是一個看不懂的方框，而「看不懂」與「未收錄」在畫面上分不出來。
             if (!verified)
             {
-                ImGui.TextColored(new Vector4(0.68f, 0.68f, 0.68f, 1f), "[ ? ]");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Unknown), "[ ? ]");
             }
             else if (card.Recorded)
             {
@@ -822,7 +822,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
             }
             else
             {
-                ImGui.TextColored(new Vector4(1f, 0.65f, 0.25f, 1f), "[未收錄]");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "[未收錄]");
             }
 
             ImGui.SameLine();
@@ -926,7 +926,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         else if (lastResult.Length > 0)
         {
             if (lastResultIsProblem)
-                ImGui.TextColored(new Vector4(1f, 0.65f, 0.25f, 1f), lastResult);
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), lastResult);
             else
                 ImGui.TextDisabled(lastResult);
         }

@@ -1438,7 +1438,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.SameLine();
         var freeSlots = cachedFreeSlots;
         if (freeSlots == 0)
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "　背包空格：0");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "　背包空格：0");
         else
             ImGui.TextDisabled($"　背包空格：{freeSlots}");
 
@@ -1530,7 +1530,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         }
 
         ImGui.TextColored(
-            new Vector4(1f, 0.8f, 0.35f, 1f),
+            TcUi.ToneColor(TcTone.Warning),
             "⚠ 上面的單一僱員取回需要你自己先開好僱員道具欄視窗，本模組不會叫 AutoRetainer 走去傳喚鈴；");
         HelpText.Fold("「整輪取回」才會，而且一樣是按了才會。兩者都要裝 AutoRetainer。", sameLine: true);
     }

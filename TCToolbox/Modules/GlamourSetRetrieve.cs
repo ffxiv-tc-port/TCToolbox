@@ -322,7 +322,7 @@ public sealed class GlamourSetRetrieve : TcModule
         ImGui.SameLine();
         runner.DrawStopAndProgress("停止##glamour-set");
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 整組件數可能很多，開始前請確認背包空位夠 —— 空位用完會停在半途（已取出的不會退回）。");
     }
 }

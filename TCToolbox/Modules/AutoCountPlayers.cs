@@ -824,8 +824,8 @@ public sealed class AutoCountPlayers : TcModule
 
     private static readonly string[] MatchModeLabels = ["任一條件命中", "所有條件都命中"];
 
-    private static readonly Vector4 ColorError = new(1f, 0.4f, 0.4f, 1f);
-    private static readonly Vector4 ColorWarn = new(1f, 0.65f, 0.25f, 1f);
+    private static Vector4 ColorError => TcUi.ToneColor(TcTone.Error);
+    private static Vector4 ColorWarn => TcUi.ToneColor(TcTone.Warning);
     private static readonly Vector4 ColorInfo = new(0.55f, 0.85f, 1f, 1f);
 
     /// <summary>樣式／條件剛改過時記一筆時間，讓判定沉澱 1.5 秒再武裝（避免打字打到一半就觸發）。</summary>

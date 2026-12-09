@@ -52,9 +52,9 @@ public sealed class FleetEmergencyStop : TcModule
     /// <summary>最後一次急停的時間（UTC）；<see cref="DateTime.MinValue"/>＝這次還沒跑過。</summary>
     private static DateTime lastRunAt = DateTime.MinValue;
 
-    private static readonly Vector4 OkColor = new(0.42f, 0.85f, 0.45f, 1f);
-    private static readonly Vector4 FailColor = new(1f, 0.42f, 0.42f, 1f);
-    private static readonly Vector4 MissingColor = new(0.62f, 0.62f, 0.62f, 1f);
+    private static Vector4 OkColor => TcUi.ToneColor(TcTone.Ok);
+    private static Vector4 FailColor => TcUi.ToneColor(TcTone.Error);
+    private static Vector4 MissingColor => TcUi.ToneColor(TcTone.Unknown);
     private static readonly Vector4 BigButtonColor = new(0.62f, 0.16f, 0.16f, 1f);
     private static readonly Vector4 BigButtonHoverColor = new(0.75f, 0.22f, 0.22f, 1f);
 

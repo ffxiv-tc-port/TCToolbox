@@ -9,6 +9,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -235,7 +236,7 @@ public sealed unsafe class AutoClaimPVPRewards : TcModule
             if (pending < 0)
             {
                 // 讀不到就不給按（fail-closed），而且要在 log 裡看得見為什麼。
-                ImGui.TextColored(new Vector4(1f, 0.55f, 0.35f, 1f), "待領取：讀不到");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "待領取：讀不到");
                 if (Throttle.Pass("AutoClaimPVPRewards-ValueMissing", 60_000))
                 {
                     // 「AtkValues 是 null」與「長度不夠」是兩種不同的故障，回報時要分得出來：

@@ -39,7 +39,7 @@ public sealed class QueueCombatTeleport : TcModule
 
     public override bool HasConfigUI => true;
 
-    private static readonly Vector4 WarnColor = new(1f, 0.65f, 0.25f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
     private static readonly Vector4 NeutralColor = new(0.68f, 0.68f, 0.68f, 1f);
 
     private QueueCombatTeleportConfig Config => Plugin.Instance.Config.QueueCombatTeleport;

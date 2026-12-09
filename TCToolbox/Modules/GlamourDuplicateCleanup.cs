@@ -143,7 +143,7 @@ public sealed class GlamourDuplicateCleanup : TcModule
         ImGui.SameLine();
         runner.DrawStopAndProgress("停止##glamour-dup");
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 取出的幻影會回到背包，不會消失；但背包沒空位時流程會停下。");
     }
 }

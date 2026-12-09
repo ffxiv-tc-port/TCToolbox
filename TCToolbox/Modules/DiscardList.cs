@@ -357,12 +357,12 @@ public sealed unsafe class DiscardList : TcModule
             "維護一份「想丟的道具」清單，模組會列出背包（主四袋）裡符合的道具讓你發起丟棄。"
             + "走的是遊戲原生的「捨棄」：每一件都會跳出遊戲自己的確認框，是/否一律由你親自按。");
 
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             "本模組永遠不會替你按確認框，也不會匯入別人的清單。丟掉的道具無法復原。");
 
         if (discardLabel.Length == 0)
         {
-            ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
                 $"這個客戶端的 Addon 第 {DiscardAddonRow} 列是空的，無法在選單裡認出「捨棄」，功能已鎖住。");
         }
 

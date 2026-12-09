@@ -12,6 +12,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using static TCToolbox.Core.RetainerGearRules;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -1100,7 +1101,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
     // ──────────────────────────── 繪製 ────────────────────────────
 
     private static readonly Vector4 UpgradeColor = new(0.5f, 0.9f, 0.55f, 1f);
-    private static readonly Vector4 WarnColor = new(1f, 0.6f, 0.35f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
 
     private void DrawOverlay()
     {

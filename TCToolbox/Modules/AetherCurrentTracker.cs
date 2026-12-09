@@ -717,9 +717,9 @@ public sealed unsafe class AetherCurrentTracker : TcModule
             ImGui.TableNextColumn();
             var resonated = IsResonated(point.AetherCurrentId);
             if (resonated)
-                ImGui.TextColored(new Vector4(0.45f, 0.85f, 0.5f, 1f), "已共鳴");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), "已共鳴");
             else
-                ImGui.TextColored(new Vector4(1f, 0.65f, 0.4f, 1f), "未共鳴");
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "未共鳴");
 
             ImGui.TableNextColumn();
             DrawSourceCell(point);

@@ -745,7 +745,7 @@ public sealed unsafe partial class AutoGardensWork
             return;
         }
 
-        ImGui.TextColored(new Vector4(1f, 0.65f, 0.25f, 1f), $"缺料：{materialShortage}");
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), $"缺料：{materialShortage}");
 
         if (ImGui.IsItemHovered())
         {
@@ -1019,11 +1019,11 @@ public sealed unsafe partial class AutoGardensWork
         }
         else if (ExternalNav.IsVnavmeshInstalled())
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f), "vnavmesh：導航網格尚未就緒，走位暫時不能用。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "vnavmesh：導航網格尚未就緒，走位暫時不能用。");
         }
         else
         {
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "vnavmesh：未偵測到，走位不能用（會退回只處理站得到的那幾格）。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "vnavmesh：未偵測到，走位不能用（會退回只處理站得到的那幾格）。");
         }
 
         if (lastWalkGiveUpReason.Length > 0)

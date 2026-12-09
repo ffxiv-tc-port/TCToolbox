@@ -317,7 +317,7 @@ public sealed unsafe class GlamourStoreDuplicateGuard : TcModule
 
         if (confirmAnchor.Length == 0)
         {
-            ImGui.TextColored(new Vector4(1f, 0.45f, 0.4f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
                               "⚠ 讀不到遊戲的「幻影化」確認字串，攔截功能目前停用（遊戲行為不受影響）。");
         }
         else
@@ -328,7 +328,7 @@ public sealed unsafe class GlamourStoreDuplicateGuard : TcModule
         if (lastAction.Length > 0)
             ImGui.TextDisabled($"上次動作：{lastAction}");
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 只有在「投影台」視窗開著、資料已載入時才判斷得出來；判斷不出來時完全不動作。");
     }
 }

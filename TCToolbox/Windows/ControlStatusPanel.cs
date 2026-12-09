@@ -17,13 +17,13 @@ namespace TCToolbox.Windows;
 internal static class ControlStatusPanel
 {
     /// <summary>有人正在控制（＝你要找的那一行）。</summary>
-    private static readonly Vector4 ActiveColor = new(1f, 0.65f, 0.25f, 1f);
+    private static Vector4 ActiveColor => TcUi.ToneColor(TcTone.Warning);
 
     /// <summary>問到了，而且沒人在控制。</summary>
-    private static readonly Vector4 IdleColor = new(0.42f, 0.85f, 0.45f, 1f);
+    private static Vector4 IdleColor => TcUi.ToneColor(TcTone.Ok);
 
     /// <summary>問不到。<b>不是</b>「沒有」。</summary>
-    private static readonly Vector4 UnknownColor = new(0.62f, 0.62f, 0.62f, 1f);
+    private static Vector4 UnknownColor => TcUi.ToneColor(TcTone.Unknown);
 
     public static void Draw()
     {

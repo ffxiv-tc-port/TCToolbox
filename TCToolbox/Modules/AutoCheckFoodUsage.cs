@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -321,7 +322,7 @@ public sealed unsafe class AutoCheckFoodUsage : TcModule
 
     public override void DrawConfig()
     {
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
             "此模組會在你沒按按鈕的情況下替你使用食物。三個時機預設全關，要動請自己勾。");
 
         ImGui.Separator();

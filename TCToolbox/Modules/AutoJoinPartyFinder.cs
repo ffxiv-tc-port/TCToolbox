@@ -346,7 +346,7 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
         if (lastAction.Length > 0)
             ImGui.TextDisabled(lastAction);
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 開著的時候，每一則你點開的招募都會被自動加入——只想看內容請按著取消鍵，或先關掉本模組。");
     }
 }

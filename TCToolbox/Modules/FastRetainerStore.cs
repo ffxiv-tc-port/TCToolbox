@@ -6,6 +6,7 @@ using Dalamud.Game.Gui.ContextMenu;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -299,7 +300,7 @@ public sealed unsafe class FastRetainerStore : TcModule
     {
         if (!RetainerItemTransfer.IsAvailable)
         {
-            ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
                 "⚠ 僱員道具命令特徵碼解析失敗，本功能無法使用（台服改版後可能失效，請回報）。");
         }
         else

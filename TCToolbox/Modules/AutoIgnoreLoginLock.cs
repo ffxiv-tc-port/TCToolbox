@@ -4,6 +4,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -89,9 +90,9 @@ public sealed unsafe class AutoIgnoreLoginLock : TcModule
     {
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
 
-        ImGui.TextColored(new Vector4(1f, 0.45f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
                           "這個功能沒有設定項，只有一句警告：");
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.4f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "「請稍後再登錄」是客戶端在替你節流重複登入。把它拆掉之後，" +
                           "你送出的登入嘗試會比正常玩家密集得多，而那是伺服器端看得到的行為。" +
                           "被判定異常的後果由帳號承擔——只有在你清楚自己在做什麼的時候才開。");

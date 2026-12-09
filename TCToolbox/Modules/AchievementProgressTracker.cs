@@ -399,7 +399,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
         var ratio = Math.Clamp(entry.Current / (float)entry.Max, 0f, 1f);
 
         if (entry.Current >= entry.Max)
-            ImGui.TextColored(new Vector4(0.45f, 0.9f, 0.45f, 1f), $"已達成（{entry.Current} / {entry.Max}）");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), $"已達成（{entry.Current} / {entry.Max}）");
         else
             ImGui.Text($"{entry.Current} / {entry.Max}（{ratio * 100f:F1}%）");
 

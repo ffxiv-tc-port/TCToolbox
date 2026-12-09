@@ -657,7 +657,7 @@ public sealed class InventoryDeclutter : TcModule
         if (roundSummary.Length > 0)
             ImGui.TextDisabled($"上次結果：{roundSummary}");
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 只搬去拿得回來的地方：不丟棄、不碰市場、不動幻化櫃與時裝管理。");
     }
 
@@ -673,7 +673,7 @@ public sealed class InventoryDeclutter : TcModule
         if (current && !moduleEnabled)
         {
             ImGui.SameLine();
-            ImGui.TextColored(new Vector4(1f, 0.55f, 0.35f, 1f), "（那個模組沒開著，會跳過）");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "（那個模組沒開著，會跳過）");
         }
     }
 }

@@ -59,8 +59,8 @@ public sealed class DailyDutyTodo : TcModule
 
     private const string NeedGbrText = "需要 GatherBuddy Reborn（未載入／版本不足）";
 
-    private static readonly Vector4 WarnColor = new(1f, 0.72f, 0.35f, 1f);
-    private static readonly Vector4 OkColor = new(0.42f, 0.85f, 0.45f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
+    private static Vector4 OkColor => TcUi.ToneColor(TcTone.Ok);
 
     /// <summary>向 DailyDuty 問的結果。零值＝還沒問過，這時候畫面上不下任何結論。</summary>
     private enum Availability

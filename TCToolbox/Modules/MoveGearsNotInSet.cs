@@ -418,7 +418,7 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
             ImGui.TextUnformatted($"不屬於任何套裝的裝備：{count} 件　背包空位：{previewEmptySlots} 格");
             if (count > previewEmptySlots)
             {
-                ImGui.TextColored(new Vector4(1f, 0.45f, 0.4f, 1f),
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Error),
                                   $"空位不足 {count - previewEmptySlots} 格，按下去會直接停下不搬。");
             }
         }
@@ -451,7 +451,7 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
             ImGui.TextDisabled($"{queue.CurrentStep}（已搬移 {movedCount} 件）");
         }
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 判斷依據只有「套裝」內容 —— 沒存進任何套裝的愛用裝備也會被算成非套裝裝備。\n" +
                           "　 執行前請先確認上面那個件數符合預期。");
     }

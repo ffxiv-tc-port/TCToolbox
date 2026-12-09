@@ -68,7 +68,7 @@ public abstract unsafe class NearbyObjectListModule : TcModule
     private const int MaxLoggedMisses = 64;
 
     private static readonly Vector4 ColorGone = new(0.55f, 0.55f, 0.55f, 1f);
-    private static readonly Vector4 ColorWarn = new(1f, 0.65f, 0.25f, 1f);
+    private static Vector4 ColorWarn => TcUi.ToneColor(TcTone.Warning);
     private static readonly string?[] DistanceTexts = new string?[MaxCachedTenths + 1];
     private static readonly string?[] IntTexts = new string?[MaxCachedInt + 1];
     private static readonly Comparison<NearbyRow> ByDistance = static (a, b) =>

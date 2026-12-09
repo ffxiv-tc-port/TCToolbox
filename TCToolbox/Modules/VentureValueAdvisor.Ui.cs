@@ -6,12 +6,13 @@ using System.Text;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
 public sealed partial class VentureValueAdvisor
 {
-    private static readonly Vector4 WarnColor = new(1f, 0.72f, 0.35f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
 
     private const string FetchTooltip =
         "按一下才向 Universalis 查價，不會自己定時查。\n"

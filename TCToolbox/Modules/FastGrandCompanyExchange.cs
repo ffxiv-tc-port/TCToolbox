@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
 
 namespace TCToolbox.Modules;
@@ -312,7 +313,7 @@ public sealed unsafe class FastGrandCompanyExchange : TcModule
 
         if (resolved is not { } r)
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                               string.IsNullOrWhiteSpace(itemName) ? "請輸入道具名。" : "找不到符合的可交換道具。");
         }
         else
@@ -323,7 +324,7 @@ public sealed unsafe class FastGrandCompanyExchange : TcModule
             ImGui.Separator();
             ImGui.Text($"品項：{r.Name}");
             ImGui.Text($"單價：{r.CostPerUnit:N0} 軍票／可負擔 {affordable:N0} 個");
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                               $"將交換 {planned:N0} 個，花費 {(long)planned * r.CostPerUnit:N0} 軍票");
 
             using (ImRaii.Disabled(queue.IsBusy || planned <= 0))
@@ -344,7 +345,7 @@ public sealed unsafe class FastGrandCompanyExchange : TcModule
         }
 
         if (UiHelper.IsAddonReady("SelectYesno"))
-            ImGui.TextColored(new Vector4(0.5f, 1f, 0.5f, 1f), "遊戲跳出確認框，請自行確認（不會自動點）。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), "遊戲跳出確認框，請自行確認（不會自動點）。");
 
         if (statusText.Length > 0)
             ImGui.TextDisabled(statusText);

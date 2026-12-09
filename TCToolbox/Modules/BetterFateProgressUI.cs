@@ -45,8 +45,8 @@ public sealed unsafe class BetterFateProgressUI : TcModule
     private const uint BicolorGemItemId = 26807;
 
     private static readonly Vector4 GoldColor = new(0.95f, 0.82f, 0.35f, 1f);
-    private static readonly Vector4 DoneColor = new(0.45f, 0.9f, 0.45f, 1f);
-    private static readonly Vector4 UnknownColor = new(0.68f, 0.68f, 0.68f, 1f);
+    private static Vector4 DoneColor => TcUi.ToneColor(TcTone.Ok);
+    private static Vector4 UnknownColor => TcUi.ToneColor(TcTone.Unknown);
 
     private BetterFateProgressConfig Config => Plugin.Instance.Config.BetterFateProgress;
 

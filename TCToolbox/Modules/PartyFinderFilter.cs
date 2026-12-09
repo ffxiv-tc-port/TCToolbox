@@ -9,6 +9,7 @@ using Dalamud.Game.Gui.PartyFinder.Types;
 using Dalamud.Interface.Utility.Raii;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -382,7 +383,7 @@ public sealed class PartyFinderFilter : TcModule
         if (!roleCalibrated)
         {
             using (ImRaii.PushIndent())
-                ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                                   "職能欄位在這一版對不上（已寫入記錄），此過濾停用。");
         }
         else if (Config.HighEndFilterRoleCount)
@@ -449,7 +450,7 @@ public sealed class PartyFinderFilter : TcModule
                 else
                 {
                     ImGui.SameLine();
-                    ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f), "格式錯誤");
+                    ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "格式錯誤");
                 }
             }
 

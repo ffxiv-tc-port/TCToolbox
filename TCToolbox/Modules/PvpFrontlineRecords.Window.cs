@@ -40,7 +40,7 @@ internal sealed record FilteredReport(
 
 public sealed partial class PvpFrontlineRecords
 {
-    private static readonly Vector4 WarnColor = new(1f, 0.6f, 0.3f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
     private static readonly Vector4 SelfRowBg = new(0.95f, 0.85f, 0.3f, 0.22f);
 
     private static readonly string[] ScoreHeaders =

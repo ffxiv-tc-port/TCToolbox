@@ -477,7 +477,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
     {
         if (!SolverAvailable)
         {
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f), "需要 WondrousTailsSolver");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), "需要 WondrousTailsSolver");
             ImGui.TextDisabled(SolverVersion > 0
                 ? $"已裝的 WondrousTailsSolver 版本是 {SolverVersion}，這個面板需要 {WondrousTailsSolverIpc.SupportedVersion} 以上。"
                 : "連線機率是向 WondrousTailsSolver 查的。裝好並啟用它之後，這裡就會出現數字。");
@@ -570,7 +570,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         using (ImRaii.PushIndent())
         {
             ImGui.TextColored(
-                new Vector4(1f, 0.8f, 0.35f, 1f),
+                TcUi.ToneColor(TcTone.Warning),
                 !ShuffleInRange
                     ? $"現在不能用：只有已貼上 {ShuffleMinStickers}～{ShuffleMaxStickers} 個印花時可以重新貼。"
                     : $"奇想點不夠（目前 {SecondChancePoints} 點，需要 {ShuffleCost} 點）。");
@@ -592,7 +592,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         if (!enabled)
         {
             using (ImRaii.PushIndent())
-                ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f), blockedReason);
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), blockedReason);
         }
 
         if (rows.Count == 0)
@@ -635,7 +635,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         var description = row.Description.Length > 0 ? row.Description : "（無敘述）";
         if (Config.HighlightFreeStickers && row.IsFreeSticker)
         {
-            ImGui.TextColored(new Vector4(0.45f, 0.9f, 0.45f, 1f), description);
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), description);
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 SetTooltipOpaque("這一格的副本已經完成了，印花還沒貼上——貼它不用再跑一趟。");
         }

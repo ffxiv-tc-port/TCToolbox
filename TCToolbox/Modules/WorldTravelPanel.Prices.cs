@@ -26,7 +26,7 @@ public sealed partial class WorldTravelPanel
     private const long PriceQueryCooldownMs = 60_000;
 
     /// <summary>「不知道」用的灰。<b>不是</b>警告色——沒有資料不等於有問題。</summary>
-    private static readonly Vector4 PriceUnknownColor = new(0.68f, 0.68f, 0.68f, 1f);
+    private static Vector4 PriceUnknownColor => TcUi.ToneColor(TcTone.Unknown);
 
     private UniversalisPrices? prices;
 

@@ -670,7 +670,7 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
             "每件之間的間隔（毫秒）##saddlebagEntrustInterval", 200, 2_000,
             "結束時在聊天欄報告##saddlebagEntrustNotify", lastSummary);
 
-        ImGui.TextColored(new Vector4(1f, 0.8f, 0.35f, 1f),
+        ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                           "⚠ 需要同時開著「陸行鳥鞍囊」與背包視窗；獨占道具與收藏品一律跳過。");
     }
 

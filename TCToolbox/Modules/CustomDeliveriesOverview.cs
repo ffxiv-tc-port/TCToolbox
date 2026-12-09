@@ -524,7 +524,7 @@ public sealed class CustomDeliveriesOverview : TcModule
         ImGui.TextUnformatted($"本週共用額度：已用 {totalUsed}／{WeeklyTotalCap}");
         ImGui.SameLine();
         if (remaining == 0)
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "（已用完）");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "（已用完）");
         else
             ImGui.TextDisabled($"（剩餘 {remaining} 次）");
         HelpText.Fold("額度每週重置；各老主顧另有單獨的每週上限。", sameLine: true);
@@ -602,7 +602,7 @@ public sealed class CustomDeliveriesOverview : TcModule
             {
                 var usedN = used[idx];
                 if (npc.DeliveriesPerWeek > 0 && usedN >= npc.DeliveriesPerWeek)
-                    ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), $"{usedN}／{npc.DeliveriesPerWeek}");
+                    ImGui.TextColored(TcUi.ToneColor(TcTone.Error), $"{usedN}／{npc.DeliveriesPerWeek}");
                 else
                     ImGui.TextUnformatted($"{usedN}／{npc.DeliveriesPerWeek}");
             }

@@ -479,7 +479,7 @@ public sealed class ARSwitcher : TcModule
     {
         if (!autoRetainerAvailable)
         {
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "未偵測到 AutoRetainer —— 這個模組不會有任何作用。");
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "未偵測到 AutoRetainer —— 這個模組不會有任何作用。");
             HelpText.Fold("資訊列項目在未安裝 AutoRetainer 時不會顯示。", sameLine: true);
             return;
         }
@@ -489,7 +489,7 @@ public sealed class ARSwitcher : TcModule
 
         if (!namesResolved)
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                 "⚠ 讀不到部分角色名稱，前／後切換無法使用。");
             ImGui.TextDisabled($"仍然可以用 {SwitchCommand} 名稱@伺服器 指定切換。");
         }
@@ -558,7 +558,7 @@ public sealed class ARSwitcher : TcModule
 
         if (reachable == false)
         {
-            ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f),
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
                 "讀不到各角色的探險時間（AutoRetainer 版本太舊或未載入）。");
             return;
         }
@@ -615,7 +615,7 @@ public sealed class ARSwitcher : TcModule
             }
             else if (rem <= 0)
             {
-                ImGui.TextColored(new Vector4(0.5f, 1f, 0.5f, 1f), DescribeVenture(rem));
+                ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), DescribeVenture(rem));
             }
             else
             {

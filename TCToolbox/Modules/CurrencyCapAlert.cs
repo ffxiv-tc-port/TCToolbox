@@ -126,7 +126,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
     /// <summary>聊天連結文字的 UIColor 列號，與 GatherBuddy Reborn 的聊天連結同色。</summary>
     private const ushort ExchangeLinkColor = 500;
 
-    private static readonly System.Numerics.Vector4 OtherSealsNearCapColor = new(1f, 0.5f, 0.4f, 1f);
+    private static System.Numerics.Vector4 OtherSealsNearCapColor => TcUi.ToneColor(TcTone.Error);
     private static readonly System.Numerics.Vector4 OtherSealsNormalColor = new(0.8f, 0.8f, 0.8f, 1f);
 
     /// <summary>其他角色的軍票快照。Update 整份換掉，繪製只讀參考。</summary>

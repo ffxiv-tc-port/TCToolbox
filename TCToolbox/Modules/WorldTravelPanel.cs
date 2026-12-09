@@ -53,8 +53,8 @@ public sealed partial class WorldTravelPanel : TcModule
     /// </remarks>
     private const uint AlwaysVisitableDcRegion = 4;
 
-    private static readonly Vector4 WarnColor = new(1f, 0.72f, 0.35f, 1f);
-    private static readonly Vector4 OkColor = new(0.42f, 0.85f, 0.45f, 1f);
+    private static Vector4 WarnColor => TcUi.ToneColor(TcTone.Warning);
+    private static Vector4 OkColor => TcUi.ToneColor(TcTone.Ok);
 
     /// <summary>面板上要處理的捷徑。</summary>
     /// <remarks>
