@@ -572,7 +572,7 @@ public sealed class HuntTrainOnMappy : TcModule
 
         using var indent = ImRaii.PushIndent();
 
-        ImGui.TextDisabled("預設值取自 Mappy 畫同類目標時用的圖示。覺得不好認就改成別的編號。");
+        HelpText.Fold("預設值取自 Mappy 畫同類目標時用的圖示。覺得不好認就改成別的編號。");
 
         GameIcons.DrawIconIdSetting("存活目標", Config.AliveIconId, DefaultAliveIconId, value =>
         {

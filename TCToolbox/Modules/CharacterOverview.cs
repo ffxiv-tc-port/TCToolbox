@@ -689,7 +689,7 @@ public sealed unsafe class CharacterOverview : TcModule
         if (arLoaded == false)
         {
             ImGui.TextColored(WarnColor, NeedAutoRetainerText);
-            ImGui.TextDisabled("角色清單、僱員與潛水艇的時間都來自 AutoRetainer；安裝並載入後這裡會自己更新。");
+            HelpText.Fold("角色清單、僱員與潛水艇的時間都來自 AutoRetainer；安裝並載入後這裡會自己更新。", sameLine: true);
             return;
         }
 

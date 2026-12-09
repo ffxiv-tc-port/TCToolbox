@@ -412,9 +412,9 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
         }
 
         ImGui.TextColored(new System.Numerics.Vector4(1f, 0.8f, 0.35f, 1f),
-                          "⚠ 觸發鍵請避開 Marketbuddy 的「快速上架」與 AutoRetainer 的「快速販賣」鍵：\n" +
-                          "三者都掛在同一個右鍵事件上，設成同一顆鍵會同時動作。\n" +
-                          "右鍵時除了觸發鍵還按著別的 Shift／Ctrl／Alt，就不會轉移。");
+                          "⚠ 觸發鍵請避開 Marketbuddy 的「快速上架」與 AutoRetainer 的「快速販賣」鍵：");
+        HelpText.Fold("三者都掛在同一個右鍵事件上，設成同一顆鍵會同時動作。\n" +
+                      "右鍵時除了觸發鍵還按著別的 Shift／Ctrl／Alt，就不會轉移。", sameLine: true);
 
         HelpText.Fold("兵裝庫只支援「兵裝庫→背包」方向；反向請照常用裝備／整理流程。");
 

@@ -110,7 +110,7 @@ public sealed unsafe partial class AutoFCWSDeliver
     public override void DrawConfig()
     {
         var loop = Config.ContinuousPhases;
-        if (ImGui.Checkbox("連續推進：交完一個階段自動「推進工程進展」，直到所有階段交完##fcwsLoopConfig", ref loop))
+        if (ImGui.Checkbox("連續推進###fcwsLoopConfig", ref loop))
         {
             Config.ContinuousPhases = loop;
             Plugin.Instance.Config.Save();
@@ -118,8 +118,10 @@ public sealed unsafe partial class AutoFCWSDeliver
 
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(LoopTooltip);
+        HelpText.Fold("交完一個階段自動「推進工程進展」，直到所有階段交完", sameLine: true);
 
-        DrawFinishCheckbox("最後完成並回收成品：所有階段交完後，會自動按「完成」並回收成品##fcwsFinishConfig");
+        DrawFinishCheckbox("最後完成並回收成品###fcwsFinishConfig");
+        HelpText.Fold("所有階段交完後，會自動按「完成」並回收成品", sameLine: true);
 
         HelpText.Fold("在合建素材交納視窗上按「開始」後生效；沒勾「最後完成並回收成品」時，最後的「完成」與回收成品留給你手動。");
     }

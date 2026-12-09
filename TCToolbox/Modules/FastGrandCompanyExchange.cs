@@ -349,8 +349,7 @@ public sealed unsafe class FastGrandCompanyExchange : TcModule
         if (statusText.Length > 0)
             ImGui.TextDisabled(statusText);
 
-        ImGui.TextColored(new Vector4(0.7f, 0.7f, 0.7f, 1f),
-                          "※ 版面位置取自國際服，台服若對不上會「找不到而不交換」，不會誤花軍票。");
+        HelpText.Fold("※ 版面位置取自國際服，台服若對不上會「找不到而不交換」，不會誤花軍票。");
     }
 
     public override void DrawConfig()

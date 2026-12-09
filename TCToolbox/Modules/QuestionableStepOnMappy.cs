@@ -610,7 +610,7 @@ public sealed class QuestionableStepOnMappy : TcModule
 
         using var indent = ImRaii.PushIndent();
 
-        ImGui.TextDisabled("預設值取自遊戲地圖圖例裡「大型任務」用的那顆。覺得不好認就改成別的編號。");
+        HelpText.Fold("預設值取自遊戲地圖圖例裡「大型任務」用的那顆。覺得不好認就改成別的編號。");
 
         GameIcons.DrawIconIdSetting("目前步驟", Config.StepIconId, DefaultStepIconId, value =>
         {

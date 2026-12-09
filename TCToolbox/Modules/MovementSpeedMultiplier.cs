@@ -639,8 +639,8 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         // 🔴 這段紅字是使用者裁決的一部分，不要改成比較婉轉的說法。
         ImGui.TextColored(new Vector4(1f, 0.35f, 0.35f, 1f),
             "⚠ 超過遊戲原生速度有被伺服器判定異常的風險，後果自負。");
-        ImGui.TextDisabled("上限 3.00（應要求自 1.50 提高）。伺服器端真正的容忍門檻無法從客戶端證明，");
-        ImGui.TextDisabled("倍率開多高等於拿帳號試多少——原生疾跑約 1.3~1.4 倍，超過越多越顯眼。");
+        HelpText.Fold("上限 3.00（應要求自 1.50 提高）。伺服器端真正的容忍門檻無法從客戶端證明，" +
+                      "倍率開多高等於拿帳號試多少——原生疾跑約 1.3~1.4 倍，超過越多越顯眼。", sameLine: true);
 
         ImGui.Separator();
 

@@ -173,7 +173,7 @@ public sealed partial class PvpFrontlineRecords
         {
             if (tab)
             {
-                ImGui.TextDisabled("以自己那一場用的職業分組；名單裡找不到自己的場次不計。");
+                HelpText.Fold("以自己那一場用的職業分組；名單裡找不到自己的場次不計。");
                 DrawAggregate("##pvpByJob", "職業", view.ByJob, jobKeyLabel ??= JobForAggregateKey);
             }
         }

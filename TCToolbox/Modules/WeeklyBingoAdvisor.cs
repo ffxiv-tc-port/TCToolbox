@@ -515,13 +515,11 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         DrawShuffle();
 
         ImGui.Spacing();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextDisabled(Config.RunWithAutoDuty
+        HelpText.Fold(Config.RunWithAutoDuty
             ? "這個面板只算給你看。「再想想」「重新貼」都要自己在遊戲的胡思亂想視窗裡發動；"
               + "「開啟」只把任務搜尋器開起來，「跑一輪」才會請 AutoDuty 用劇情輔助器或解除限制單人跑那個副本一輪。"
             : "這個面板只算給你看。「再想想」「重新貼」都要自己在遊戲的胡思亂想視窗裡發動，"
               + "按鈕也只是把任務搜尋器開起來，不會替你報名。");
-        ImGui.PopTextWrapPos();
     }
 
     private void DrawSummary()

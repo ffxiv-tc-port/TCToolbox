@@ -105,12 +105,11 @@ public sealed class MainWindow : Window
         if (count == 0)
         {
             ImGui.Spacing();
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.TextDisabled(
-                "還沒有釘選任何模組。\n" +
+            ImGui.TextDisabled("還沒有釘選任何模組。");
+            HelpText.Fold(
                 "在其他分頁上，點模組左邊那顆星號就會把它釘到這一頁，常用的功能就不必在分頁之間找。\n" +
-                "釘選只影響這一頁的顯示，不會啟用或停用任何模組。");
-            ImGui.PopTextWrapPos();
+                "釘選只影響這一頁的顯示，不會啟用或停用任何模組。",
+                sameLine: true);
             return;
         }
 
@@ -153,12 +152,11 @@ public sealed class MainWindow : Window
         if (count == 0)
         {
             ImGui.Spacing();
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.TextDisabled(
-                "目前沒有任何模組啟用中。\n" +
+            ImGui.TextDisabled("目前沒有任何模組啟用中。");
+            HelpText.Fold(
                 "所有模組預設都是關的；在別的分頁上勾起來之後，它就會出現在這一頁。\n" +
-                "每一列右邊會標出它平常待在哪一個分頁，點那個標籤就跳過去。");
-            ImGui.PopTextWrapPos();
+                "每一列右邊會標出它平常待在哪一個分頁，點那個標籤就跳過去。",
+                sameLine: true);
             return;
         }
 

@@ -1273,10 +1273,10 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         }
         else if (filterChoices.Count == 0)
         {
-            ImGui.TextDisabled(
-                "AllaganTools 有裝，但你目前沒有任何「搜尋清單」。" +
+            ImGui.TextDisabled("AllaganTools 有裝，但你目前沒有任何「搜尋清單」。");
+            HelpText.Fold(
                 "排序清單與遊戲道具清單不會出現在這個下拉裡（對方的端點只列搜尋清單），" +
-                "那兩種請改用下面的「自訂」直接打名稱。");
+                "那兩種請改用下面的「自訂」直接打名稱。", sameLine: true);
         }
 
         if (useCustom)
@@ -1530,8 +1530,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         ImGui.TextColored(
             new Vector4(1f, 0.8f, 0.35f, 1f),
-            "⚠ 上面的單一僱員取回需要你自己先開好僱員道具欄視窗，本模組不會叫 AutoRetainer 走去傳喚鈴；" +
-            "「整輪取回」才會，而且一樣是按了才會。兩者都要裝 AutoRetainer。");
+            "⚠ 上面的單一僱員取回需要你自己先開好僱員道具欄視窗，本模組不會叫 AutoRetainer 走去傳喚鈴；");
+        HelpText.Fold("「整輪取回」才會，而且一樣是按了才會。兩者都要裝 AutoRetainer。", sameLine: true);
     }
 
     // ── 整輪取回（依序走完每一位僱員） ───────────────────────────────────────

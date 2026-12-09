@@ -263,7 +263,7 @@ public sealed class QueueCombatTeleport : TcModule
         if (!lifestream)
         {
             ImGui.TextColored(WarnColor, "偵測不到 Lifestream，無法執行傳送。");
-            ImGui.TextDisabled("本模組透過 Lifestream 的傳送 IPC 執行，請先安裝並啟用 Lifestream。");
+            HelpText.Fold("本模組透過 Lifestream 的傳送 IPC 執行，請先安裝並啟用 Lifestream。", sameLine: true);
             ImGui.Separator();
         }
 

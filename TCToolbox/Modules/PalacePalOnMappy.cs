@@ -707,7 +707,7 @@ public sealed class PalacePalOnMappy : TcModule
 
         using var indent = ImRaii.PushIndent();
 
-        ImGui.TextDisabled(
+        HelpText.Fold(
             "「已確認」預設取自遊戲裡「魔陶器：全景」與「魔陶器：感知寶藏」的道具圖示；"
             + Environment.NewLine + "「可能有」兩種預設都是問號（種類寫在提示文字裡，想分開就各自改）。");
 

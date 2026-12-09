@@ -438,14 +438,14 @@ public sealed unsafe class OptimizedEnemyList : TcModule
 
         using (ImRaii.PushIndent())
         {
-            ImGui.TextDisabled(Config.CastDisplay switch
+            HelpText.Fold(Config.CastDisplay switch
             {
                 CastDisplayMode.Auto =>
                     "依遊戲設定自動判斷：原生「敵對列表詠唱列」開著時只印秒數（避免技名重複），\n關著時才連技名一起印。",
                 CastDisplayMode.SecondsOnly => "只印剩餘秒數，技名交給原生詠唱列顯示。",
                 CastDisplayMode.NameAndSeconds => "技名與秒數都印；原生詠唱列若也開著會看到兩份技名。",
                 _ => "完全不顯示詠唱資訊。",
-            });
+            }, sameLine: true);
         }
 
         var highlight = Config.HighlightTargetingYou;

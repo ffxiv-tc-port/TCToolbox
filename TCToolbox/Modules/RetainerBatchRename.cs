@@ -4072,7 +4072,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
     {
         if (!ImGui.CollapsingHeader($"候選名單池（{candidates.Count} 個）###retainer-name-pool")) return;
 
-        ImGui.TextDisabled("一行一個名字。僱員名字是全世界唯一的，所以這裡準備一份備選，被占用時自動換下一個。");
+        HelpText.Fold("一行一個名字。僱員名字是全世界唯一的，所以這裡準備一份備選，被占用時自動換下一個。");
 
         var poolText = Config.NamePoolText ?? string.Empty;
         if (ImGui.InputTextMultiline("##name-pool", ref poolText, 16_384,
@@ -4283,7 +4283,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
         {
             ImGui.TextColored(WarnColor,
                 "錄製中：請自己完整操作一次（用幻想藥 → 開鈴 → 傳喚 → 卸裝 → 改名 → 穿回 → 讓僱員返回）。");
-            ImGui.TextDisabled("addon 開關、選單文字、UI callback、以及每一格背包／僱員裝備欄的變化都會寫進記錄。");
+            HelpText.Fold("addon 開關、選單文字、UI callback、以及每一格背包／僱員裝備欄的變化都會寫進記錄。", sameLine: true);
         }
 
         if (busy)
@@ -4469,10 +4469,11 @@ public sealed unsafe class RetainerBatchRename : TcModule
         }
 
         ImGui.Spacing();
-        ImGui.TextColored(WarnColor,
-            "⚠ 改名這一步這一版不自動執行，需要你自己在遊戲裡操作。\n" +
-            "　 幻想藥的「重新設定容貌權利」一次只能掛一份，所以是一隻一隻輪流做的。\n" +
-            "　 流程中途停止時已卸下的裝備會留在你的背包裡，不會自動放回去。\n" +
-            "　 自動卸裝走的路徑沒有實機證據——不確定的話請先用「開始錄製（我自己操作）」手動走一遍。");
+        ImGui.TextColored(WarnColor, "⚠ 改名這一步這一版不自動執行，需要你自己在遊戲裡操作。");
+        HelpText.Fold(
+            "幻想藥的「重新設定容貌權利」一次只能掛一份，所以是一隻一隻輪流做的。\n" +
+            "流程中途停止時已卸下的裝備會留在你的背包裡，不會自動放回去。\n" +
+            "自動卸裝走的路徑沒有實機證據——不確定的話請先用「開始錄製（我自己操作）」手動走一遍。",
+            sameLine: true);
     }
 }

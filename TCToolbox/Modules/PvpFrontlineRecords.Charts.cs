@@ -186,7 +186,7 @@ public sealed partial class PvpFrontlineRecords
             Tip("名單裡找不到自己，或自己的隊伍編號對不上三隊之一；圖上畫成灰色「?」。");
         }
 
-        ImGui.TextDisabled("由左（舊）到右（新），每一點是一場；越上面名次越好。");
+        HelpText.Fold("由左（舊）到右（新），每一點是一場；越上面名次越好。", sameLine: true);
 
         var width = ImGui.GetContentRegionAvail().X;
         if (width < UiScale.Px(40)) return;

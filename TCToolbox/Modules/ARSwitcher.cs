@@ -479,7 +479,7 @@ public sealed class ARSwitcher : TcModule
         if (!autoRetainerAvailable)
         {
             ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), "未偵測到 AutoRetainer —— 這個模組不會有任何作用。");
-            ImGui.TextDisabled("資訊列項目在未安裝 AutoRetainer 時不會顯示。");
+            HelpText.Fold("資訊列項目在未安裝 AutoRetainer 時不會顯示。", sameLine: true);
             return;
         }
 

@@ -625,12 +625,10 @@ public sealed partial class WorldTravelPanel : TcModule
         // 🔴 只有在真的查過之後才敢說「未偵測到」——第一幀還沒查，那時候的 false 是初始值不是結論。
         if (polledOnce && !lifestreamAvailable)
         {
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.TextColored(
-                WarnColor,
-                "未偵測到 Lifestream。這個面板的每一個動作都是由 Lifestream 執行的，"
-                + "請先安裝並啟用它；在那之前下面的按鈕按了不會有任何事發生。");
-            ImGui.PopTextWrapPos();
+            ImGui.TextColored(WarnColor, "未偵測到 Lifestream。");
+            HelpText.Fold(
+                "這個面板的每一個動作都是由 Lifestream 執行的，"
+                + "請先安裝並啟用它；在那之前下面的按鈕按了不會有任何事發生。", sameLine: true);
             ImGui.Spacing();
         }
 
@@ -740,8 +738,7 @@ public sealed partial class WorldTravelPanel : TcModule
     private void DrawWorldButtons()
     {
         ImGui.TextUnformatted("換 World");
-        ImGui.SameLine();
-        ImGui.TextDisabled("（同資料中心＝跨界傳送；跨資料中心＝超域傳送）");
+        HelpText.Fold("（同資料中心＝跨界傳送；跨資料中心＝超域傳送）", sameLine: true);
 
         ImGui.SameLine(0f, 16f);
         if (ImGui.SmallButton("重新整理清單##WorldTravelRefresh"))
@@ -803,8 +800,7 @@ public sealed partial class WorldTravelPanel : TcModule
     private void DrawInstanceButtons()
     {
         ImGui.TextUnformatted("換副本區");
-        ImGui.SameLine();
-        ImGui.TextDisabled("（遊戲內稱「副本區」，社群多半叫它「分線」）");
+        HelpText.Fold("（遊戲內稱「副本區」，社群多半叫它「分線」）", sameLine: true);
 
         if (currentInstance == 0)
         {
