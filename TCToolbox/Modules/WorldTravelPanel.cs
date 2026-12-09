@@ -814,9 +814,8 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (instanceCount == 0)
         {
-            ImGui.TextDisabled(
-                $"副本區總數還不知道，只列得出已知的 {known} 個。"
-                + "在乙太之光開一次「切換副本區」的選單，Lifestream 就會記住這一區有幾個。");
+            ImGui.TextDisabled($"副本區總數還不知道，只列得出已知的 {known} 個。");
+            HelpText.Fold("在乙太之光開一次「切換副本區」的選單，Lifestream 就會記住這一區有幾個。", sameLine: true);
         }
 
         var blocked = someoneIsMoving || !canChangeInstance;

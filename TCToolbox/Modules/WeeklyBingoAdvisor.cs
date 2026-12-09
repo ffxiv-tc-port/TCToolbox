@@ -587,6 +587,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         bool withAutoDuty = false)
     {
         ImGui.Text(title);
+        HelpText.Fold(hint, sameLine: true);
 
         if (!enabled)
         {
@@ -600,9 +601,6 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
                 ImGui.TextDisabled("沒有可以建議的格子。");
             return;
         }
-
-        using (ImRaii.PushIndent())
-            ImGui.TextDisabled(hint);
 
         if (withAutoDuty) DrawAutoDutyStatus();
 

@@ -303,10 +303,6 @@ public sealed class OptimizedInteraction : TcModule
         }
 
         using (ImRaii.PushIndent())
-        {
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.TextDisabled(help);
-            ImGui.PopTextWrapPos();
-        }
+            HelpText.Fold(help, sameLine: true);
     }
 }
