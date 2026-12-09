@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -272,7 +273,7 @@ public sealed class DutyAnnounce : TcModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("通關的瞬間畫面還在演出，太早送出的訊息容易被其他系統訊息淹掉。\n" +
+            TcUi.Tooltip("通關的瞬間畫面還在演出，太早送出的訊息容易被其他系統訊息淹掉。\n" +
                              "⚠️ 等待期間如果離開了副本，這次播報會被取消（免得送到副本外面去）。");
 
         if (queue.IsBusy)
@@ -289,7 +290,7 @@ public sealed class DutyAnnounce : TcModule
         string tooltip)
     {
         ImGui.TextUnformatted(title);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(tooltip);
 
         ImGui.SetNextItemWidth(-1f);
         var message = getMessage();
@@ -338,7 +339,7 @@ public sealed class DutyAnnounce : TcModule
         {
             ImGui.TextDisabled($"送出內容：{preview}");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("以「目前所在區域」代入 {duty} 的預覽。\n真正送出時代入的是那一場副本的名字。");
+                TcUi.Tooltip("以「目前所在區域」代入 {duty} 的預覽。\n真正送出時代入的是那一場副本的名字。");
         }
     }
 

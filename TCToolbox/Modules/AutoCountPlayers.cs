@@ -803,7 +803,7 @@ public sealed class AutoCountPlayers : TcModule
                     // Selectable 是 SpanAllColumns，所以停在職業圖示上也會走這條——
                     // 職業全名放在第一行，圖示看不懂時滑過去就有答案。
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(p.Job + "\n" +
+                        TcUi.Tooltip(p.Job + "\n" +
                                          (watched ? "偵測規則命中｜點擊選取為目標" : "點擊選取為目標"));
 
                     ImGui.TableNextColumn();
@@ -907,7 +907,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("啟用此規則");
+            TcUi.Tooltip("啟用此規則");
 
         ImGui.SameLine();
         ImGui.TextUnformatted($"規則 {index + 1}");
@@ -926,7 +926,7 @@ public sealed class AutoCountPlayers : TcModule
         if (!multi) ImGui.EndDisabled();
         // 一個條件都沒有時不顯示：「只有一個條件在作用」不成立，下面已印出「條件：無」。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && (multi || HasActiveCondition(rule)))
-            ImGui.SetTooltip(multi
+            TcUi.Tooltip(multi
                 ? "多個條件之間怎麼合併。\n「任一」＝警報語意，寧可多響；「全部」＝用來收斂範圍。"
                 : "只有一個條件在作用，兩種合併方式結果相同。");
 
@@ -992,7 +992,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("比對「名稱@伺服器」而非只有名稱");
+            TcUi.Tooltip("比對「名稱@伺服器」而非只有名稱");
 
         if (rule.MatchName && rule.UseRegex && !string.IsNullOrWhiteSpace(rule.Pattern))
         {
@@ -1015,7 +1015,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("比對玩家頭上／名字旁的線上狀態（遊戲管理員、指導者、角色扮演中…）。\n" +
+            TcUi.Tooltip("比對玩家頭上／名字旁的線上狀態（遊戲管理員、指導者、角色扮演中…）。\n" +
                              "這是名字比對之外最可靠的一條軸：名字可以取成任何樣子，狀態不行。");
 
         ImGui.SameLine();
@@ -1052,7 +1052,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"一鍵勾起線上狀態條件並選入 {DescribeOnlineStatuses(GameMasterStatusIds)}。\n" +
                 "台服這兩列的名稱都是「遊戲管理員」，兩個都要收才不會漏。\n" +
                 "既有的名稱條件不會被動到——兩個條件會一起生效。");
@@ -1068,7 +1068,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("比對名字後面那個公會簡稱。\n沒有公會的玩家是空字串。");
+            TcUi.Tooltip("比對名字後面那個公會簡稱。\n沒有公會的玩家是空字串。");
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(UiScale.Px(180f));
@@ -1108,7 +1108,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("玩家與自己的直線距離小於等於設定值即命中。\n" +
+            TcUi.Tooltip("玩家與自己的直線距離小於等於設定值即命中。\n" +
                              "⚠️ 單獨啟用時，任何走近的玩家都會觸發——多半要搭配「所有條件都命中」使用。");
 
         ImGui.SameLine();
@@ -1132,7 +1132,7 @@ public sealed class AutoCountPlayers : TcModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("命中時執行的指令，每行一個，須以 / 開頭。\n例：/snd run 巨集名\n　　/echo 偵測到 {name} @ {world}（{status}）");
+            TcUi.Tooltip("命中時執行的指令，每行一個，須以 / 開頭。\n例：/snd run 巨集名\n　　/echo 偵測到 {name} @ {world}（{status}）");
 
         var notify = rule.NotifyChat;
         if (ImGui.Checkbox("聊天欄通知", ref notify))
@@ -1149,7 +1149,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "命中時請「塔塔露誇獎」插件用語音念一句（情境「玩家警示」）。\n" +
                 "沒安裝那個插件、它的總開關關著、或「玩家警示」情境還沒合成語音時，這裡不做任何事。\n" +
                 "出聲時機與這條規則完全相同，冷卻也共用下面的設定。");
@@ -1163,7 +1163,7 @@ public sealed class AutoCountPlayers : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("同一位玩家在這條規則上再次觸發的最短間隔。\n每條規則各自獨立計算，不與其他規則共用。");
+            TcUi.Tooltip("同一位玩家在這條規則上再次觸發的最短間隔。\n每條規則各自獨立計算，不與其他規則共用。");
 
         if (IsEnabled && rule.Enabled && HasActiveCondition(rule))
         {
@@ -1179,7 +1179,7 @@ public sealed class AutoCountPlayers : TcModule
                                   (string.IsNullOrEmpty(p.CompanyTag) ? "" : $"　«{p.CompanyTag}»"));
                 if (matched.Count > 30)
                     sb.AppendLine($"…等共 {matched.Count} 人");
-                ImGui.SetTooltip(sb.ToString().TrimEnd('\n'));
+                TcUi.Tooltip(sb.ToString().TrimEnd('\n'));
             }
         }
     }

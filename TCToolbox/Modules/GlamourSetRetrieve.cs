@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -286,7 +287,7 @@ public sealed class GlamourSetRetrieve : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("關閉後，只要組合裡有任何一件在投影台就會取出（會拆散不完整的組合）。");
+            TcUi.Tooltip("關閉後，只要組合裡有任何一件在投影台就會取出（會拆散不完整的組合）。");
 
         var skipDyed = Config.SkipDyedItems;
         if (ImGui.Checkbox("跳過已染色的幻影", ref skipDyed))
@@ -297,7 +298,7 @@ public sealed class GlamourSetRetrieve : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("預設開啟：已染色的通常是特地調過的外觀，不要被整組取出帶走。");
+            TcUi.Tooltip("預設開啟：已染色的通常是特地調過的外觀，不要被整組取出帶走。");
 
         ImGui.Spacing();
 

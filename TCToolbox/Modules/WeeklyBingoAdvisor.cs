@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -561,7 +562,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("印花會全部取下來隨機重貼，所以結果與現在貼在哪裡無關，"
+            TcUi.Tooltip("印花會全部取下來隨機重貼，所以結果與現在貼在哪裡無關，"
                              + "等於回到「隨機 9 格」的期望值。");
 
         if (!blocked) return;
@@ -687,7 +688,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor : TcModule
         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 1f);
         try
         {
-            ImGui.SetTooltip(text);
+            TcUi.Tooltip(text);
         }
         finally
         {

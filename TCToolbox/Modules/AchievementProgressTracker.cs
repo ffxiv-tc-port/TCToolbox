@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using TCToolbox.Core;
 using AchievementSheet = Lumina.Excel.Sheets.Achievement;
 using GameAchievement = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -381,7 +382,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
         {
             ImGui.TextDisabled("?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("這一筆從來沒有查詢過，所以進度是不知道，不是 0。按右邊的「重新整理」查一次。");
+                TcUi.Tooltip("這一筆從來沒有查詢過，所以進度是不知道，不是 0。按右邊的「重新整理」查一次。");
             return;
         }
 
@@ -391,7 +392,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
         {
             ImGui.TextDisabled($"{entry.Current} / ?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"伺服器沒有回報目標值。\n上次更新：{updated:yyyy-MM-dd HH:mm}");
+                TcUi.Tooltip($"伺服器沒有回報目標值。\n上次更新：{updated:yyyy-MM-dd HH:mm}");
             return;
         }
 
@@ -403,7 +404,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
             ImGui.Text($"{entry.Current} / {entry.Max}（{ratio * 100f:F1}%）");
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"上次更新：{updated:yyyy-MM-dd HH:mm}\n進度只在按下重新整理時才會向伺服器查詢。");
+            TcUi.Tooltip($"上次更新：{updated:yyyy-MM-dd HH:mm}\n進度只在按下重新整理時才會向伺服器查詢。");
     }
 
     private void DrawOptions()
@@ -424,7 +425,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("伺服器對成就進度查詢的速率限制未知，這個間隔刻意留得保守。");
+            TcUi.Tooltip("伺服器對成就進度查詢的速率限制未知，這個間隔刻意留得保守。");
 
         ImGui.SetNextItemWidth(UiScale.Px(160f));
         var timeout = Config.ResponseTimeoutMs;

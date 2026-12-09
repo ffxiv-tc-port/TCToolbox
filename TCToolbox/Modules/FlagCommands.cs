@@ -5,6 +5,7 @@ using Dalamud.Game.Command;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -418,7 +419,7 @@ public sealed unsafe class FlagCommands : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("在還沒解鎖飛行的區域開這個，vnavmesh 會算不出路徑，\n表現是「指令下了沒反應」。");
+            TcUi.Tooltip("在還沒解鎖飛行的區域開這個，vnavmesh 會算不出路徑，\n表現是「指令下了沒反應」。");
 
         ImGui.Separator();
 

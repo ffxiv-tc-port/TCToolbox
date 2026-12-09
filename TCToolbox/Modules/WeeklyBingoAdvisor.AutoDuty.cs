@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using TCToolbox.Core;
 using static TCToolbox.Core.BingoAutoDutyRules;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -627,7 +628,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(AutoDutyConfigTooltip);
+            TcUi.Tooltip(AutoDutyConfigTooltip);
 
         using (ImRaii.PushIndent())
         {
@@ -645,7 +646,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
             }
 
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("只影響「下一個印花貼哪一格」：連線機率一樣時，只差貼印花的排最前，其次能用 AutoDuty 掛機的，"
+                TcUi.Tooltip("只影響「下一個印花貼哪一格」：連線機率一樣時，只差貼印花的排最前，其次能用 AutoDuty 掛機的，"
                                  + "要排真人的（24 人副本最後）排後面。\n要先打開上面的「用 AutoDuty 跑這格」才有分類可用。");
         }
     }
@@ -684,7 +685,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
         {
             ImGui.TextDisabled("?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("還沒向 AutoDuty 問過這一格（一秒內會更新）。");
+                TcUi.Tooltip("還沒向 AutoDuty 問過這一格（一秒內會更新）。");
             return;
         }
 
@@ -731,7 +732,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
         var help = method == RunMethod.Unsync ? UnsyncRunTooltip : SupportRunTooltip;
         var what = $"請 AutoDuty 用{MethodName(method)}跑「{state.Name}」一輪。";
         var note = fromBand ? $"\n{state.PickNote}" : string.Empty;
-        ImGui.SetTooltip(state.Blocker.Length > 0
+        TcUi.Tooltip(state.Blocker.Length > 0
             ? $"現在不能開跑「{state.Name}」：{state.Blocker}。{note}"
             : runWatch != null
                 ? $"上一趟還在等它進入排隊或副本。{note}"
@@ -758,7 +759,7 @@ public sealed unsafe partial class WeeklyBingoAdvisor
         var why = state.Unsync.Reason == state.Support.Reason
             ? state.Unsync.Reason
             : $"解除限制：{state.Unsync.Reason}\n劇情輔助器：{state.Support.Reason}";
-        ImGui.SetTooltip(state.Afk switch
+        TcUi.Tooltip(state.Afk switch
         {
             AfkClass.Both or AfkClass.Support or AfkClass.Unsync => $"這一格能用 AutoDuty 掛機，但現在沒有按鈕。\n{why}",
             AfkClass.NeedsPlayers or AfkClass.NeedsPlayers24 => $"AutoDuty 跑不了這一格，要用任務搜尋器和路人排。\n{why}",

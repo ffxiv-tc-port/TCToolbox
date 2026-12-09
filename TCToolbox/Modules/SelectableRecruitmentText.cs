@@ -8,6 +8,7 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Memory;
 using Dalamud.Utility;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -141,7 +142,7 @@ public sealed unsafe class SelectableRecruitmentText : TcModule
                         Util.OpenLink(url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? url : "http://" + url);
 
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("用預設瀏覽器開啟");
+                        TcUi.Tooltip("用預設瀏覽器開啟");
                 }
             }
         }

@@ -5,6 +5,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -309,7 +310,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
                 Press(window, "全停", DockAction.StopAll);
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(StopAllTooltip);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(StopAllTooltip);
     }
 
     /// <summary>畫一顆停用時也看得到原因的按鈕；回傳「這一幀被按下而且可以按」。</summary>
@@ -324,7 +325,7 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             var text = blocker == null ? tooltip : $"{tooltip}\n現在不能按：{blocker}";
-            if (text.Length > 0) ImGui.SetTooltip(text);
+            if (text.Length > 0) TcUi.Tooltip(text);
         }
 
         return clicked && blocker == null;

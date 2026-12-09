@@ -10,6 +10,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -790,7 +791,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("持有量達到上限的這個百分比時，就在伺服器資訊列亮警告。");
+            TcUi.Tooltip("持有量達到上限的這個百分比時，就在伺服器資訊列亮警告。");
 
         var notify = Config.NotifyInChat;
         if (ImGui.Checkbox("跨過門檻時在聊天欄提醒一次##currencyCapNotify", ref notify))
@@ -800,7 +801,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("只在「剛跨過門檻」的那一次印一則，不會持續洗版；換區域、切換角色再切回來也不會重複提醒。\n掉回門檻以下再超過時會再提醒一次。");
+            TcUi.Tooltip("只在「剛跨過門檻」的那一次印一則，不會持續洗版；換區域、切換角色再切回來也不會重複提醒。\n掉回門檻以下再超過時會再提醒一次。");
 
         var weekly = Config.WatchWeeklyTomestone;
         if (ImGui.Checkbox("同時監看神典石的每週取得上限##currencyCapWeekly", ref weekly))
@@ -819,7 +820,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "AutoRetainer 會在角色登入期間（例如登出時）記下軍票數量；這裡列出其他角色最後一次記下的值與時間。\n" +
                 "從沒在 AutoRetainer 的記錄下登入過的角色顯示「?」，不會顯示成 0。\n" +
                 "快滿的判準與上面的門檻相同；有的話資訊列會亮，數字寫成「目前角色+其他角色」。\n" +
@@ -833,7 +834,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "開啟 InventoryTools 的「貨幣兌換價值排行」：選一種貨幣，看能換的東西每 1 單位值多少 Gil。\n" +
                     "清單預設把最滿的貨幣排在最前面；視窗已開著時再按一次會關閉。\n" +
                     "資訊列警示左鍵、聊天提醒尾端的連結也能開。InventoryTools 沒載入時不顯示這顆按鈕。");
@@ -959,13 +960,13 @@ public sealed unsafe class CurrencyCapAlert : TcModule
                 case AutoRetainerIpc.SealsState.NotInGrandCompany:
                     ImGui.TextDisabled("—");
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("這個角色沒有加入大國防聯軍。");
+                        TcUi.Tooltip("這個角色沒有加入大國防聯軍。");
                     break;
 
                 default:
                     ImGui.TextDisabled("?");
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("AutoRetainer 還沒記錄到這個角色的軍票：\n用 AutoRetainer 登入一次該角色之後才會有。");
+                        TcUi.Tooltip("AutoRetainer 還沒記錄到這個角色的軍票：\n用 AutoRetainer 登入一次該角色之後才會有。");
                     break;
             }
 
@@ -974,7 +975,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
             {
                 ImGui.TextDisabled(FormatAge(at));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(at.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+                    TcUi.Tooltip(at.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
             }
             else
             {
@@ -989,7 +990,7 @@ public sealed unsafe class CurrencyCapAlert : TcModule
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         $"請 AutoRetainer 切換到「{s.Name}@{s.World}」（會登出目前角色）。\n" +
                         "戰鬥中、副本中、事件中、不在原伺服器，或 AutoRetainer 正在忙時不會切換。");
                 }

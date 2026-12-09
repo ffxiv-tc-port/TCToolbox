@@ -11,6 +11,7 @@ using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using TCToolbox.Core;
 using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -639,7 +640,7 @@ public sealed class PluginConfigBackup : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("熱鍵列、巨集、按鍵、介面配置、角色設定等（遊戲設定資料夾根目錄與每個 FFXIV_CHR 資料夾裡的 .cfg、.dat）。\n" +
+            TcUi.Tooltip("熱鍵列、巨集、按鍵、介面配置、角色設定等（遊戲設定資料夾根目錄與每個 FFXIV_CHR 資料夾裡的 .cfg、.dat）。\n" +
                              "只讀、不鎖檔；讀的同時遊戲正在寫的檔這次不收。截圖與聊天記錄不備份。\n" +
                              "保留份數與上面的插件設定共用。");
         if (!on) return;
@@ -679,7 +680,7 @@ public sealed class PluginConfigBackup : TcModule
         {
             ImGui.TextDisabled($"這次略過 {scan.Manifest.Skipped.Count} 個檔");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(string.Join("\n", scan.Manifest.Skipped.Take(20).Select(x => $"{x.Path}：{x.Reason}")));
+                TcUi.Tooltip(string.Join("\n", scan.Manifest.Skipped.Take(20).Select(x => $"{x.Path}：{x.Reason}")));
         }
 
         HelpText.Fold(
@@ -739,7 +740,7 @@ public sealed class PluginConfigBackup : TcModule
     private void DrawStatus(ConfigBackupEngine eng)
     {
         ImGui.TextUnformatted($"備份位置：{BackupDirDisplay}");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(eng.BackupDir);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(eng.BackupDir);
         ImGui.SameLine();
         if (ImGui.SmallButton("開啟資料夾##cfgbakOpen"))
         {
@@ -780,7 +781,7 @@ public sealed class PluginConfigBackup : TcModule
             {
                 ImGui.TextUnformatted($"這次{(scan.WroteBackup ? "備份" : "檢查")}遮蔽了 {masked.Count} 個檔的金鑰（滑過看是哪些）");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(string.Join("\n", masked.Select(x => $"{x.Path}：鍵「{string.Join("、", x.MaskedKeys!)}」"))
+                    TcUi.Tooltip(string.Join("\n", masked.Select(x => $"{x.Path}：鍵「{string.Join("、", x.MaskedKeys!)}」"))
                                      + "\n\n" + SecretExclusionHelp);
             }
 
@@ -789,7 +790,7 @@ public sealed class PluginConfigBackup : TcModule
             {
                 ImGui.TextColored(WarnColor, $"這次有 {secrets.Count} 個含明文金鑰的設定檔無法只拿掉金鑰，整檔沒收（滑過看是哪些）");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(string.Join("\n", secrets.Select(x => $"{x.Path}：鍵「{x.Key}」")) + "\n\n" + SecretExclusionHelp);
+                    TcUi.Tooltip(string.Join("\n", secrets.Select(x => $"{x.Path}：鍵「{x.Key}」")) + "\n\n" + SecretExclusionHelp);
             }
         }
 
@@ -797,7 +798,7 @@ public sealed class PluginConfigBackup : TcModule
         {
             ImGui.TextDisabled($"目前保留 {rotation.Kept} 份，共 {FormatBytes(rotation.TotalBytes)}。");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(rotation.PinnedZip != null
+                TcUi.Tooltip(rotation.PinnedZip != null
                     ? $"最新一份沒有問題的備份（{rotation.PinnedZip}）永遠不會被輪替刪掉。"
                     : "還沒有任何一份「沒有問題」的備份；目前的備份都照一般規則輪替。");
         }
@@ -827,7 +828,7 @@ public sealed class PluginConfigBackup : TcModule
         {
             ImGui.TextColored(OkColor, $"已檢查 {scan.Manifest.Files.Count} 個檔，沒有發現受損或被重置的設定。");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"檢查時間：{FormatLocal(scan.FinishedUtc)}");
+                TcUi.Tooltip($"檢查時間：{FormatLocal(scan.FinishedUtc)}");
             return;
         }
 
@@ -877,7 +878,7 @@ public sealed class PluginConfigBackup : TcModule
                     {
                         ImGui.TextColored(WarnColor, "遮蔽版（金鑰是空的）");
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip($"這份備份存進去前拿掉了：{string.Join("、", mk)}。\n{MaskedRestoreNote}\n其他設定是完整的。");
+                            TcUi.Tooltip($"這份備份存進去前拿掉了：{string.Join("、", mk)}。\n{MaskedRestoreNote}\n其他設定是完整的。");
                     }
                 }
                 else ImGui.TextDisabled("沒有");
@@ -897,7 +898,7 @@ public sealed class PluginConfigBackup : TcModule
                 }
 
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip("不再對這個檔的現狀提醒，直到它再被修改。之後的備份也會把它當成完好。");
+                    TcUi.Tooltip("不再對這個檔的現狀提醒，直到它再被修改。之後的備份也會把它當成完好。");
 
                 if (blocker != null)
                 {
@@ -994,7 +995,7 @@ public sealed class PluginConfigBackup : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("輪替在每次備份後進行。另外，最新一份沒有問題的備份永遠不刪。");
+            TcUi.Tooltip("輪替在每次備份後進行。另外，最新一份沒有問題的備份永遠不刪。");
     }
 
     private void DrawExclusions()
@@ -1013,7 +1014,7 @@ public sealed class PluginConfigBackup : TcModule
                 var size = total == null ? "?" : total.Files == 0 ? "本次沒有" : $"{total.Files} 個檔 {FormatBytes(total.Bytes)}";
                 ImGui.BulletText($"{rule.Pattern}：{rule.Reason}（{size}）");
                 if (rule.Pattern == ConfigBackupEngine.SecretPattern && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(SecretExclusionHelp);
+                    TcUi.Tooltip(SecretExclusionHelp);
             }
 
             if (manifest != null && manifest.MaskedFiles.Any())

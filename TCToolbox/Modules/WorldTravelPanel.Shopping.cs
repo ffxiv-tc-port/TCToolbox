@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -218,7 +219,7 @@ public sealed partial class WorldTravelPanel
         ImGui.TextDisabled("(Artisan 製作清單 · 純顯示)");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "列出 Artisan 製作清單還缺、而且 Artisan 算出「最佳購買世界」就是你現在這個 World 的材料。\n"
                 + "價格只用 Artisan 已經有的：開著的清單編輯器材料表，或它最近查過的 Universalis 快取。\n"
                 + "這一段不會查價、不會採購、不會換世界；換 World 或按「重新整理」時重讀一次。");
@@ -230,7 +231,7 @@ public sealed partial class WorldTravelPanel
         if (shoppingReadAt != 0 && ImGui.IsItemHovered())
         {
             var age = (Environment.TickCount64 - shoppingReadAt) / 1000;
-            ImGui.SetTooltip(age < 60 ? $"{age} 秒前讀的。" : $"{age / 60} 分鐘前讀的。");
+            TcUi.Tooltip(age < 60 ? $"{age} 秒前讀的。" : $"{age / 60} 分鐘前讀的。");
         }
 
         if (currentWorldId == 0)
@@ -272,7 +273,7 @@ public sealed partial class WorldTravelPanel
         if (shoppingUnknownText.Length > 0)
         {
             ImGui.TextColored(PriceUnknownColor, shoppingUnknownText);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(shoppingUnknownTooltip);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(shoppingUnknownTooltip);
         }
 
         if (shoppingSkippedText.Length > 0) ImGui.TextDisabled(shoppingSkippedText);
@@ -310,12 +311,12 @@ public sealed partial class WorldTravelPanel
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(row.RemainingText);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(row.CountTooltip);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(row.CountTooltip);
 
             ImGui.TableNextColumn();
             if (row.PriceDim) ImGui.TextColored(PriceUnknownColor, row.PriceText);
             else ImGui.TextUnformatted(row.PriceText);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(row.PriceTooltip);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(row.PriceTooltip);
 
             ImGui.TableNextColumn();
             if (ImGui.SmallButton(row.ButtonLabel))
@@ -326,7 +327,7 @@ public sealed partial class WorldTravelPanel
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "把道具名複製到剪貼簿；市場佈告板的搜尋視窗開著時也會直接填進搜尋欄。\n"
                     + "只填字、不按搜尋、不查價、不買。");
             }

@@ -12,6 +12,7 @@ using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using CsUIState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -733,7 +734,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         {
             ImGui.TextUnformatted($"幻卡列表：{recordedWord} {albumPopCount} 張");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "這個數字是從遊戲的收錄位元遮罩自己算出來的，而且已經和遊戲回報的收錄總數對上"
                     + $"（{albumPopCount} vs {albumReportedCount}）。\n"
                     + "兩者一致才代表本插件讀的是正確的欄位，下面那份清單的「已收錄／未收錄」才可信。");
@@ -743,7 +744,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         ImGui.TextColored(new Vector4(1f, 0.65f, 0.25f, 1f),
             "幻卡列表收錄狀態未知——下面每一張都畫「?」");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"自我校驗沒過：位元遮罩算出 {albumPopCount} 張、遊戲回報 {albumReportedCount} 張。\n"
                 + "剛登入還沒讀到資料時會短暫是這個狀態，過幾秒再看。\n"
                 + "一直是這樣的話，代表台服這一版的結構位置和插件用的對不上——"
@@ -837,7 +838,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
                     ? "幻卡列表已經收錄過，所以這幾張是多的，可以回收"
                     : "幻卡列表還沒收錄——**先用掉它**，回收掉就沒有了";
 
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"{state}\n"
                 + $"卡片編號 {card.CardId}、道具編號 {card.ItemId}\n"
                 + $"位置：{card.Container}#{card.Slot}\n"
@@ -869,7 +870,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
             var remainingText = TryReadRemaining(out var remaining) ? remaining.ToString() : "?";
             ImGui.TextUnformatted($"「{title}」視窗開著；遊戲回報還可回收 {remainingText} 張");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "「?」代表讀不到那個數字（台服的欄位排列沒有離線驗證過），不是 0。\n"
                     + "這個數字只拿來顯示，不會影響按鈕能不能按——真正說了算的是遊戲自己的確認框。");
         }
@@ -883,7 +884,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         // ⚠️ 停用中的項目預設不回報 hover，要 AllowWhenDisabled 才問得到——
         //    而「為什麼這顆按不下去」正是按鈕停用時最需要看到的說明。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "對回收視窗上目前選定的那一張送出回收，然後停下來。\n"
                 + "接著跳出來的是遊戲自己的確認框（可以選數量），**由你自己按下「回收」才會真的回收**。\n"
                 + "本模組不會替你按，也不會自己回收下一張——要下一張請再按一次這顆按鈕。\n"
@@ -914,7 +915,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把回收視窗現在的內部值寫進 Dalamud 記錄（Information 級）。\n"
                 + "「按了沒反應」要回報時附上這段，才有辦法知道台服的欄位排列是什麼樣子。");
 
@@ -951,7 +952,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
 
         ImGui.TextDisabled("偵測到 YesAlready 正在運作");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "YesAlready 的 Bothers 分頁裡有一項「ShopCardDialog」（預設是關的），"
                 + "勾起來之後它會把回收數量拉到上限並自動按下確認。\n"
                 + "本模組不會去動它，但那等於這裡刻意保留的那層人工確認消失了——"
@@ -968,7 +969,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("還沒收錄的卡應該拿去用掉而不是回收，所以預設不列。打開只是方便你看看手上有什麼。");
+            TcUi.Tooltip("還沒收錄的卡應該拿去用掉而不是回收，所以預設不列。打開只是方便你看看手上有什麼。");
 
         HelpText.Fold("回收得到的金碟幣超過持有上限的部分不會入帳（遊戲自己的規則）。");
     }

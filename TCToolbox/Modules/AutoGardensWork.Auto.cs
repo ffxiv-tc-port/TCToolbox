@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Memory;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -748,7 +749,7 @@ public sealed unsafe partial class AutoGardensWork
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "被它擋到的那幾格會被跳過（例如「空地壟，但沒有可用的種子或土壤」）。\n"
                 + "只列出目前策略真的會用到的東西：設成不施肥就不會提肥料，\n"
                 + "沒有任何一條策略要重種也不會提種子與土壤。");
@@ -808,7 +809,7 @@ public sealed unsafe partial class AutoGardensWork
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "對附近每一格園圃各互動一次，從遊戲自己顯示的那句話讀出狀態，\n" +
                 "再依策略決定收穫／護理／施肥／處理／播種，最後把該重種的種回去。\n" +
                 "策略預設是保守的：非目標作物跳過、不施肥、枯萎不動。");
@@ -893,7 +894,7 @@ public sealed unsafe partial class AutoGardensWork
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("一座 3×8 的庭院會刷 24 行；記錄一律會寫，不受這格影響。");
+                TcUi.Tooltip("一座 3×8 的庭院會刷 24 行；記錄一律會寫，不受這格影響。");
 
             var announceShortage = Config.AnnounceMaterialShortage;
             if (ImGui.Checkbox("缺材料時在聊天視窗提醒一次", ref announceShortage))
@@ -904,7 +905,7 @@ public sealed unsafe partial class AutoGardensWork
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "只在「缺的東西變了」的時候送一則，而且兩則之間至少隔 5 分鐘 ——\n"
                     + "不是每一輪都送（這個迴圈預設每 60 秒跑一次）。\n"
                     + "關掉的話缺料仍然看得到：模組列上與上面那一行都照樣顯示。");
@@ -940,7 +941,7 @@ public sealed unsafe partial class AutoGardensWork
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "打開之後，只要你人站在自家（或有權限的）園圃／花盆旁邊，模組就會自己\n" +
                 "每隔一段時間跑一輪上面那個「自動整理」，用的是同一套策略。\n" +
                 "\n" +
@@ -965,7 +966,7 @@ public sealed unsafe partial class AutoGardensWork
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "從「上一輪跑完」那一刻起算，不是從開始起算。\n" +
                 $"下限 {AutoLoopMinSeconds} 秒：一輪本身就要幾十秒，設得比它短等於永遠有一輪在跑。\n" +
                 "作物的成熟是以小時計的，這個值不必調小。");
@@ -991,7 +992,7 @@ public sealed unsafe partial class AutoGardensWork
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "打開之後，批次處理時會自己走到下一格園圃旁邊，不必你一格一格走過去。\n" +
                 "\n" +
                 "只在目前這張圖裡走：不傳送、不跨區、不上坐騎（一律地面路線）。\n" +
@@ -1082,7 +1083,7 @@ public sealed unsafe partial class AutoGardensWork
         ImGui.SetNextItemWidth(UiScale.Px(280f));
         var open = ImGui.BeginCombo($"{label}##gardenPolicy", labels[current]);
 
-        if (tooltip != null && ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+        if (tooltip != null && ImGui.IsItemHovered()) TcUi.Tooltip(tooltip);
         if (!open) return;
 
         for (var i = 0; i < labels.Length; i++)

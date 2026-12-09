@@ -10,6 +10,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -590,7 +591,7 @@ public sealed class QuestionableStepOnMappy : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "需要 Mappy。標記來源是 " + MarkerSource + "，可以在 Mappy 的設定裡單獨關掉。\n"
                 + "有些步驟本來就沒有座標（切換職業、等你手動繼續…），那時候地圖上不會有標記。");
         }
@@ -604,7 +605,7 @@ public sealed class QuestionableStepOnMappy : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("沒在跑任務的時候整格藏起來，不會一直佔著資訊列的位置。");
+            TcUi.Tooltip("沒在跑任務的時候整格藏起來，不會一直佔著資訊列的位置。");
 
         if (!ImGui.CollapsingHeader("圖示###questionableStepIcon")) return;
 
@@ -687,7 +688,7 @@ public sealed class QuestionableStepOnMappy : TcModule
         sb.Append('\n').Append("地圖標記：").Append(lastMarkerPlaced ? "已放上" : "未放上");
         sb.Append('\n').Append("標記來源：").Append(MarkerSource).Append("（可在 Mappy 的設定裡單獨關掉）");
 
-        ImGui.SetTooltip(sb.ToString());
+        TcUi.Tooltip(sb.ToString());
     }
 
     /// <summary>橘字：橘色代表「有事」，與模組列上的 <see cref="ModuleNoticeLevel.Warning"/> 同一個語氣。</summary>
@@ -710,7 +711,7 @@ public sealed class QuestionableStepOnMappy : TcModule
         {
             ImGui.TextColored(ConflictColor, "兩個自動化同時開著：AR 換角會中斷任務，而且不會自動接回");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(QuestAutomationConflict.Tooltip(conflict));
+                TcUi.Tooltip(QuestAutomationConflict.Tooltip(conflict));
 
             ImGui.Spacing();
             return;
@@ -720,7 +721,7 @@ public sealed class QuestionableStepOnMappy : TcModule
 
         ImGui.TextDisabled("？ Questionable 在跑，但問不到 AutoRetainer 的多角色模式");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(QuestAutomationConflict.Tooltip(conflict));
+            TcUi.Tooltip(QuestAutomationConflict.Tooltip(conflict));
 
         ImGui.Spacing();
     }

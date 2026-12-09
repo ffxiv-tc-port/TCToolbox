@@ -12,6 +12,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -699,7 +700,7 @@ public sealed unsafe class CharacterOverview : TcModule
             : $"共 {rows.Count} 個角色；還沒向 AutoRetainer 問到計時資料。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "視窗開著時每 30 秒向 AutoRetainer 問一次；分隊狀態在角色登入時讀遊戲記下，別的角色用上次登入時的值。\n" +
                 "滑鼠移到每一格上看細節；「?」＝不知道，原因也在滑鼠提示裡。");
         }
@@ -751,7 +752,7 @@ public sealed unsafe class CharacterOverview : TcModule
                 ImGui.PushID(i);
                 ImGui.TableHeader(Columns[i].Name);
                 ImGui.PopID();
-                if (Columns[i].Tip.Length > 0 && ImGui.IsItemHovered()) ImGui.SetTooltip(Columns[i].Tip);
+                if (Columns[i].Tip.Length > 0 && ImGui.IsItemHovered()) TcUi.Tooltip(Columns[i].Tip);
             }
 
             foreach (var row in rows)
@@ -791,7 +792,7 @@ public sealed unsafe class CharacterOverview : TcModule
             default: ImGui.TextUnformatted(cell.Text); break;
         }
 
-        if (cell.Tip.Length > 0 && ImGui.IsItemHovered()) ImGui.SetTooltip(cell.Tip);
+        if (cell.Tip.Length > 0 && ImGui.IsItemHovered()) TcUi.Tooltip(cell.Tip);
     }
 
     private void DrawSwitchButton(Row row)
@@ -809,7 +810,7 @@ public sealed unsafe class CharacterOverview : TcModule
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             const string what = "請 AutoRetainer 切換到這個角色（會登出目前角色），與 /tcswitch 相同。";
-            ImGui.SetTooltip(reason == null ? what : $"現在不能按：{reason}\n\n{what}");
+            TcUi.Tooltip(reason == null ? what : $"現在不能按：{reason}\n\n{what}");
         }
 
         if (clicked && reason == null) pendingSwitch = row.FullName;
@@ -836,7 +837,7 @@ public sealed unsafe class CharacterOverview : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "每個角色的分隊歸隊、訓練結束時間一到，在聊天欄提醒一行（只提醒，不會做任何事）。\n" +
                 "時間來自這個角色上次登入時讀到的分隊狀態，或「國防聯軍分隊」模組記下的派遣紀錄。\n" +
                 "只提醒開啟之後才到的時間；遊戲關著時到期的不會補提醒。");
@@ -853,7 +854,7 @@ public sealed unsafe class CharacterOverview : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("需要另外安裝並開啟「塔塔露誇獎」插件；沒裝時只印聊天。");
+            TcUi.Tooltip("需要另外安裝並開啟「塔塔露誇獎」插件；沒裝時只印聊天。");
     }
 
     #endregion

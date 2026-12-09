@@ -425,7 +425,7 @@ public sealed unsafe partial class AutoFCWSDeliver
         ImGui.TextUnformatted(projectHeader);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "已經扣掉做完的階段，以及這個階段已經交出去的組數。\n" +
                 "「身上」只算背包（含優質品），不含僱員與陸行鳥鞍囊。");
         }
@@ -450,7 +450,7 @@ public sealed unsafe partial class AutoFCWSDeliver
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"把整件專案還缺的素材加進 AllaganTools 的製作清單「{ShortfallCraftListName}」。只加清單，不製作、不買東西。\n" +
                 "和上面「這個階段」那顆擇一使用：兩顆都按的話，同樣的素材會被加兩次。");
         }

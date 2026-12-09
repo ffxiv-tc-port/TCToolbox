@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Keys;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
 using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -300,7 +301,7 @@ public sealed unsafe class ClickToMove : TcModule
         // ⚠️ 停用中的項目預設不回報 hover，一定要 AllowWhenDisabled 才問得到——
         //    否則「按鈕灰掉又沒有說明」就是純粹的靜默失敗。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(stopReason ?? $"立刻停止移動。\n也可以直接輸入 {NavStop.Command}。");
+            TcUi.Tooltip(stopReason ?? $"立刻停止移動。\n也可以直接輸入 {NavStop.Command}。");
 
         if (stopClicked && !stopBlocked)
         {
@@ -336,7 +337,7 @@ public sealed unsafe class ClickToMove : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("在還沒解鎖飛行的區域開這個，vnavmesh 會算不出路徑，\n表現是「點了沒反應」。");
+            TcUi.Tooltip("在還沒解鎖飛行的區域開這個，vnavmesh 會算不出路徑，\n表現是「點了沒反應」。");
 
         var notify = Config.NotifyOnMove;
         if (ImGui.Checkbox("每次開始移動時在聊天欄顯示##clickToMoveNotify", ref notify))

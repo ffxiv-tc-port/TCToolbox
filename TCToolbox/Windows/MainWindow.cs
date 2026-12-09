@@ -380,7 +380,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "打編號（例 12 或 #12）直接找到那個模組，排在最前面；後面接文字比對的結果。\n"
                 + "文字比對模組的中文名稱、英文名稱、分類與說明（英文不分大小寫）。\n"
                 + "每個分頁都套用同一個搜尋字，只列出這一頁裡符合的模組。\n"
@@ -417,7 +417,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "勾起來＝每個模組的說明、以及模組設定裡的固定說明全部展開。\n"
                 + "不勾＝列上只顯示編號與名稱：滑鼠移到名稱上看說明，或點最左邊的箭頭展開單一個。\n"
                 + "這個選項會存檔；單一個展開只到這次關遊戲為止。");
@@ -611,7 +611,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(locked
+            TcUi.Tooltip(locked
                 ? "已勾視窗上方的「顯示全部說明」，說明全部展開中。"
                 : open ? "收起這個模組的說明" : "展開這個模組的說明（滑鼠移到名稱上也看得到）");
         }
@@ -632,7 +632,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(known
+            TcUi.Tooltip(known
                 ? $"固定編號 {label}：之後新增或移除模組都不會變。\n搜尋框打 {label[1..]} 或 {label} 直接找到它。"
                 : "這個模組沒有固定編號（編號表漏了或重複），細節見 Dalamud 記錄檔的 Error 行。");
         }
@@ -673,7 +673,7 @@ public sealed class MainWindow : Window
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "這個模組的分類沒有對應的分頁（沒被列進 ModuleCategoryInfo.DisplayOrder）。\n"
                     + "也就是說，除了這一頁與「全部」以外，其他分頁上都找不到它。");
             }
@@ -710,7 +710,7 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(tooltip);
+            TcUi.Tooltip(tooltip);
 
         if (clicked)
             pendingTabId = targetTabId;
@@ -764,7 +764,7 @@ public sealed class MainWindow : Window
             {
                 ImGui.TextColored(NoticeWarnColor, HotkeyConflictProbe.DescribeShort(conflict));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(HotkeyConflictProbe.DescribeLong(conflict));
+                    TcUi.Tooltip(HotkeyConflictProbe.DescribeLong(conflict));
             }
 
             return;
@@ -779,7 +779,7 @@ public sealed class MainWindow : Window
             read > 0 ? $"已檢查 {read} 條熱鍵，沒有衝突" : "沒有讀到任何插件的熱鍵綁定");
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(HotkeyConflictProbe.ScanSummary);
+            TcUi.Tooltip(HotkeyConflictProbe.ScanSummary);
     }
 
     private static Vector4 NoticeWarnColor => TcUi.ToneColor(TcTone.Warning);
@@ -812,7 +812,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(favorite
+            TcUi.Tooltip(favorite
                 ? "已加入「常用」分頁。點一下取消。\n（只影響顯示，不會停用這個模組。）"
                 : "加入「常用」分頁，之後不必在分頁之間找它。\n（只影響顯示，不會啟用這個模組。）");
         }

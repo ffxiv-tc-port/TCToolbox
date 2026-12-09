@@ -24,6 +24,7 @@ using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
 using AddonRetainerTaskAsk = FFXIVClientStructs.FFXIV.Client.UI.AddonRetainerTaskAsk;
 using AddonRetainerTaskResult = FFXIVClientStructs.FFXIV.Client.UI.AddonRetainerTaskResult;
 using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -3847,7 +3848,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "唯讀查詢 AutoRetainer 的 PluginState.IsBusy（不會叫它做任何事）。\n" +
                 "\n" +
                 "「忙碌中」＝它正在跑自己的收派循環。這時候收回探險沒有意義——\n" +
@@ -3945,7 +3946,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
             ImGui.TextColored(BadColor, $"{row.StrandedGear} 件裝備在背包未穿回");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "上一輪流程中止時，這位僱員的裝備已經卸到你的背包裡，但還沒穿回去。\n" +
                     "本模組刻意不做自動回滾——請自己把它們放回僱員身上，\n" +
                     "或是再跑一次流程（穿回去那一步會重新執行）。");
@@ -3977,7 +3978,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "遊戲訊息「僱員在探險的過程中無法更換裝備。」（LogMessage 3904）。\n" +
                     "改名前必須把裝備全部卸下，所以探險中的僱員無法處理。\n" +
                     "\n" +
@@ -3997,7 +3998,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
         ImGui.TextDisabled("裝備：？");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "僱員身上穿幾件，只有在他被傳喚出來的時候才讀得到\n" +
                 "（RetainerEquippedItems 這個容器沒開僱員視窗時根本沒載入）。\n" +
                 $"所以開始之前一律以最壞情況估算：背包至少要有 {RetainerEquipSlotCountEstimate} 格空位。");
@@ -4024,7 +4025,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "走一遍傳喚鈴：把探險已經結束的僱員逐一傳喚出來、收下探險成果，\n" +
                 "然後直接讓他返回——「重新派遣」那顆按鈕完全不碰。\n" +
                 "目的是讓僱員變成閒置，這樣才換得了裝、改得了名。\n" +
@@ -4088,7 +4089,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
             LoadNamePoolFromFile();
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"從這個檔案讀取（UTF-8，一行一名）：\n{path}");
+            TcUi.Tooltip($"從這個檔案讀取（UTF-8，一行一名）：\n{path}");
 
         ImGui.SameLine();
         if (ImGui.Button("複製檔案路徑##name-pool"))
@@ -4105,7 +4106,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把「已用」「已被占用」全部清掉，所有候選回到「未用」。\n" +
                 "⚠ 這會讓流程重新嘗試已知被占用的名字。");
         }
@@ -4345,7 +4346,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把目前這個候選標成「已被占用」並換下一個。\n" +
                 "這個狀態會存進設定，之後不會再拿它去試。\n" +
                 "\n" +
@@ -4367,7 +4368,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。改完裝之後自動走管理人選單「有什麼事？」→ 改變樣貌性格名字 → 選這位僱員 →\n" +
                 "一路按確認，並在「要使用已儲存的角色形象嗎？」按「是」保留原本的容貌，\n" +
                 "性格統一選第一項（開朗），最後填入候選名字送出。名字被占用會自動換下一個候選。\n" +
@@ -4389,7 +4390,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。探險中的僱員卸不了裝（遊戲訊息「僱員在探險的過程中無法更換裝備。」），\n" +
                 "所以改名流程碰到「探險已經結束」的僱員時，會先幫你把成果收下來、\n" +
                 "讓他閒置，再往下卸裝——「重新派遣」那顆按鈕不會碰。\n" +
@@ -4409,7 +4410,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。改名畫面（CharaMake）的僱員模式在台服完全沒有可離線查證的資料，\n" +
                 "所以這一版不自動操作它——改成在你手動改名的時候，把 addon 開關、選單文字、\n" +
                 "每一次 UI callback、以及背包／僱員裝備欄的每一格變化寫進 Dalamud 記錄\n" +
@@ -4431,7 +4432,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟：改完名之後不必按「改名完成」，本模組發現名字變了就會自己往下走。\n" +
                 "關掉的話一律等你按按鈕（按鈕永遠都在）。");
         }
@@ -4446,7 +4447,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "名字被占用時會自動換下一個候選。連續試到這個次數還是不行就停下來，\n" +
                 "免得一路把整份名單燒光。預設 5。");
         }
@@ -4461,7 +4462,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "搬移道具的函式會「同步」更新本機的容器內容，所以呼叫完立刻去看一定是成功的；\n" +
                 "伺服器若不接受，要幾秒之後才會把東西退回來。\n" +
                 "這段等待就是為了看清楚裝備到底有沒有真的離開僱員身上——\n" +

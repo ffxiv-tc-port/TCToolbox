@@ -4,6 +4,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -295,7 +296,7 @@ public sealed unsafe class LargerIMECandidates : TcModule
         ImGui.TextDisabled("1.0 倍＝完全不改，等於這個模組沒開。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "放大的是輸入框下方那塊候選清單容器（連同九個候選字、頁碼與底圖一起）。\n" +
                 "遊戲把「輸入法候選字」與「文字補完／翻譯輔助選單」畫在同一組節點上，所以兩者會一起變大。\n" +
                 "倍率調太大時清單可能超出畫面，往下調即可。\n" +

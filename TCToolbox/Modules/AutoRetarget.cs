@@ -263,7 +263,7 @@ public sealed class AutoRetarget : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("只跳過 BMR 標成「打了可能滅團」（優先度 -4 以下）的敵人；還沒跟隊伍開打的怪照選。\nBMR 沒載入或版本太舊時照舊選最近的敵人。");
+            TcUi.Tooltip("只跳過 BMR 標成「打了可能滅團」（優先度 -4 以下）的敵人；還沒跟隊伍開打的怪照選。\nBMR 沒載入或版本太舊時照舊選最近的敵人。");
         if (Config.SkipBmrForbidden && forbiddenGate.LastFailure is { } failure)
         {
             ImGui.SameLine();

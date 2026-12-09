@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using TCToolbox.Core;
 using CSGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -416,7 +417,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "深宮的銅寶箱與一般副本的寶箱是 ObjectKind.Treasure；" + Environment.NewLine
                 + "銀／金寶箱與擬態怪的箱子是 EventObj，靠遊戲自己的名稱表比對（程式碼裡沒有寫死的中文名）。"
                 + Environment.NewLine + "已經開過的箱子會變成不可選取，那一刻就會從小地圖上消失。");
@@ -432,7 +433,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("只認遊戲自己標成「風脈泉」的事件物件，不比對名字。");
+            TcUi.Tooltip("只認遊戲自己標成「風脈泉」的事件物件，不比對名字。");
 
         if (Config.ShowAetherCurrents)
         {
@@ -444,7 +445,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("預設開啟。關掉的話已經共鳴過的也會畫出來。");
+                TcUi.Tooltip("預設開啟。關掉的話已經共鳴過的也會畫出來。");
         }
 
         ImGui.SetNextItemWidth(UiScale.Px(180f));
@@ -457,7 +458,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "超出小地圖範圍的圓點會被 Mini-Mappingway 貼在小地圖邊緣，" + Environment.NewLine
                 + "所以距離放大等於「邊緣會多一圈指向用的點」。嫌吵就調小。");
         }
@@ -472,7 +473,7 @@ public sealed unsafe class NearbyOnMinimap : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "這個間隔只影響「名單」多久更新一次（新箱子多久會冒出來）。" + Environment.NewLine
                 + "圓點的位置是 Mini-Mappingway 自己每一幀重算的，跟這個值無關。");
         }
@@ -553,6 +554,6 @@ public sealed unsafe class NearbyOnMinimap : TcModule
         sb.Append('\n').Append("id 超出 32 位元而略過：").Append(lastSkippedWideId).Append(" 個");
         sb.Append('\n').Append("標記來源：").Append(ChestSource).Append('／').Append(AetherCurrentSource);
 
-        ImGui.SetTooltip(sb.ToString());
+        TcUi.Tooltip(sb.ToString());
     }
 }

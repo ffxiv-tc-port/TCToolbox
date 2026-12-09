@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -142,7 +143,7 @@ public sealed unsafe class FastContentsFinderRegister : TcModule
         }
 
         if (IsFavorite(selection) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("這個副本已經在常用清單裡了。");
+            TcUi.Tooltip("這個副本已經在常用清單裡了。");
 
         ImGui.Spacing();
     }
@@ -167,7 +168,7 @@ public sealed unsafe class FastContentsFinderRegister : TcModule
             if (ImGui.SmallButton("✕"))
                 toRemove = fav;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("從常用清單移除");
+                TcUi.Tooltip("從常用清單移除");
 
             ImGui.SameLine();
 
@@ -185,7 +186,7 @@ public sealed unsafe class FastContentsFinderRegister : TcModule
                 Open(agent, duty);
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(duty.IsRoulette
+                TcUi.Tooltip(duty.IsRoulette
                                      ? $"開啟並選取隨機任務（ContentRoulette {duty.Id}）"
                                      : $"開啟並選取副本（ContentFinderCondition {duty.Id}）");
         }

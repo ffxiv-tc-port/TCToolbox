@@ -515,7 +515,7 @@ public sealed class IconReference : TcModule
         if (ImGui.SmallButton("複製"))
             SetClipboard(entry.Identifier);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"複製識別字：{entry.Identifier}");
+            TcUi.Tooltip($"複製識別字：{entry.Identifier}");
 
         if (entry.Text.Length > 0)
         {
@@ -523,7 +523,7 @@ public sealed class IconReference : TcModule
             if (ImGui.SmallButton("字元"))
                 SetClipboard(entry.Text);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("複製字元本身（可以直接貼進聊天欄或程式碼字串）");
+                TcUi.Tooltip("複製字元本身（可以直接貼進聊天欄或程式碼字串）");
         }
 
         ImGui.SameLine();
@@ -538,7 +538,7 @@ public sealed class IconReference : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(isCurrent
+            TcUi.Tooltip(isCurrent
                                  ? "把這個圖示從資訊列收回"
                                  : "把這個圖示放到資訊列上預覽（同時間只有一格；關閉視窗會自動收回）");
         }

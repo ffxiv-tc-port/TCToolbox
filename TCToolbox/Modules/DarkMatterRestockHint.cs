@@ -9,6 +9,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -217,7 +218,7 @@ public sealed unsafe class DarkMatterRestockHint : TcModule
         if (UiHelper.BeginAboveAddon("###TCToolboxDarkMatterHint", addon))
         {
             ImGui.TextColored(new Vector4(1f, 0.85f, 0.35f, 1f), hintLine);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(hintTooltip);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(hintTooltip);
         }
 
         ImGui.End();

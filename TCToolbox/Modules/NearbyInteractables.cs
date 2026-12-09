@@ -5,6 +5,7 @@ using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -195,7 +196,7 @@ public sealed class NearbyInteractables : NearbyObjectListModule
         }
 
         if (tooltip != null && ImGui.IsItemHovered())
-            ImGui.SetTooltip(tooltip);
+            TcUi.Tooltip(tooltip);
     }
 
     protected override void DrawExtraConfig()

@@ -7,6 +7,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -321,7 +322,7 @@ public sealed unsafe class AutoCrafterGathererManual : TcModule
         ImGui.TextDisabled("採集職用生存學指南（大地之恩），製作職用工程學指南（巧手之工）。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "背包裡同時有多種時，依「改訂版 → 商用 → 軍用第二卷 → 軍用」的順序挑，用掉最高階的那一種。\n" +
                 "已經滿等的職業不會使用指南。\n" +
                 "連續 3 次失敗（狀態沒出現、或遭遊戲拒絕使用）時會自動暫停 10 分鐘，並在記錄裡寫一行原因。");

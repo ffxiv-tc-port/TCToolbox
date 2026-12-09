@@ -352,7 +352,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(LoopTooltip);
+                TcUi.Tooltip(LoopTooltip);
 
             ImGui.SameLine();
             DrawFinishCheckbox("完成並回收成品##fcwsfinish");
@@ -374,7 +374,7 @@ public sealed unsafe partial class AutoFCWSDeliver : TcModule
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         $"列出這個階段還缺、而且身上不夠的素材，勾選後一次加進 AllaganTools 的製作清單「{ShortfallCraftListName}」。"
                         + "只加清單：不會開始製作、不會去市場買東西，也不會換掉你目前選中的製作清單。"
                         + "\n下方另有整件專案（剩下所有階段）的總需求。");

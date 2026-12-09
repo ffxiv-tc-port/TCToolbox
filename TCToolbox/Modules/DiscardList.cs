@@ -9,6 +9,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -519,7 +520,7 @@ public sealed unsafe class DiscardList : TcModule
                 StartDiscarding(matches);
         }
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把上面所有符合的道具排進佇列，逐一叫出遊戲的「捨棄」確認框。\n" +
                 "每一件都要你自己在確認框上按「是」才會真的丟掉，下一件會等你回應完上一件才發起。");
 

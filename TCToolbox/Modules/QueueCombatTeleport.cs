@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -231,7 +232,7 @@ public sealed class QueueCombatTeleport : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("戰鬥剛結束時常常還在收尾（撿取、對話），留一點延遲比較不會打斷。");
+            TcUi.Tooltip("戰鬥剛結束時常常還在收尾（撿取、對話），留一點延遲比較不會打斷。");
 
         var announce = Config.AnnounceInChat;
         if (ImGui.Checkbox("在聊天欄提示排隊／傳送", ref announce))

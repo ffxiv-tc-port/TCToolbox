@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -103,7 +104,7 @@ public sealed partial class WorldTravelPanel
         ImGui.TextDisabled("(Universalis · 純顯示)");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "資料來自 Universalis 的公開市場資料，不是遊戲裡的即時查詢。\n"
                 + "台服的上傳者很少，所以「沒有資料」是常態，不代表那個世界真的沒人賣。\n"
                 + "這一段只顯示，不會自動換世界、不會掛售、不會採購。");
@@ -156,7 +157,7 @@ public sealed partial class WorldTravelPanel
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "在市場佈告板點開一件道具、看它的出售清單時，那件道具會自動填進左邊的欄位，不必按這裡。\n"
                 + "其他地方（背包、製作清單…）的道具：把滑鼠移到道具上，再按這裡。\n"
                 + "兩種都只會填編號，不會送出查詢。");
@@ -186,7 +187,7 @@ public sealed partial class WorldTravelPanel
                     : cooling
                         ? $"同一件道具 {PriceQueryCooldownMs / 1000} 秒只查一次，還要等 {Math.Max(1, (until - now + 999) / 1000)} 秒。"
                         : $"向 Universalis 問一次「{dcName}」各世界的掛單。只讀資料，不會做任何事。";
-            ImGui.SetTooltip(why);
+            TcUi.Tooltip(why);
         }
 
         if (target != 0)
@@ -384,14 +385,14 @@ public sealed partial class WorldTravelPanel
         {
             ImGui.TextColored(PriceUnknownColor, "? 沒有資料");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Universalis 從來沒有收到這個世界的這件道具資料，不代表沒人賣。");
+                TcUi.Tooltip("Universalis 從來沒有收到這個世界的這件道具資料，不代表沒人賣。");
         }
         else if (capped)
         {
             ImGui.TextColored(PriceUnknownColor, $"? 超出前 {UniversalisPrices.ListingCap} 筆");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     $"這次只看了整個資料中心最便宜的 {UniversalisPrices.ListingCap} 筆掛單，這個世界沒擠進來。\n"
                     + "也就是說它的最低價比那 100 筆都貴——找最便宜的世界時可以直接略過。");
             }
@@ -400,7 +401,7 @@ public sealed partial class WorldTravelPanel
         {
             ImGui.TextColored(PriceUnknownColor, "無掛單");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("這次看完了整個資料中心的掛單，這個世界確實沒有人在賣。");
+                TcUi.Tooltip("這次看完了整個資料中心的掛單，這個世界確實沒有人在賣。");
         }
     }
 

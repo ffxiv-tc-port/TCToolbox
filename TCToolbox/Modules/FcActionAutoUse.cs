@@ -17,6 +17,7 @@ using TCToolbox.Core;
 using BattleChara = FFXIVClientStructs.FFXIV.Client.Game.Character.BattleChara;
 using GameControl = FFXIVClientStructs.FFXIV.Client.Game.Control.Control;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -1226,7 +1227,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("對目前角色勾選、但身上還沒有的特效，從公會庫存裡使用一次。\n" +
+            TcUi.Tooltip("對目前角色勾選、但身上還沒有的特效，從公會庫存裡使用一次。\n" +
                              "AutoRetainer 正在作業或多角色模式開著時不會動作。");
 
         ImGui.SameLine();
@@ -1236,7 +1237,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         if (lastRejection.Length > 0)
         {
             ImGui.TextDisabled($"上次被遊戲拒絕：{lastRejection}");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(lastRejectionDetail);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(lastRejectionDetail);
         }
 
         DrawUpkeepSettings();
@@ -1249,12 +1250,12 @@ public sealed unsafe class FcActionAutoUse : TcModule
         {
             ImGui.TextColored(new System.Numerics.Vector4(0.9f, 0.75f, 0.3f, 1f), "庫存：未讀過");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("開一次公會視窗的「特效」分頁（停一兩秒），或按「現在開」，就會記下這個角色的庫存。");
+                TcUi.Tooltip("開一次公會視窗的「特效」分頁（停一兩秒），或按「現在開」，就會記下這個角色的庫存。");
             return;
         }
 
         ImGui.TextDisabled($"庫存（約）：{DescribeAge(record.ReadUtc)}讀到");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(StockTooltip(record));
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(StockTooltip(record));
     }
 
     private void DrawStockCount(FcStockRecord? record, uint actionId, bool chosen)
@@ -1278,7 +1279,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         else
             ImGui.TextDisabled(text);
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(StockTooltip(record));
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(StockTooltip(record));
     }
 
     private static string StockTooltip(FcStockRecord record) =>
@@ -1297,7 +1298,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("勾選要維持的特效在遊戲中途到期、從身上消失時，等你閒下來\n" +
+            TcUi.Tooltip("勾選要維持的特效在遊戲中途到期、從身上消失時，等你閒下來\n" +
                              "（不在戰鬥、對話、製作、採集、過場、讀取區域，AutoRetainer 也沒在作業）再從庫存開一次。\n" +
                              "只有確定是到期才開：換區閃一下、自己取消、判不出來的都不開。\n" +
                              "庫存記錄是 0 就不開，改在聊天提醒。每次到期最多試一次；23 小時內按過「是」的不再開。");
@@ -1306,7 +1307,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         {
             ImGui.SameLine();
             ImGui.TextDisabled($"等待續開：{StatusNames(pendingRenew)}");
-            if (lastRenewReason.Length > 0 && ImGui.IsItemHovered()) ImGui.SetTooltip($"先等：{lastRenewReason}");
+            if (lastRenewReason.Length > 0 && ImGui.IsItemHovered()) TcUi.Tooltip($"先等：{lastRenewReason}");
         }
 
         var threshold = Config.LowStockThreshold;
@@ -1318,7 +1319,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("勾選的特效庫存（約）剩這麼多個以下時，每次登入在聊天提醒一次。0＝不提醒。");
+            TcUi.Tooltip("勾選的特效庫存（約）剩這麼多個以下時，每次登入在聊天提醒一次。0＝不提醒。");
     }
 
     private List<uint> SetChosen(ulong cid, string label, uint actionId, bool on)
@@ -1350,7 +1351,7 @@ public sealed unsafe class FcActionAutoUse : TcModule
             var record = StockRecord(cid);
             ImGui.BulletText($"{name}：{string.Join("、", actions.Select(a => $"{(ActionName(a) is { Length: > 0 } s ? s : a.ToString())}" +
                                                                                (record == null ? "（未讀過）" : $"（剩 {CountOf(record, a)} 個，約）")))}");
-            if (record != null && ImGui.IsItemHovered()) ImGui.SetTooltip(StockTooltip(record));
+            if (record != null && ImGui.IsItemHovered()) TcUi.Tooltip(StockTooltip(record));
             ImGui.SameLine();
             if (ImGui.SmallButton($"清除##fcaClear{cid}")) remove = cid;
         }

@@ -9,6 +9,7 @@ using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
 using BattalionRow = Lumina.Excel.Sheets.Battalion;
 using CSCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -488,7 +489,7 @@ public sealed partial class FrontlineObjectivePanel
         }
 
         if (hovered != null)
-            ImGui.SetTooltip($"{hovered.Name}：{hovered.Status}\n{hovered.Detail}");
+            TcUi.Tooltip($"{hovered.Name}：{hovered.Status}\n{hovered.Detail}");
 
         if (showPlayers)
             MaybeLogSummary(territory, map, battalionBase, selfTeam, leaderMask, winScore);

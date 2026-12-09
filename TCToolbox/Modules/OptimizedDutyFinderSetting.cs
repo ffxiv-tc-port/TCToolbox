@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -160,7 +161,7 @@ public sealed unsafe class OptimizedDutyFinderSetting : TcModule
                     Toggle(setting);
 
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(GameIcons.AddonText(addonRow));
+                    TcUi.Tooltip(GameIcons.AddonText(addonRow));
             }
 
             // 分配方式（三段循環：通常／僅限貪婪／隊長分配）
@@ -175,7 +176,7 @@ public sealed unsafe class OptimizedDutyFinderSetting : TcModule
                     Toggle(Setting.LootRule);
 
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(GameIcons.AddonText(lootRow));
+                    TcUi.Tooltip(GameIcons.AddonText(lootRow));
             }
 
             if (Config.ShowLanguageButtons && IsLanguageConfigAvailable())

@@ -7,6 +7,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -551,7 +552,7 @@ public sealed class HuntTrainOnMappy : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("預設不顯示，地圖上只留還沒打的。打開的話已擊殺的目標會用另一顆圖示畫出來，可以看出列車的進度。");
+            TcUi.Tooltip("預設不顯示，地圖上只留還沒打的。打開的話已擊殺的目標會用另一顆圖示畫出來，可以看出列車的進度。");
 
         ImGui.SetNextItemWidth(UiScale.Px(160f));
         var seconds = Config.RefreshSeconds;
@@ -562,7 +563,7 @@ public sealed class HuntTrainOnMappy : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("每隔這麼久向 Hunt Helper 拉一次清單。Hunt Helper 每標記一隻怪也會即時通知，所以這個值不必調得很小。");
+            TcUi.Tooltip("每隔這麼久向 Hunt Helper 拉一次清單。Hunt Helper 每標記一隻怪也會即時通知，所以這個值不必調得很小。");
 
         ImGui.Separator();
         DrawTrainList();
@@ -650,7 +651,7 @@ public sealed class HuntTrainOnMappy : TcModule
         sb.Append('\n').Append("MarkSeen 即時通知：").Append(subscribedToMarkSeen ? "已訂閱" : "未訂閱（只靠定時輪詢）");
         sb.Append('\n').Append("標記來源：").Append(MarkerSource).Append("（可在 Mappy 的設定裡單獨關掉）");
 
-        ImGui.SetTooltip(sb.ToString());
+        TcUi.Tooltip(sb.ToString());
     }
 
     /// <summary>
@@ -735,7 +736,7 @@ public sealed class HuntTrainOnMappy : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "清單由上往下第一隻還沒標記為已擊殺的目標。" + Environment.NewLine
                 + "「已擊殺」是 Hunt Helper 那邊的標記，本模組只讀不寫。" + Environment.NewLine
                 + "到了就停——不選取目標、不開打、不會自己接著跑下一隻。");
@@ -752,7 +753,7 @@ public sealed class HuntTrainOnMappy : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "區域不可飛、或你沒乘坐騎時，Lifestream 會自己退回地面路線，不會因此失敗。"
                 + Environment.NewLine + "本插件不會替你上坐騎。");
         }

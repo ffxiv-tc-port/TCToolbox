@@ -5,6 +5,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Fate;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -284,7 +285,7 @@ public sealed unsafe class FateLevelSync : TcModule
             ImGui.TextDisabled($"使用的指令：{syncCommand} on");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "指令字串是從遊戲的 TextCommand 表讀出來的，不是寫死的。\n" +
                     "刻意加上 on：無參數的等級同步指令是「切換」，已經同步時送出去會反過來解除同步。");
             }
@@ -306,7 +307,7 @@ public sealed unsafe class FateLevelSync : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "只有在剛剛確認過「目前沒有同步」之後才會這麼做，所以不會反向解除同步。\n" +
                 "每個 F.A.T.E. 最多送兩次指令。");
         }

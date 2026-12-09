@@ -23,6 +23,7 @@ using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
 using TCToolbox.Core;
 using GameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -1505,7 +1506,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
 
         // 說明框畫在停用區段之外才會全亮；停用時改說「為什麼不能按」。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(reason == null ? tooltip : $"現在不能按：{reason}\n\n{tooltip}");
+            TcUi.Tooltip(reason == null ? tooltip : $"現在不能按：{reason}\n\n{tooltip}");
 
         if (clicked && reason == null) startRequest = goal;
     }
@@ -1514,7 +1515,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
     {
         ImGui.TextUnformatted("各角色預定歸隊時間");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("在軍營按下派遣、出現確認框時只讀記下（不會替你按是或否）。\n灰色帶「？」＝看到確認框但還沒看到「開始了…」訊息，可能按了否。");
+            TcUi.Tooltip("在軍營按下派遣、出現確認框時只讀記下（不會替你按是或否）。\n灰色帶「？」＝看到確認框但還沒看到「開始了…」訊息，可能按了否。");
 
         if (Config.Returns.Count == 0)
         {
@@ -1537,7 +1538,7 @@ public sealed unsafe partial class SquadronRoutine : TcModule
                 ImGui.TextDisabled($"？{line}");
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"確認框出現於 {record.SeenUtc.ToLocalTime():MM/dd HH:mm}" + (record.Confirmed ? "，之後看到了開始訊息。" : "，之後沒看到開始訊息（可能按了否）。"));
+                TcUi.Tooltip($"確認框出現於 {record.SeenUtc.ToLocalTime():MM/dd HH:mm}" + (record.Confirmed ? "，之後看到了開始訊息。" : "，之後沒看到開始訊息（可能按了否）。"));
 
             ImGui.SameLine();
             if (ImGui.SmallButton($"清除##squadronClear{cid}")) clearRequest = cid;

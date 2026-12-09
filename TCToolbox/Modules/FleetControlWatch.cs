@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -259,7 +260,7 @@ public sealed class FleetControlWatch : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "每一次輪詢都要打好幾個插件的 IPC，所以有下限。\n" +
                 "調短只會讓「跑完了」這句話早幾秒出現，不會讓它更準。");
         }
@@ -282,7 +283,7 @@ public sealed class FleetControlWatch : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "你自己按了全艦隊急停之後，東西當然會停——那不是「跑完了」。\n" +
                 "這段時間內看到的停止一律不通知（記錄裡還是寫得到）。\n" +
                 "0＝不做這道過濾。");
@@ -308,7 +309,7 @@ public sealed class FleetControlWatch : TcModule
         ImGui.TextDisabled("其他幾列只問得到「有沒有人壓著」，刻意不通知。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "「vnavmesh 移動開關」「YesAlready 被誰壓著」「AutoHook 被壓著」這幾列，\n" +
                 "Active 的意思是「有人壓著或開關被關掉」，它變回 Idle 常常只是你自己\n" +
                 "把開關撥回去——那不是「跑完了」。分不出來就不通知，寧可漏掉。\n" +

@@ -10,6 +10,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -294,7 +295,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("指令觸發一定會回報（打了指令沒有任何反應會讓人以為壞掉了）；這個開關只管熱鍵。");
+            TcUi.Tooltip("指令觸發一定會回報（打了指令沒有任何反應會讓人以為壞掉了）；這個開關只管熱鍵。");
 
         var anyArea = Config.AnyArea;
         if (ImGui.Checkbox("不限深宮，任何地方都能用", ref anyArea))
@@ -304,7 +305,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("打開之後在一般副本也會鎖定寶箱（一般副本的寶箱同樣是 ObjectKind.Treasure）。");
+            TcUi.Tooltip("打開之後在一般副本也會鎖定寶箱（一般副本的寶箱同樣是 ObjectKind.Treasure）。");
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -319,7 +320,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設關閉。打開之後，看到沒見過的寶箱就會把它設成目標。\n" +
                 "永遠不會從敵人身上搶走目標：只有「現在沒有目標」或「目前的目標本來就是寶箱」才換。");
         }
@@ -344,7 +345,7 @@ public sealed unsafe class DeepDungeonChestTarget : TcModule
                 }
 
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("每隔幾幀掃一次物件表。60 幀大約是一秒（實際取決於畫面更新率）。");
+                    TcUi.Tooltip("每隔幾幀掃一次物件表。60 幀大約是一秒（實際取決於畫面更新率）。");
             }
         }
 

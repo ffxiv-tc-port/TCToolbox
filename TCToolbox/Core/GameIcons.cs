@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
+using TcUiKit;
 
 namespace TCToolbox.Core;
 
@@ -44,7 +45,7 @@ public static class GameIcons
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled("無此圖示");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"遊戲資料裡找不到圖示編號 {iconId}。請換一個編號或按「預設」。");
+            TcUi.Tooltip($"遊戲資料裡找不到圖示編號 {iconId}。請換一個編號或按「預設」。");
         ImGui.SameLine();
     }
 
@@ -153,7 +154,7 @@ public static class GameIcons
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"寫回「跟隨內建預設值」（目前是 {defaultValue}）。" + Environment.NewLine
                 + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");
         }

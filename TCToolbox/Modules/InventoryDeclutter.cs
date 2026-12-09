@@ -5,6 +5,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -616,7 +617,7 @@ public sealed class InventoryDeclutter : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "依序跑完勾選的段落。某一段的視窗沒開、模組沒開著、或沒東西可做時\n" +
                     "會跳過並寫明原因，不算失敗；真的跑到一半出事才會停下來。");
             }
@@ -633,7 +634,7 @@ public sealed class InventoryDeclutter : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "某一段跑超過這個時間就整輪停下來，不重試。\n" +
                 "這是外層的保險絲：真的卡住由各模組自己的單步逾時抓。\n" +
                 "鞍囊那一段件數多時本來就要幾分鐘，被砍掉的話請往上調。");
@@ -667,7 +668,7 @@ public sealed class InventoryDeclutter : TcModule
         var current = value;
         if (ImGui.Checkbox(label, ref current)) setter(current);
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(tooltip);
 
         if (current && !moduleEnabled)
         {

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -101,7 +102,7 @@ public sealed partial class PvpFrontlineRecords
             tip += $"\n{FrontlineTeams.Name(team)} {(score is { } s ? s.ToString(CultureInfo.InvariantCulture) : "?")}";
         }
 
-        ImGui.SetTooltip(tip);
+        TcUi.Tooltip(tip);
     }
 
     private static string NoTimelineReason(FrontlineScoreTimeline? tl)
@@ -243,7 +244,7 @@ public sealed partial class PvpFrontlineRecords
         var idx = trend.Count == 1 ? 0 : (int)Math.Round(Math.Clamp((mx - inMin.X) / w, 0f, 1f) * (trend.Count - 1));
         var hp = trend[idx];
         dl.AddLine(new Vector2(X(idx), inMin.Y), new Vector2(X(idx), inMax.Y), ImGui.GetColorU32(ChartCursor));
-        ImGui.SetTooltip($"第 {idx + 1} 場　{hp.CapturedLocal:yyyy-MM-dd HH:mm}　{hp.MapName}\n{(hp.Placement is { } pl ? $"第 {pl} 名" : "名次 ?")}");
+        TcUi.Tooltip($"第 {idx + 1} 場　{hp.CapturedLocal:yyyy-MM-dd HH:mm}　{hp.MapName}\n{(hp.Placement is { } pl ? $"第 {pl} 名" : "名次 ?")}");
     }
 
     private static void DashedHLine(ImDrawListPtr dl, float y, float x0, float x1, uint col)

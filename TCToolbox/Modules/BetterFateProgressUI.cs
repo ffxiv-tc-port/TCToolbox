@@ -12,6 +12,7 @@ using GameTelepo = FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo;
 using AgentMap = FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentMap;
 using ItemSheet = Lumina.Excel.Sheets.Item;
 using TerritoryTypeSheet = Lumina.Excel.Sheets.TerritoryType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -249,7 +250,7 @@ public sealed unsafe class BetterFateProgressUI : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("台服對成就進度查詢的速率限制未知，這個間隔刻意留得保守。");
+            TcUi.Tooltip("台服對成就進度查詢的速率限制未知，這個間隔刻意留得保守。");
     }
 
     private void DrawWindow()
@@ -386,7 +387,7 @@ public sealed unsafe class BetterFateProgressUI : TcModule
                 Teleport(zone);
         }
         if (zone.AetheryteId == 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("這張圖沒有對應的乙太之光。");
+            TcUi.Tooltip("這張圖沒有對應的乙太之光。");
     }
 
     /// <summary>
@@ -400,7 +401,7 @@ public sealed unsafe class BetterFateProgressUI : TcModule
         {
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("這張圖從來沒有查詢過，所以完成數是不知道，不是 0。按上面的「重新整理」查一次。");
+                TcUi.Tooltip("這張圖從來沒有查詢過，所以完成數是不知道，不是 0。按上面的「重新整理」查一次。");
             return;
         }
 

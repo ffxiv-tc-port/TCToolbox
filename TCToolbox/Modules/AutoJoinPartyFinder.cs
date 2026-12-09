@@ -9,6 +9,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -298,7 +299,7 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("留一點時間讓視窗把內容填好；也是你反悔按下取消鍵的時間。");
+            TcUi.Tooltip("留一點時間讓視窗把內容填好；也是你反悔按下取消鍵的時間。");
 
         var keyCode = Config.CancelKeyCode;
         ImGui.SetNextItemWidth(UiScale.Px(200f));
@@ -309,7 +310,7 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("按著這顆鍵點開招募詳細內容時，這一則不會自動加入——純粹看內容用。");
+            TcUi.Tooltip("按著這顆鍵點開招募詳細內容時，這一則不會自動加入——純粹看內容用。");
 
         var skipPrivate = Config.SkipPrivate;
         if (ImGui.Checkbox("跳過密碼招募##pfJoinSkipPrivate", ref skipPrivate))
@@ -319,7 +320,7 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("密碼招募按下去只會跳出輸入密碼的視窗，我們不會幫你填。");
+            TcUi.Tooltip("密碼招募按下去只會跳出輸入密碼的視窗，我們不會幫你填。");
 
         var confirm = Config.ConfirmYesNo;
         if (ImGui.Checkbox("順便按掉「確定要加入…」的確認框##pfJoinConfirm", ref confirm))
@@ -330,7 +331,7 @@ public sealed unsafe class AutoJoinPartyFinder : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "只在「我們剛按過加入的 5 秒內、而且按下去那一刻畫面上沒有其他確認框」時才會代按。\n" +
                 "關掉的話確認框留給你自己按。");
         }

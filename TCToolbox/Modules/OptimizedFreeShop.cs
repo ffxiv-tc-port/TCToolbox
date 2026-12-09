@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -326,7 +327,7 @@ public sealed unsafe class OptimizedFreeShop : TcModule
                 }
 
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip($"批次領取：{group.Name}（尚未領取 {group.Remaining} / {group.Entries.Count} 件）");
+                    TcUi.Tooltip($"批次領取：{group.Name}（尚未領取 {group.Remaining} / {group.Entries.Count} 件）");
             }
 
             if (queue.IsBusy)

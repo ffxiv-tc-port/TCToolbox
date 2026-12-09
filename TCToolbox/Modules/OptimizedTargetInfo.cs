@@ -259,7 +259,7 @@ public sealed unsafe class OptimizedTargetInfo : TcModule
                 Svc.Targets.FocusTarget = null;
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("清除焦點目標");
+                TcUi.Tooltip("清除焦點目標");
         }
 
         ImGui.End();
@@ -426,7 +426,7 @@ public sealed unsafe class OptimizedTargetInfo : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("勾選後，文字會隨 HUD 配置裡目標情報的縮放一起放大縮小。\n不勾＝維持原本的字級，只看上面的倍率。");
+            TcUi.Tooltip("勾選後，文字會隨 HUD 配置裡目標情報的縮放一起放大縮小。\n不勾＝維持原本的字級，只看上面的倍率。");
 
         ImGui.SetNextItemWidth(UiScale.Px(180f));
         var targetOffset = new Vector2(Config.TargetOffsetX, Config.TargetOffsetY);

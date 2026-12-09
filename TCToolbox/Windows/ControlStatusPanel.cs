@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Windows;
 
@@ -56,6 +57,6 @@ internal static class ControlStatusPanel
         ImGui.TextColored(color, row.Text);
 
         if (!string.IsNullOrEmpty(row.Detail) && ImGui.IsItemHovered())
-            ImGui.SetTooltip(row.Detail);
+            TcUi.Tooltip(row.Detail);
     }
 }

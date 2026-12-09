@@ -15,6 +15,7 @@ using Dalamud.Interface;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -697,7 +698,7 @@ public sealed class PluginUpdateNotice : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("每隔這段時間問一次；登入時若上次的結果已經超過這段時間才會重問，否則沿用上次的結果。\n取得失敗時會自動退避重試，不會一直重打。");
+            TcUi.Tooltip("每隔這段時間問一次；登入時若上次的結果已經超過這段時間才會重問，否則沿用上次的結果。\n取得失敗時會自動退避重試，不會一直重打。");
 
         if (ImGui.Button("立刻檢查一次##pluginUpdateCheckNow"))
         {
@@ -776,14 +777,14 @@ public sealed class PluginUpdateNotice : TcModule
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(p.DisplayName);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(p.InternalName);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(p.InternalName);
 
             var note = KindNote(p.Kind);
             if (note.Length > 0)
             {
                 ImGui.SameLine();
                 ImGui.TextColored(new System.Numerics.Vector4(1f, 0.75f, 0.3f, 1f), "（未載入）");
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(note);
+                if (ImGui.IsItemHovered()) TcUi.Tooltip(note);
             }
 
             ImGui.TableNextColumn();

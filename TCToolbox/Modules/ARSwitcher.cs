@@ -9,6 +9,7 @@ using Dalamud.Game.Gui.Dtr;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -511,7 +512,7 @@ public sealed class ARSwitcher : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開啟後：左鍵＝下一個角色、右鍵＝上一個角色。\n" +
                 "⚠ 切換角色等於登出再登入，而這顆圖示就在時鐘旁邊——\n" +
                 "預設關閉是為了避免手滑點到就被登出。\n" +
@@ -534,7 +535,7 @@ public sealed class ARSwitcher : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "每 30 秒向 AutoRetainer 詢問一次：每個角色「最早回來的那位僱員」還要多久。\n" +
                 "只算有勾選給 AutoRetainer 管理的僱員。\n" +
                 "資訊列會多顯示其他角色裡最早的那一位，滑鼠移上列出每個角色；下面可以一鍵切換過去。\n" +
@@ -570,7 +571,7 @@ public sealed class ARSwitcher : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "請 AutoRetainer 切換過去（會登出目前角色）。\n" +
                     "戰鬥中、副本中、事件中、不在原伺服器，或 AutoRetainer 正在忙時不會切換。");
             }
@@ -600,14 +601,14 @@ public sealed class ARSwitcher : TcModule
             {
                 ImGui.TextDisabled("?");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("這個角色還沒問到，下一輪就會有。");
+                    TcUi.Tooltip("這個角色還沒問到，下一輪就會有。");
             }
             else if (row.Remaining is not { } rem)
             {
                 ImGui.TextDisabled("—");
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         "AutoRetainer 說這個角色沒有進行中的探險\n" +
                         "（沒有派遣中的僱員，或僱員沒有勾選給 AutoRetainer 管理）。");
                 }

@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -293,7 +294,7 @@ public sealed unsafe class WeeklyBingoClickToOpen : TcModule
             {
                 ImGui.Text(target.Name);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(target.Kind == BingoTargetKind.Roulette
+                    TcUi.Tooltip(target.Kind == BingoTargetKind.Roulette
                         ? $"輪盤 ContentRoulette {target.Id}"
                         : $"副本 ContentFinderCondition {target.Id}");
             }
@@ -301,7 +302,7 @@ public sealed unsafe class WeeklyBingoClickToOpen : TcModule
             {
                 ImGui.TextDisabled("—");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(target.Reason);
+                    TcUi.Tooltip(target.Reason);
             }
 
             ImGui.TableNextColumn();

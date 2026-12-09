@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -117,7 +118,7 @@ public sealed class GlamourDuplicateCleanup : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開啟（預設）：同一件裝備染成不同顏色會各自保留。\n" +
                 "關閉：完全比照 DailyRoutines，只看道具編號，同款只留一份。");
         }

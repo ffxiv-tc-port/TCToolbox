@@ -10,6 +10,7 @@ using Dalamud.Game.Gui.Dtr;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
 using CSGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using TcUiKit;
 
 namespace TCToolbox.Core;
 
@@ -525,7 +526,7 @@ public abstract unsafe class NearbyObjectListModule : TcModule
             if (!ImGui.TableSetColumnIndex(i)) continue;
             ImGui.TableHeader(columns[i].Header);
             if (columns[i].Tooltip is { } tip && ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                TcUi.Tooltip(tip);
         }
     }
 
@@ -541,7 +542,7 @@ public abstract unsafe class NearbyObjectListModule : TcModule
         if (ImGui.Selectable(FirstCellText(row), isTarget, ImGuiSelectableFlags.SpanAllColumns))
             TrySelect(row);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(row.Gone ? "已經不在了（下一輪更新時會從清單移除）" : "點擊選取為目標");
+            TcUi.Tooltip(row.Gone ? "已經不在了（下一輪更新時會從清單移除）" : "點擊選取為目標");
 
         DrawOtherCells(row);
 
@@ -576,7 +577,7 @@ public abstract unsafe class NearbyObjectListModule : TcModule
             windowOpen = !windowOpen;
         if (!enabled) ImGui.EndDisabled();
         if (!enabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("模組啟用後才能開啟清單。");
+            TcUi.Tooltip("模組啟用後才能開啟清單。");
 
         ref var hide = ref HideInCombatField;
         if (ImGui.Checkbox("戰鬥中隱藏資訊列項目", ref hide))

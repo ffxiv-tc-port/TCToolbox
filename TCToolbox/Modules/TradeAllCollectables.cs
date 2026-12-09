@@ -9,6 +9,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using static TCToolbox.Core.CollectableScripBudget;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -576,7 +577,7 @@ public sealed unsafe class TradeAllCollectables : TcModule
             //    否則「按鈕灰掉又沒有說明」就是純粹的靜默失敗。
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                ImGui.SetTooltip(blockedReason ??
+                TcUi.Tooltip(blockedReason ??
                     "連續按下「收藏品交易」視窗自己的「交易」鈕，直到那顆鈕變成停用為止。\n" +
                     "只處理目前選中的職業分頁——換分頁請自己切，再按一次。\n" +
                     "每交一件前會檢查工票持有上限：背包裡任何一件交下去會超過上限就先停下。");

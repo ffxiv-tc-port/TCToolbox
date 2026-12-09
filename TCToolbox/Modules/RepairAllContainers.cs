@@ -9,6 +9,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -249,7 +250,7 @@ public sealed unsafe class RepairAllContainers : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("每一次修理要求都是真的送到伺服器。間隔太短沒有好處，也讓人來不及按停止。");
+            TcUi.Tooltip("每一次修理要求都是真的送到伺服器。間隔太短沒有好處，也讓人來不及按停止。");
 
         var includeSelf = Config.IncludeSelfRepair;
         if (ImGui.Checkbox("暗物質自行修理時也接手", ref includeSelf))
@@ -260,7 +261,7 @@ public sealed unsafe class RepairAllContainers : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "關閉時只在修理工那裡接手，自行修理維持遊戲原本的操作。\n" +
                 "自行修理每一次都會佔用角色（與精製同一個狀態），所以流程會等上一次結束再送下一次。");
         }

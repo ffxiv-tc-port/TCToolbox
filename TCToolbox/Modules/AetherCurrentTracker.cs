@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -667,7 +668,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
                   "⚠️ 場地標記能不能在這個區域使用是遊戲決定的（戰鬥中、或該區不允許時會失敗）。\n" +
                   "插完會回讀遊戲的標記狀態確認，沒插上會直接告訴你。"
                 : $"停用中：{placePresetFailure}。";
-            ImGui.SetTooltip(tip);
+            TcUi.Tooltip(tip);
         }
 
         ImGui.SameLine();
@@ -745,7 +746,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
             ImGui.TextDisabled($"任務：{name}");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "這個風脈泉是完成任務時直接給的，地圖上沒有實體。\n" +
                     "所以沒有座標可以標旗，也沒有地方可以走過去。");
             }
@@ -758,7 +759,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
             ImGui.TextDisabled("座標未知");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "這是地圖上的實體風脈泉，但從遊戲資料表裡查不到它的擺放位置\n" +
                     "（AetherCurrent → EObj → Level 這條鏈在這一筆斷了）。\n" +
                     "刻意不顯示 (0, 0, 0)——那會把你導到地圖原點。");
@@ -770,7 +771,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
         ImGui.TextUnformatted($"({point.Position.X:0}, {point.Position.Z:0})");
         DrawRowContextMenu(point);
         if (ImGui.IsItemHovered() && !ImGui.IsPopupOpen($"##acctx{point.AetherCurrentId}"))
-            ImGui.SetTooltip("右鍵：標旗／導航過去");
+            TcUi.Tooltip("右鍵：標旗／導航過去");
     }
 
     private void DrawRowContextMenu(Point point)
@@ -1028,7 +1029,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
         ImGui.TextDisabled($"目前資料：{byTerritory.Count} 個區域、{totalPoints} 個風脈泉");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"其中地圖上的實體 {totalPhysical} 個，查得到座標的 {totalWithPosition} 個。\n" +
                 "查不到座標的在清單上會顯示「座標未知」而不是 (0, 0, 0)。\n" +
                 "任務給的風脈泉本來就沒有座標，不算在裡面。");
@@ -1069,7 +1070,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
         ImGui.TextDisabled("移動只走「傳送最近水晶 ＋ vnavmesh 走過去」。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "本模組不做任何形式的瞬移，也不會用聊天指令呼叫 /li。\n" +
                 "沒裝 Lifestream 就不能跨區傳送、沒裝 vnavmesh 就退化成地圖標旗，\n" +
                 "選單上的文字會直接告訴你目前是哪一種狀況。");
@@ -1094,7 +1095,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把「還沒共鳴」的風脈泉畫到 Mappy 的地圖上，不必人在附近也看得到。\n" +
                 "推的是全部區域，所以在任何一張地圖上都看得出那張圖還差哪幾個。\n" +
                 "已共鳴的不畫（那對「還差哪幾個」沒有幫助）；任務給的沒有地圖實體，也不畫。\n" +
@@ -1122,7 +1123,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
                 ImGui.TextDisabled($"目前放上 {mappy.LastPlaced} 個未共鳴的風脈泉。");
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         $"座標換算不出來：{mappy.LastSkippedNoCoords} 個\n" +
                         $"被 Mappy 拒絕：{mappy.LastRejected} 個\n" +
                         $"標記來源：{MarkerSource}（可在 Mappy 的設定裡單獨關掉）");
@@ -1174,7 +1175,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"寫回「跟隨內建預設值」（目前是 {DefaultMappyIconId}"
                 + "＝Mappy 畫「已經在視野內的風脈泉」時用的同一顆圖示）。\n"
                 + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");

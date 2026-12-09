@@ -11,6 +11,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -550,7 +551,7 @@ public sealed partial class PvpFrontlineRecords
     private static void Tip(string text)
     {
         if (text.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(text);
+            TcUi.Tooltip(text);
     }
 }
 

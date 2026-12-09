@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -638,7 +639,7 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
 
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                ImGui.SetTooltip(previewCount is null
+                TcUi.Tooltip(previewCount is null
                     ? previewReason
                     : "把背包裡「鞍囊已經有同一款」的道具整堆放進鞍囊。\n" +
                       "一次一件，走的是遊戲自己的右鍵選單項目，過程中可以隨時停止。");
@@ -660,7 +661,7 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開啟（預設）：鞍囊裡有普通品時，背包的優質品不算重複，不會被放進去。\n" +
                 "關閉：只看道具編號，優質與普通品互相視為同一款（＝上游 PandorasBox 的行為）。");
         }

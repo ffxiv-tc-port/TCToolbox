@@ -10,6 +10,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -668,7 +669,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
                 lines.Add(string.Empty);
                 lines.Add("要存這些的話請在收藏櫃視窗自己點——");
                 lines.Add("遊戲會親口告訴你外觀效果與精煉度會消失。");
-                ImGui.SetTooltip(string.Join("\n", lines));
+                TcUi.Tooltip(string.Join("\n", lines));
             }
         }
     }
@@ -688,7 +689,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "每一件都已經等到伺服器確認才會送下一件，所以這個間隔只是額外的餘裕。\n" +
                 "⚠️ 台服的速率限制沒有公開數字；調到很低而遇到斷線時請調回來。");
         }
@@ -703,7 +704,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "超過這個時間伺服器還沒把「已在收藏櫃」的旗標翻過來，就整條中止。\n" +
                 "🔴 這道閘門是刻意的：封包不帶「我正站在收藏櫃前」的證明，\n" +
                 "而伺服器的拒絕是完全靜默的——沒有它，不受理會表現成「按了沒反應」。");
@@ -714,7 +715,7 @@ public sealed unsafe class CabinetStoreAll : TcModule
                           "⚠ 染色／武具投影／精煉度／魔晶石／耐久不足 100% 的裝備一律跳過。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "遊戲自己的確認文字寫著：放入收藏櫃會消除染色、徽章與武具投影，精煉度會歸零，\n" +
                 "而耐久度不足 100% 的道具無法放入。\n" +
                 "客戶端在送出指令前不做這些檢查，所以踩下去的後果是不可逆的資料損失。\n" +

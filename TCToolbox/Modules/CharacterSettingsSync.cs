@@ -12,6 +12,7 @@ using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using TCToolbox.Core;
 using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -624,7 +625,7 @@ public sealed class CharacterSettingsSync : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("關掉就只在按「立即同步」時同步。");
+            TcUi.Tooltip("關掉就只在按「立即同步」時同步。");
 
         var keep = KeepSnapshots;
         ImGui.SetNextItemWidth(UiScale.Px(160f));
@@ -643,7 +644,7 @@ public sealed class CharacterSettingsSync : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(!loggedIn ? "登入任一個角色後才能按（登入中的那個角色不會被寫入）。" : "同步所有已確認的目標（登入中的角色除外）。");
+            TcUi.Tooltip(!loggedIn ? "登入任一個角色後才能按（登入中的那個角色不會被寫入）。" : "同步所有已確認的目標（登入中的角色除外）。");
 
         ImGui.SameLine();
         using (ImRaii.Disabled(running || unconfirmed == 0 || Config.SourceCid == 0))
@@ -653,7 +654,7 @@ public sealed class CharacterSettingsSync : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("先列出每個新目標會被蓋掉哪些檔，你按確認之後才會開始寫入。");
+            TcUi.Tooltip("先列出每個新目標會被蓋掉哪些檔，你按確認之後才會開始寫入。");
 
         ImGui.SameLine();
         if (ImGui.Button("重新列出角色##charsyncRescan")) StartCharacterScan();
@@ -703,7 +704,7 @@ public sealed class CharacterSettingsSync : TcModule
             ImGui.TableHeader("角色");
             ImGui.TableNextColumn();
             ImGui.TableHeader("同步");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("勾選＝把這個角色加進同步目標。");
+            if (ImGui.IsItemHovered()) TcUi.Tooltip("勾選＝把這個角色加進同步目標。");
             foreach (var info in items)
             {
                 ImGui.TableNextColumn();
@@ -729,7 +730,7 @@ public sealed class CharacterSettingsSync : TcModule
                 if (known) ImGui.TextUnformatted(Label(cid));
                 else ImGui.TextDisabled(Label(cid));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(known ? CharacterSyncEngine.CharacterDirName(cid) : $"{CharacterSyncEngine.CharacterDirName(cid)}\n登入過一次就會記住名稱。");
+                    TcUi.Tooltip(known ? CharacterSyncEngine.CharacterDirName(cid) : $"{CharacterSyncEngine.CharacterDirName(cid)}\n登入過一次就會記住名稱。");
                 if (!known) TryLookupName(cid);
 
                 ImGui.TableNextColumn();
@@ -774,7 +775,7 @@ public sealed class CharacterSettingsSync : TcModule
                 }
 
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(isCurrent ? "登入中的角色不能還原（遊戲登出時會把記憶體裡的設定寫回去）。"
+                    TcUi.Tooltip(isCurrent ? "登入中的角色不能還原（遊戲登出時會把記憶體裡的設定寫回去）。"
                         : !loggedIn && cid == lastLoggedOutCid ? "剛登出的角色要等登入別的角色之後才能還原。"
                         : "用備份把這個角色的可同步設定檔換回去。");
 

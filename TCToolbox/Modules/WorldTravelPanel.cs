@@ -8,6 +8,7 @@ using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -572,7 +573,7 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。跨界傳送要花好幾分鐘而且中途不能操作角色，誤觸的代價不低。\n"
                 + "關掉之後按一下就會直接送出。\n"
                 + "「中止」與「重新整理」永遠是按一次就生效（那兩個不會讓角色移動）。");
@@ -587,7 +588,7 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "面板下方會多一段跨世界比價：填一個道具編號（在市場佈告板點開道具時會自動帶入；"
                 + "別處可以用按鈕抓滑鼠指著的那件），"
                 + "按「查價」向 Universalis 問一次，列出本資料中心每個世界的最低掛單價與差額。\n"
@@ -604,7 +605,7 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "面板下方多一段：Artisan 製作清單還缺的材料裡，Artisan 已經算出「最佳購買世界」就是你現在這個 World 的那些，"
                 + "列出清單、材料、數量與價格（需要 Artisan）。\n"
                 + "價格只用 Artisan 已經有的資料，這裡不會查價。每一列有「在市場佈告板搜尋」按鈕：複製道具名，"
@@ -720,14 +721,14 @@ public sealed partial class WorldTravelPanel : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(BuildStatusTooltip());
+            TcUi.Tooltip(BuildStatusTooltip());
 
         if (someoneIsMoving)
         {
             ImGui.TextColored(WarnColor, $"「{mover}」正在移動角色，會移動的按鈕都先鎖住。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "插隊到別人的移動流程上會把它打斷（互動會鎖住角色、選單會吃掉按鍵）。\n"
                     + "要現在就接手的話，先按下面的「中止 Lifestream 目前的行程」，\n"
                     + "或用全艦隊急停（/tcstopall）把所有會自己動的插件一起停下來。");
@@ -749,7 +750,7 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "清單是問 Lifestream 拿的，而它要登入之後才建得出來。\n"
                 + "剛進遊戲時清單是空的很正常，按這裡可以立刻重建。");
         }
@@ -759,7 +760,7 @@ public sealed partial class WorldTravelPanel : TcModule
             ImGui.TextDisabled("Lifestream 沒有回報任何可前往的 World。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "可能的原因：Lifestream 未安裝或未啟用、還沒登入完成、\n"
                     + "或它的可前往清單還沒建起來（登入後才會建）。\n"
                     + "這不是「這個帳號哪裡都不能去」的意思。");
@@ -851,7 +852,7 @@ public sealed partial class WorldTravelPanel : TcModule
             ImGui.TextDisabled("現在換不了副本區。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "Lifestream 的 CanChangeInstance 回報現在不行。常見原因：\n"
                     + "附近沒有可用的乙太之光、Lifestream 正在忙、角色正在事件或選單裡，\n"
                     + "或它自己的「顯示副本區切換器」選項是關的。");
@@ -931,7 +932,7 @@ public sealed partial class WorldTravelPanel : TcModule
         // 灰掉的時候更需要那句說明（見 TravelButton 裡同一條註解）。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 lifestreamBusy
                     ? "叫 Lifestream 把手上的行程整個中止。只停不啟，按錯了不會弄壞任何東西。"
                     : "Lifestream 現在沒有在跑行程，沒有東西可以中止。");
@@ -987,7 +988,7 @@ public sealed partial class WorldTravelPanel : TcModule
         //    就正好只在使用者需要它的時候不出現。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 blocked
                     ? (someoneIsMoving ? $"「{mover}」正在移動角色，先讓它停下來。" : tooltip)
                     : armed

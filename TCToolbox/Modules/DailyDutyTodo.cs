@@ -817,7 +817,7 @@ public sealed class DailyDutyTodo : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。資訊列會顯示「待辦 每日 N・每週 M」，滑鼠移上列出是哪幾項，點一下開清單。\n"
                 + "DailyDuty 不知道狀態的任務另外算成「未知 N」。\n"
                 + "全部做完或沒登入時自動收起來；DailyDuty 沒載入或版本不足時顯示「待辦 ?」。");
@@ -832,7 +832,7 @@ public sealed class DailyDutyTodo : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。清單每一列都有一顆「帶我去」，彼此只隔幾個像素，\n"
                 + "而按錯的代價是角色被傳送到別的地方去。「停止」永遠是按一次就生效。\n"
                 + "寶物地圖那一列的「交給 GBR 採一張」也照這一格。");
@@ -847,7 +847,7 @@ public sealed class DailyDutyTodo : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。從這裡按的「帶我去」在走路途中，你一動方向鍵／搖桿，就叫 DailyDuty 取消這一趟，\n"
                 + "角色交還給你，不會在你停手後又被拉回目的地。\n"
                 + "關掉＝照 DailyDuty 自己的「手動操作時讓位」：停手一秒後接著走。\n"
@@ -899,7 +899,7 @@ public sealed class DailyDutyTodo : TcModule
                 RequestCancel("使用者按下取消");
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(StopTooltip);
+                TcUi.Tooltip(StopTooltip);
         }
         else if (someoneElseMoving)
         {
@@ -918,7 +918,7 @@ public sealed class DailyDutyTodo : TcModule
         if (entries.Count == 0 && unknownEntries.Count == 0)
         {
             ImGui.TextColored(OkColor, "DailyDuty 回報沒有未完成的任務。");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(BuildListTooltip());
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(BuildListTooltip());
             return;
         }
 
@@ -940,7 +940,7 @@ public sealed class DailyDutyTodo : TcModule
 
         ImGui.Spacing();
         ImGui.TextUnformatted("狀態未知");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(UnknownStatusTooltip);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(UnknownStatusTooltip);
 
         foreach (var entry in unknownEntries)
             DrawEntry(entry, statusUnknown: true);
@@ -990,7 +990,7 @@ public sealed class DailyDutyTodo : TcModule
         {
             ImGui.SameLine();
             ImGui.TextDisabled("? 未知");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(UnknownStatusTooltip);
+            if (ImGui.IsItemHovered()) TcUi.Tooltip(UnknownStatusTooltip);
         }
 
         if (!statusUnknown && string.Equals(entry.Name, TreasureMapModule, StringComparison.OrdinalIgnoreCase))
@@ -1004,7 +1004,7 @@ public sealed class DailyDutyTodo : TcModule
                 RequestCancel("使用者按下這一列的停止");
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(StopTooltip);
+                TcUi.Tooltip(StopTooltip);
             return;
         }
 
@@ -1022,7 +1022,7 @@ public sealed class DailyDutyTodo : TcModule
 
         // 🔑 AllowWhenDisabled：按鈕灰掉的時候最需要那句「為什麼」。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(BuildTravelTooltip(entry, armed));
+            TcUi.Tooltip(BuildTravelTooltip(entry, armed));
     }
 
     private const string MapConfirmKey = "gbrmap:" + TreasureMapModule;
@@ -1042,7 +1042,7 @@ public sealed class DailyDutyTodo : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(BuildMapTooltip(chosen, reason, armed));
+            TcUi.Tooltip(BuildMapTooltip(chosen, reason, armed));
     }
 
     /// <summary>「交給 GBR 採一張」此刻為什麼不能按；空字串＝可以按。</summary>
@@ -1107,7 +1107,7 @@ public sealed class DailyDutyTodo : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "未完成清單裡「寶物地圖」那一列的「交給 GBR 採一張」要採哪一種。\n"
                 + "選項是 GatherBuddy Reborn 找得到採集點的寶物地圖（等級高的在前）；同一種地圖只能持有一張。\n"
                 + (mapListKnown ? $"GBR 回報 {mapChoices.Count} 種。" : $"現在問不到 GBR：{MapGatherBlockReason(chosen)}"));
@@ -1130,7 +1130,7 @@ public sealed class DailyDutyTodo : TcModule
         }
 
         ImGui.TextDisabled(text);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(UnknownStatusTooltip);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip(UnknownStatusTooltip);
     }
 
     private string BuildTravelTooltip(TodoEntry entry, bool armed)

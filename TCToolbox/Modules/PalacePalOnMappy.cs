@@ -7,6 +7,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -679,7 +680,7 @@ public sealed class PalacePalOnMappy : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "只畫「這一趟這一層此刻真的擺在那裡」的寶箱。" + Environment.NewLine
                 + "範圍由遊戲自己的物件串流距離決定——走遠到遊戲把物件收掉，標記下次同步就消失。"
                 + Environment.NewLine
@@ -698,7 +699,7 @@ public sealed class PalacePalOnMappy : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "每隔這麼久向 Palace Pal 拿一次目前這一層的資料。" + Environment.NewLine
                 + "內容沒變的話只是比對一下字串，不會動到 Mappy 上的任何標記。");
         }
@@ -831,7 +832,7 @@ public sealed class PalacePalOnMappy : TcModule
             sb.Append('\n').Append("被 Mappy 拒絕：").Append(lastRejected).Append(" 筆");
             sb.Append('\n').Append("標記來源：").Append(MarkerSource).Append("（可在 Mappy 的設定裡單獨關掉）");
 
-            ImGui.SetTooltip(sb.ToString());
+            TcUi.Tooltip(sb.ToString());
         }
 
         DrawTwoStateHint();
@@ -845,7 +846,7 @@ public sealed class PalacePalOnMappy : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 lastVisibleAgeMs < 0
                     ? "Palace Pal 還沒拍到這個區域的快照（不在深層迷宮，或那一層還沒載入完）。"
                     : $"快照拍下來 {lastVisibleAgeMs} 毫秒（超過 {VisibleSnapshotMaxAgeMs} 就當作不知道）。"

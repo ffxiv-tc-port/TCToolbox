@@ -9,6 +9,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Utility.Raii;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -248,7 +249,7 @@ public sealed class ChatCoordsOpenMap : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("戰鬥中被彈出地圖很干擾；關掉這格的話副本裡也會照開。");
+            TcUi.Tooltip("戰鬥中被彈出地圖很干擾；關掉這格的話副本裡也會照開。");
 
         ImGui.SetNextItemWidth(UiScale.Px(160f));
         var dedupe = Config.DedupeSeconds;
@@ -259,7 +260,7 @@ public sealed class ChatCoordsOpenMap : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("同一個座標在這段時間內再出現就不再開一次（多人轉貼同一個點時很常見）。");
+            TcUi.Tooltip("同一個座標在這段時間內再出現就不再開一次（多人轉貼同一個點時很常見）。");
 
         if (!ImGui.CollapsingHeader("頻道（取消勾選＝該頻道不處理）")) return;
 

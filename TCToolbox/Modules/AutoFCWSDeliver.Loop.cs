@@ -12,6 +12,7 @@ using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using GameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -117,7 +118,7 @@ public sealed unsafe partial class AutoFCWSDeliver
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(LoopTooltip);
+            TcUi.Tooltip(LoopTooltip);
         HelpText.Fold("交完一個階段自動「推進工程進展」，直到所有階段交完", sameLine: true);
 
         DrawFinishCheckbox("最後完成並回收成品###fcwsFinishConfig");
@@ -140,7 +141,7 @@ public sealed unsafe partial class AutoFCWSDeliver
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(FinishTooltip);
+            TcUi.Tooltip(FinishTooltip);
     }
 
     /// <summary>全艦隊急停用：立刻清掉佇列，之後不再送任何事件。</summary>

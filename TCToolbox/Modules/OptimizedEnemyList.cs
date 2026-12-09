@@ -474,7 +474,7 @@ public sealed unsafe class OptimizedEnemyList : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("勾選後，文字會隨 HUD 配置裡敵對列表的縮放一起放大縮小。\n不勾＝維持原本的字級，只看上面的倍率。");
+            TcUi.Tooltip("勾選後，文字會隨 HUD 配置裡敵對列表的縮放一起放大縮小。\n不勾＝維持原本的字級，只看上面的倍率。");
 
         var anchorRight = Config.AnchorRight;
         if (ImGui.Checkbox("顯示在列的右側（取消＝顯示在左側）", ref anchorRight))

@@ -13,6 +13,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -487,7 +488,7 @@ public sealed unsafe class LetterCollectAll : TcModule
                     lines.Add($"{sender}：道具 {letter.ItemCount} 件、{letter.Gil} Gil");
                 }
 
-                ImGui.SetTooltip(string.Join("\n", lines));
+                TcUi.Tooltip(string.Join("\n", lines));
             }
         }
 
@@ -539,7 +540,7 @@ public sealed unsafe class LetterCollectAll : TcModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("每一步都是真的送到伺服器的操作。太快沒有好處，也讓你來不及按停止。");
+            TcUi.Tooltip("每一步都是真的送到伺服器的操作。太快沒有好處，也讓你來不及按停止。");
 
         var autoConfirm = Config.AutoConfirm;
         if (ImGui.Checkbox("自動按掉收取途中的確認框", ref autoConfirm))
@@ -548,7 +549,7 @@ public sealed unsafe class LetterCollectAll : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "只在「本模組正在跑」而且「信箱與信件視窗都開著」時才會按。\n" +
                 "關掉的話，真的跳出確認框時這一輪會停在那裡等到逾時（確認框的內容一律會寫進記錄）。");
 

@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -401,7 +402,7 @@ public sealed unsafe class AutoMerge : TcModule
             //    否則「按鈕灰掉又沒有說明」就是純粹的靜默失敗。
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                ImGui.SetTooltip(blockedReason ??
+                TcUi.Tooltip(blockedReason ??
                     "掃描背包第 1～4 頁，把同一款道具的零散堆疊併起來。\n" +
                     "一次搬一格，過程中可以隨時按「停止合併」。");
             }

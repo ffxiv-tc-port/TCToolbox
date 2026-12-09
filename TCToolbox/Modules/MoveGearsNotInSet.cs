@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -404,7 +405,7 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟：套裝裡設為「投影來源」的裝備即使本體在兵裝庫也不搬走。\n" +
                 "關閉後完全比照 DailyRoutines，只看套裝的本體裝備。");
         }

@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Fates;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -393,7 +394,7 @@ public sealed class FateTracker : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設關閉是刻意的：依距離排序時，你一走動列就會互換位置，\n"
                 + "而每一列上都有一顆會讓角色真的跑起來的「導航」按鈕——\n"
                 + "列在游標下跳動就等於按錯目標。距離那一欄本來就看得到。");
@@ -409,7 +410,7 @@ public sealed class FateTracker : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "讓 vnavmesh 用飛行路徑導航。\n"
                 + "⚠️ 在還沒解鎖飛行的區域開這個，vnavmesh 會算不出路徑，\n"
                 + "表現出來就是「按了沒反應」。");
@@ -460,7 +461,7 @@ public sealed class FateTracker : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "立刻停止 vnavmesh 的移動。\n"
                     + "走到目的地時 vnavmesh 本來就會自己停下來，這顆是給你中途反悔用的。\n"
                     + "⚠️ 若還在「計算路徑」階段，會持續補送停止指令直到確定停住"
@@ -521,11 +522,11 @@ public sealed class FateTracker : TcModule
             ImGui.SameLine();
             ImGui.TextColored(BonusColor, "★");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("額外獎勵");
+                TcUi.Tooltip("額外獎勵");
         }
 
         if (nameHovered)
-            ImGui.SetTooltip(BuildTooltip(fate));
+            TcUi.Tooltip(BuildTooltip(fate));
 
         // ② 等級
         ImGui.TableNextColumn();
@@ -556,7 +557,7 @@ public sealed class FateTracker : TcModule
             // 🔑「不知道」要在列上看得見——絕不畫成 0，那會被讀成「快結束了」。
             ImGui.TextColored(UnknownColor, "？");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("讀到的開始時間或持續時間不合理，無法算出可信的剩餘時間。");
+                TcUi.Tooltip("讀到的開始時間或持續時間不合理，無法算出可信的剩餘時間。");
         }
         else
         {
@@ -577,7 +578,7 @@ public sealed class FateTracker : TcModule
         {
             ImGui.TextColored(UnknownColor, "？");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("讀不到自己的座標，無法計算距離。");
+                TcUi.Tooltip("讀不到自己的座標，無法計算距離。");
         }
 
         // ⑥ 導航
@@ -605,7 +606,7 @@ public sealed class FateTracker : TcModule
         //    要拿 AllowWhenDisabled 才問得到。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(reason ?? $"走到「{fate.Name}」。\n到達後就停下來——不會自動接受、不會自動戰鬥。");
+            TcUi.Tooltip(reason ?? $"走到「{fate.Name}」。\n到達後就停下來——不會自動接受、不會自動戰鬥。");
         }
 
         if (clicked && !blocked)

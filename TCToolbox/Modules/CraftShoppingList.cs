@@ -8,6 +8,7 @@ using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -899,7 +900,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "關（預設）＝只展開一層：中間材料（例如「青銅錠」）原樣列出來，\n"
                 + "  因為多數人本來就打算自己做它，清單也短得看得完。\n"
                 + "開＝往下展開到最底層的原料（礦石、碎晶……），最多 "
@@ -917,7 +918,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "只留下「還缺」與「不知道有幾個」的材料。\n"
                 + "📌 「不知道」永遠留著 —— 那正是最需要你看一眼的一類。");
         }
@@ -933,7 +934,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把碎晶／水晶／晶簇從表上藏起來（它們在配方表裡與其他材料同格，一定會被展開出來）。\n"
                 + "⚠️ 藏起來不代表不缺 —— 它們只是很少需要特地去買。");
         }
@@ -947,7 +948,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "交給 Lifestream 判斷：不能飛或起飛失敗時它自己退回地面路線。\n"
                 + "商人幾乎都在城裡，所以這一格多數時候沒有差別。");
         }
@@ -961,7 +962,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設開啟。表上每一列都有一顆「前往」，彼此只隔幾個像素，\n"
                 + "而按錯的代價是角色被傳到別的城市去。\n"
                 + "📌 「中止」永遠是按一次就生效（它只往安全方向走）。");
@@ -1028,7 +1029,7 @@ public sealed class CraftShoppingList : TcModule
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         "AllaganTools 沒有回報任何製作清單。兩種可能：\n"
                         + "① 你還沒建製作清單。\n"
                         + "② 你只用它內建的那張「預設製作清單」—— 對方的端點刻意把它排除在外。\n"
@@ -1056,7 +1057,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "下拉選單列不出「預設製作清單」（那是 AllaganTools 端刻意排除的），\n"
                 + "所以留這一條後路：名稱或 key 都收。");
         }
@@ -1074,7 +1075,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(busy
+            TcUi.Tooltip(busy
                 ? "正在統計中，等它跑完。"
                 : "重新向 AllaganTools 問一次清單內容與持有量，並重查來源與價格。\n"
                   + "這個模組不會自己去算 —— 數字永遠是你上一次按這顆的結果。");
@@ -1088,7 +1089,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "叫 Lifestream 中止行程，並持續補送停止移動（蓋過「路徑還在背景計算」那幾秒）。\n"
                 + $"也可以用指令 {NavStop.Command}，或用 /tcstopall 把所有會自己動的插件一起停下來。");
         }
@@ -1117,7 +1118,7 @@ public sealed class CraftShoppingList : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("改了會立刻重新統計。詳細說明在主視窗的模組設定裡。");
+            TcUi.Tooltip("改了會立刻重新統計。詳細說明在主視窗的模組設定裡。");
     }
 
     private void DrawStatusLine()
@@ -1161,7 +1162,7 @@ public sealed class CraftShoppingList : TcModule
                 + (unknown > 0 ? $"／不確定 {unknown} 種" : string.Empty));
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(BuildSummaryTooltip());
+                TcUi.Tooltip(BuildSummaryTooltip());
         }
 
         if (rowLimitHit)
@@ -1169,7 +1170,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(MissingColor, $"⚠ 材料種類超過 {MaxRows} 種，清單不完整。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     $"只列出前 {MaxRows} 種。多半是因為「展開中間材料」開著而清單很大。\n"
                     + "把它關掉，或把製作清單拆小一點。");
             }
@@ -1180,7 +1181,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(UnknownColor, "⚠ 有材料展開到深度上限就停了。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     $"遞迴展開最多 {RecipeMaterials.MaxDepth} 層。到達上限的那幾筆是以\n"
                     + "「中間材料」的身分列在表上，也就是它們底下還有沒算進來的原料。");
             }
@@ -1202,7 +1203,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(UnknownColor, "未偵測到 Lifestream —— 「前往」按鈕停用。");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "「前往」是由 Lifestream 執行的（跨區自己傳送、最後一段交給 vnavmesh）。\n"
                     + "沒有它的話這個模組還是能算缺料、查商人與價格，只是沒辦法帶你過去。");
             }
@@ -1300,7 +1301,7 @@ public sealed class CraftShoppingList : TcModule
         ImGui.TableNextColumn();
         ImGui.TextUnformatted(row.Name);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(BuildMaterialTooltip(row));
+            TcUi.Tooltip(BuildMaterialTooltip(row));
 
         // ② 需要
         ImGui.TableNextColumn();
@@ -1318,7 +1319,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "問不到持有量。可能是 AllaganTools 沒裝／沒初始化完畢，\n"
                     + "或它還沒掃到任何道具欄。\n"
                     + "這一格不是 0 —— 是「我不知道」。");
@@ -1392,7 +1393,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextDisabled("—");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(row.OwnedKnown && row.Gap <= 0
+                TcUi.Tooltip(row.OwnedKnown && row.Gap <= 0
                     ? "不缺這一項，所以沒有去查哪裡買。"
                     : "還沒查到這一列（統計還在進行中）。");
             }
@@ -1406,14 +1407,14 @@ public sealed class CraftShoppingList : TcModule
                 // 🔑 「問不到」與「沒有商人賣」是兩句不同的話，不能畫成同一個樣子。
                 ImGui.TextColored(UnknownColor, "?");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(row.VendorReason);
+                    TcUi.Tooltip(row.VendorReason);
                 return;
 
             case VendorLookupStatus.NoVendor:
                 ImGui.TextColored(UnknownColor, "未查到");
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         "Item Vendor Location 沒有這件東西的商人資料。\n"
                         + "通常代表它只能自己採集／製作，或只在市場佈告板上流通。");
                 }
@@ -1425,7 +1426,7 @@ public sealed class CraftShoppingList : TcModule
         {
             ImGui.TextColored(UnknownColor, "未查到");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Item Vendor Location 認得這件東西，但沒有可回報的商人。");
+                TcUi.Tooltip("Item Vendor Location 認得這件東西，但沒有可回報的商人。");
             return;
         }
 
@@ -1434,13 +1435,13 @@ public sealed class CraftShoppingList : TcModule
             // 有商人資料但沒有任何一個查得到位置。
             ImGui.TextColored(UnknownColor, row.SourceLabel);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(BuildVendorTooltip(row));
+                TcUi.Tooltip(BuildVendorTooltip(row));
             return;
         }
 
         ImGui.TextUnformatted(row.SourceLabel);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(BuildVendorTooltip(row));
+            TcUi.Tooltip(BuildVendorTooltip(row));
     }
 
     /// <summary>來源欄那一行字（在查詢當下算一次，之後 Draw 只讀它）。</summary>
@@ -1523,7 +1524,7 @@ public sealed class CraftShoppingList : TcModule
             // 🔑 沒有查價來源時畫 ?，不畫 0。
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(marketReason + "\n（沒有它一樣算得出缺料，只是看不到價格。）");
+                TcUi.Tooltip(marketReason + "\n（沒有它一樣算得出缺料，只是看不到價格。）");
             return;
         }
 
@@ -1539,7 +1540,7 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "Marketbuddy 的快取裡沒有這件東西。\n"
                     + "那份快取是被動累積的 —— 你自己在市場佈告板上看過它之後才會有。\n"
                     + "🔴 本模組不會替你去查市場（那是明確的紅線）。");
@@ -1558,19 +1559,19 @@ public sealed class CraftShoppingList : TcModule
             {
                 ImGui.TextColored(UnknownColor, "無人販售");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(BuildPriceTooltip(snapshot) + "\nMarketbuddy 確認過當時沒有人在賣。");
+                    TcUi.Tooltip(BuildPriceTooltip(snapshot) + "\nMarketbuddy 確認過當時沒有人在賣。");
                 return;
             }
 
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(BuildPriceTooltip(snapshot) + "\n兩種品質都沒有掛單價，但也沒有確認過「真的沒人賣」。");
+                TcUi.Tooltip(BuildPriceTooltip(snapshot) + "\n兩種品質都沒有掛單價，但也沒有確認過「真的沒人賣」。");
             return;
         }
 
         ImGui.TextUnformatted(best.ToString("N0"));
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(BuildPriceTooltip(snapshot));
+            TcUi.Tooltip(BuildPriceTooltip(snapshot));
     }
 
     private static string BuildPriceTooltip(MarketSnapshotEntry snapshot)
@@ -1615,7 +1616,7 @@ public sealed class CraftShoppingList : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(BuildNavTooltip(row, best, canGo, armed));
+            TcUi.Tooltip(BuildNavTooltip(row, best, canGo, armed));
 
         ImGui.SameLine();
 
@@ -1627,7 +1628,7 @@ public sealed class CraftShoppingList : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開 Item Vendor Location 自己的結果視窗（完整清單、篩選、右鍵選單都在那裡）。\n"
                 + "📌 刻意不在這裡重做一份 —— 它已經處理好「一件東西好幾家店賣」這類情況。");
         }

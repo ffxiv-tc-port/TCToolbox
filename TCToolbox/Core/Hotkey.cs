@@ -5,6 +5,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Keys;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using TcUiKit;
 
 namespace TCToolbox.Core;
 
@@ -248,7 +249,7 @@ public static class HotkeyUi
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "熱鍵預設未綁定。\n" +
                 "沒有勾的修飾鍵必須是放開的：綁「X」時按 CTRL＋X 不會觸發，這是刻意的。\n" +
                 "遊戲自己的輸入框（聊天欄、搜尋框…）正在輸入時不會觸發，\n" +

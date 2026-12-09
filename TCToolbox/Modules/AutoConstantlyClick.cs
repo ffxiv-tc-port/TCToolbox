@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Hooking;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -296,7 +297,7 @@ public sealed unsafe class AutoConstantlyClick : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("鍵盤／滑鼠與手把共用同一個間隔。");
+            TcUi.Tooltip("鍵盤／滑鼠與手把共用同一個間隔。");
 
         ImGui.Spacing();
 
@@ -307,7 +308,7 @@ public sealed unsafe class AutoConstantlyClick : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "十字熱鍵的八個方向鍵，以及展開後的左右擴充組（共 25 格）。\n" +
                 "L2／R2 扳機與「切換組」刻意不含在內：那三個連發會讓十字熱鍵在按住期間不停開關或跳組。\n" +
                 "⚠️ 預設關閉。打開之後只影響十字熱鍵，其他手把操作（移動、選單、鏡頭）完全不變。");
@@ -332,7 +333,7 @@ public sealed unsafe class AutoConstantlyClick : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "計數從模組啟用那一刻起算，停用時歸零。\n" +
                 "「十字熱鍵處理進入」一直是 0＝遊戲根本沒走十字熱鍵那條路（沒接手把，或十字熱鍵沒叫出來）。\n" +
                 "有進入次數但手把重複一直是 0＝按住的時間還沒到一個重複間隔，或按的不是動作格。");

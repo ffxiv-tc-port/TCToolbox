@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -1295,7 +1296,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "AllaganTools 那支端點收「清單 key」也收「清單名稱」，\n" +
                     "所以排序清單／遊戲道具清單也可以用——只是它們不會出現在上面的下拉裡。");
             }
@@ -1308,7 +1309,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(
+                TcUi.Tooltip(
                     "重新問 AllaganTools 這份清單現在包含哪些道具。\n" +
                     "刻意不自動重問：對方每問一次都要把整份清單重算一遍。");
             }
@@ -1334,7 +1335,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "重新問 AllaganTools：你現在「作用中」的那張製作清單還缺什麼、\n" +
                 "其中多少打算從僱員身上拿回來。\n" +
                 "換清單或剛做掉幾個之後按一下，開始取回時也會自動再問一次。");
@@ -1358,7 +1359,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.TextDisabled("只取這張清單還缺、而且這位僱員身上有的那幾款，取夠就停。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "⚠ 取回是以「一整格」為單位送出的（AutoRetainer 的端點只能整格取），\n" +
                 "所以湊到最後一格時會整格拿回來，可能比清單需要的多一些。\n" +
                 "刻意不去拆格：拆格要另外開數量對話框，那是完全不同的一條路徑。\n" +
@@ -1380,7 +1381,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開始時讀這個角色每位僱員目前掛了幾件，用 20 減掉再加總。\n" +
                 "這個數字是遊戲僱員資料上的計數器，剛上架或剛賣掉時可能還沒更新，\n" +
                 "所以可能和實際差幾格——多取的留在背包，少取的再按一次就好。\n" +
@@ -1406,7 +1407,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(auto
+            TcUi.Tooltip(auto
                 ? "自動讀不到僱員的上架數時才用這個值。"
                 : $"最多取這麼多格就停（{RetainerMarketBudget.ManualCapMin}～{RetainerMarketBudget.ManualCapMax}）。");
         }
@@ -1414,7 +1415,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.TextDisabled("只取能在市場布告板上架的道具（有市場分類、不是不可交易），取到上限格數就停。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "上限以「格」計：同一款分成好幾疊就算好幾格。\n" +
                 "整輪取回時，所有僱員共用開始那一刻算出來的同一個上限。\n" +
                 "水晶頁照下面「連水晶頁一起取回」那一格決定。");
@@ -1472,7 +1473,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(previewCount is null
+            TcUi.Tooltip(previewCount is null
                 ? previewReason
                 : previewCount == 0
                     ? (previewReason.Length > 0 ? previewReason : "目前沒有符合條件的道具。")
@@ -1499,7 +1500,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "AutoRetainer 那支端點刻意不等結果，節奏是呼叫端的責任。\n" +
                 "伺服器大約每 0.13 秒消化一格，所以調得比那還快也不會更快，只會多送幾次白工。\n" +
                 "覺得有東西沒被取到就調長一點。");
@@ -1515,7 +1516,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "預設關閉。水晶是遊戲已知在「寄放」時一定會跳數量對話框的類別，\n" +
                 "「取回」會不會也跳，在這個客戶端上還沒有驗證過——\n" +
                 "真的跳了而沒有人回答，這一輪會停在那裡等到逾時。");
@@ -2130,7 +2131,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.TextDisabled("勾選只記這一次，不會存檔。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "清單來自遊戲自己的僱員資料，順序就是傳喚鈴上的順序。\n" +
                 "「有寄存計畫」只是 AutoRetainer 的設定註記——它沒有「這位身上有沒有東西可取」\n" +
                 "這種端點，那要開了道具欄才知道，所以不拿來當勾選依據。");
@@ -2145,7 +2146,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(blocked
+            TcUi.Tooltip(blocked
                 ? "至少要勾一位僱員。"
                 : "按一次跑一輪：請 AutoRetainer 依序走到傳喚鈴、開每一位僱員的道具欄，\n" +
                   "每一位都跑一次上面那個取回範圍，完了再關掉換下一位。\n" +
@@ -2177,6 +2178,6 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             $"（{DescribeCurrentRetainer()}・{DescribeRoundPhase()}，已確認取回 {roundConfirmedQuantity} 件）");
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(BuildRoundTooltip());
+            TcUi.Tooltip(BuildRoundTooltip());
     }
 }

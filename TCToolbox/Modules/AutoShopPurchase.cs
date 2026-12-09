@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -220,7 +221,7 @@ public sealed unsafe class AutoShopPurchase : TcModule
             }
 
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("按住 Ctrl 才能刪除。");
+                TcUi.Tooltip("按住 Ctrl 才能刪除。");
         }
 
         if (toRemove != null)

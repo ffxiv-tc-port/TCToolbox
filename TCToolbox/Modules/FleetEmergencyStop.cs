@@ -6,6 +6,7 @@ using Dalamud.Game.Command;
 using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
 using TCToolbox.Windows;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -339,7 +340,7 @@ public sealed class FleetEmergencyStop : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "急停會先把正在跑的批次停掉，再讓本插件的無人值守流程靜這麼久。\n" +
                 "沒有這段冷卻的話，一個到期的迴圈下一幀就會自己再開一輪——\n" +
                 "表現成「剛按下急停，角色又動了起來」，看起來像急停失效。\n" +
@@ -365,7 +366,7 @@ public sealed class FleetEmergencyStop : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("立刻叫停所有會自己動的插件。這個動作只停不啟，按錯了不會弄壞任何東西。");
+            TcUi.Tooltip("立刻叫停所有會自己動的插件。這個動作只停不啟，按錯了不會弄壞任何東西。");
 
         if (clicked) Execute("按鈕");
     }
@@ -397,7 +398,7 @@ public sealed class FleetEmergencyStop : TcModule
             // 細節（做了哪幾個呼叫、錯誤訊息是什麼）放 tooltip：那是「起疑才查」的東西。
             // 三態本身留在列上——包含「未安裝」，因為「這個外掛根本沒被叫到」也是要看得見的資訊。
             if (!string.IsNullOrEmpty(result.Detail) && ImGui.IsItemHovered())
-                ImGui.SetTooltip(result.Detail);
+                TcUi.Tooltip(result.Detail);
         }
     }
 }

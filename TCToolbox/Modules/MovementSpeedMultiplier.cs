@@ -15,6 +15,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
 using GroupManager = FFXIVClientStructs.FFXIV.Client.Game.Group.GroupManager;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -656,7 +657,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"1.00 ＝ 原速（等於關閉）。每一級 {MultiplierStep:0.00}。\n" +
+            TcUi.Tooltip($"1.00 ＝ 原速（等於關閉）。每一級 {MultiplierStep:0.00}。\n" +
                              $"也可以用指令：{Command} 1.25");
 
         var outOfCombatOnly = Config.OnlyOutOfCombat;
@@ -667,7 +668,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("預設開。戰鬥中的位移最容易被伺服器端的檢查注意到，\n" +
+            TcUi.Tooltip("預設開。戰鬥中的位移最容易被伺服器端的檢查注意到，\n" +
                              "而副本裡真正想跑快的通常是打完之後趕路的那一段。");
 
         var guardOn = Config.PauseWhenOthersNearby;
@@ -678,7 +679,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("預設開。附近出現其他玩家時，倍率立刻回到原速。\n" +
+            TcUi.Tooltip("預設開。附近出現其他玩家時，倍率立刻回到原速。\n" +
                              "只算其他玩家角色：自己、NPC、召喚物、劇情輔助器／親信戰友都不算。\n" +
                              $"其他玩家離開後，要連續 {NearbyPlayerGuard.ResumeDelayMs / 1000} 秒附近都沒人才恢復，" +
                              "避免有人站在邊界上時忽快忽慢；\n剛進白名單地圖或切換區域時也會先確認這麼久。");
@@ -709,7 +710,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("0＝物件表裡只要有其他玩家就停（遊戲只載入一定範圍內的玩家，範圍由伺服器決定）。\n" +
+            TcUi.Tooltip("0＝物件表裡只要有其他玩家就停（遊戲只載入一定範圍內的玩家，範圍由伺服器決定）。\n" +
                              "預設 50 米。下方狀態會顯示目前最近的其他玩家有多遠，可以拿來調整。");
 
         var ignoreParty = Config.IgnorePartyMembers;
@@ -720,7 +721,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("預設關：隊友也算其他玩家——多人副本裡隊友就是最常看到你的人。\n" +
+            TcUi.Tooltip("預設關：隊友也算其他玩家——多人副本裡隊友就是最常看到你的人。\n" +
                              "打開後只看自己小隊以外的玩家（團隊任務裡其他小隊的人仍然算）。");
     }
 
@@ -804,7 +805,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         // ⚠️ 停用中的項目預設不回報 hover，一定要 AllowWhenDisabled 才問得到，
         //    否則「按鈕灰掉又沒有說明」就是純粹的靜默失敗。
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(currentId == 0
+            TcUi.Tooltip(currentId == 0
                 ? "讀不到目前所在的地圖（不在遊戲中）。"
                 : alreadyListed
                     ? $"目前所在的 {DescribeMap(currentId)} 已經在白名單裡了。"
@@ -829,7 +830,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
             if (ImGui.IsItemHovered())
             {
                 var duties = DutiesIn(id);
-                ImGui.SetTooltip(duties.Length == 0 ? "點一下從白名單移除。" : $"對應副本：{duties}\n點一下從白名單移除。");
+                TcUi.Tooltip(duties.Length == 0 ? "點一下從白名單移除。" : $"對應副本：{duties}\n點一下從白名單移除。");
             }
 
             if (!clicked) continue;

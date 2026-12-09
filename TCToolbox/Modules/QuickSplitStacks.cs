@@ -6,6 +6,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -444,13 +445,13 @@ public sealed unsafe class QuickSplitStacks : TcModule
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"目前記住的是 {Config.LastAmount}。關掉的話每次都從 1 開始。");
+            TcUi.Tooltip($"目前記住的是 {Config.LastAmount}。關掉的話每次都從 1 開始。");
 
         ImGui.Spacing();
         ImGui.TextDisabled("只在背包、陸行鳥鞍囊、僱員背包的可疊道具上出現。");
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "裝備欄、兵裝庫、公會儲物櫃、投影台的右鍵選單刻意不加：\n" +
                 "那些容器的拆分語意各不相同，猜錯的代價是對著沒把握的容器按下去。\n" +
                 "整個流程走的是遊戲原生的「拆分」選單，不直接改背包資料。");

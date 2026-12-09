@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -291,7 +292,7 @@ public sealed unsafe class GlamourStoreDuplicateGuard : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開啟（預設）：偵測到重複時直接幫你按「否」，並在聊天欄說明原因。\n" +
                 "關閉：只在聊天欄提醒，確認框留給你自己決定。\n" +
                 "\n" +
@@ -307,7 +308,7 @@ public sealed unsafe class GlamourStoreDuplicateGuard : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "開啟（預設，與「重複幻影取出」一致）：同一件裝備染成不同顏色會各自視為一種外觀，不會被擋。\n" +
                 "關閉：只看道具編號，同款一律視為重複。");
         }

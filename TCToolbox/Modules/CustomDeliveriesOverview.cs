@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Lumina.Excel.Sheets;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -386,7 +387,7 @@ public sealed class CustomDeliveriesOverview : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "把老主顧畫到 Mappy 的地圖上，提示文字直接寫滿意度、本週交過幾次、共用額度剩幾次。\n" +
                 "未解鎖的老主顧不畫。沒裝 Mappy 就靜靜地什麼都不做，不會有錯誤訊息。");
         }
@@ -405,7 +406,7 @@ public sealed class CustomDeliveriesOverview : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 "本週已經交滿的老主顧、或全體共用額度已經用完時，就不畫在地圖上（走過去也沒用）。\n" +
                 "取消這格的話會全部畫出來，交不了的在提示文字裡會註明。");
         }
@@ -427,7 +428,7 @@ public sealed class CustomDeliveriesOverview : TcModule
                 ImGui.TextDisabled($"目前放上 {mappy.LastPlaced} 個老主顧。");
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(
+                    TcUi.Tooltip(
                         $"座標換算不出來：{mappy.LastSkippedNoCoords} 個\n" +
                         $"被 Mappy 拒絕：{mappy.LastRejected} 個\n" +
                         $"標記來源：{MarkerSource}（可在 Mappy 的設定裡單獨關掉）");
@@ -475,7 +476,7 @@ public sealed class CustomDeliveriesOverview : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            TcUi.Tooltip(
                 $"寫回「跟隨內建預設值」（目前是 {DefaultMappyIconId}"
                 + "＝遊戲 MapSymbol 表裡「老主顧交易」那一列的圖示）。\n"
                 + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");
@@ -558,7 +559,7 @@ public sealed class CustomDeliveriesOverview : TcModule
             if (ImGui.IsItemHovered())
             {
                 var quest = string.IsNullOrEmpty(npc.QuestName) ? string.Empty : $"，完成任務「{npc.QuestName}」";
-                ImGui.SetTooltip(unlocked
+                TcUi.Tooltip(unlocked
                                      ? $"解鎖條件：等級 {npc.LevelUnlock}{quest}"
                                      : $"未解鎖。解鎖條件：等級 {npc.LevelUnlock}{quest}");
             }

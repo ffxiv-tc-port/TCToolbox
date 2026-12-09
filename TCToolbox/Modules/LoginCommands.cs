@@ -5,6 +5,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TcUiKit;
 
 namespace TCToolbox.Modules;
 
@@ -183,7 +184,7 @@ public sealed class LoginCommands : TcModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("例：\n/echo 早安\n/ac 蹲下\n/snd run 每日巡邏\n\n" +
+            TcUi.Tooltip("例：\n/echo 早安\n/ac 蹲下\n/snd run 每日巡邏\n\n" +
                              "指令內容不會被過濾或改寫，送出去的就是你寫的這一行。");
 
         DrawCommandHints();
@@ -197,7 +198,7 @@ public sealed class LoginCommands : TcModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("從「角色已經站在地圖上」那一刻起再等這麼久才開始跑第一條。\n" +
+            TcUi.Tooltip("從「角色已經站在地圖上」那一刻起再等這麼久才開始跑第一條。\n" +
                              "太短的話有些插件還沒載入完，它們的指令會被當成不存在而失敗。");
 
         ImGui.SetNextItemWidth(UiScale.Px(200f));
@@ -214,7 +215,7 @@ public sealed class LoginCommands : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("AutoRetainer 的多角色模式會自己反覆登入登出。\n" +
+            TcUi.Tooltip("AutoRetainer 的多角色模式會自己反覆登入登出。\n" +
                              "那種登入通常不是你本人要開始玩，此時插進去的指令只會打斷它的作業。\n" +
                              "AutoRetainer 沒安裝時這一格沒有作用。");
 
@@ -231,7 +232,7 @@ public sealed class LoginCommands : TcModule
             Plugin.Instance.Config.Save();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("這是你唯一看得到「指令是我自己設定的、不是遊戲在亂動」的證據。\n記錄一律會寫，不受這格影響。");
+            TcUi.Tooltip("這是你唯一看得到「指令是我自己設定的、不是遊戲在亂動」的證據。\n記錄一律會寫，不受這格影響。");
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -243,7 +244,7 @@ public sealed class LoginCommands : TcModule
                 RunCommands("手動");
         }
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("不必重新登入就試跑一輪，用來確認指令寫對了沒有。\n這是手動觸發，與登入事件無關。");
+            TcUi.Tooltip("不必重新登入就試跑一輪，用來確認指令寫對了沒有。\n這是手動觸發，與登入事件無關。");
 
         if (busy)
         {
@@ -312,7 +313,7 @@ public sealed class LoginCommands : TcModule
         ImGui.SameLine();
         ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), string.Join("、", unknown));
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("遊戲的 TextCommand 表裡沒有、目前也沒有任何插件註冊過這些指令。\n" +
+            TcUi.Tooltip("遊戲的 TextCommand 表裡沒有、目前也沒有任何插件註冊過這些指令。\n" +
                              "⚠️ 這不代表它們是錯的——插件可能比本模組晚載入。\n" +
                              "這些指令照樣會在登入時送出。");
     }
