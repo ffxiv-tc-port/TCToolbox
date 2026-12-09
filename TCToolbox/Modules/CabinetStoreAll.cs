@@ -704,9 +704,9 @@ public sealed unsafe class CabinetStoreAll : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            TcUi.Tooltip(
+            HelpText.MarkedTooltip(
                 "超過這個時間伺服器還沒把「已在收藏櫃」的旗標翻過來，就整條中止。\n" +
-                "🔴 這道閘門是刻意的：封包不帶「我正站在收藏櫃前」的證明，\n" +
+                "● 這道閘門是刻意的：封包不帶「我正站在收藏櫃前」的證明，\n" +
                 "而伺服器的拒絕是完全靜默的——沒有它，不受理會表現成「按了沒反應」。");
         }
 

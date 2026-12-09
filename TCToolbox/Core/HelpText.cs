@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using TcUiKit;
@@ -119,4 +120,65 @@ public static class HelpText
 
     /// <summary>把說明畫成依字級換行、全亮的 tooltip；呼叫端自己判 hover。</summary>
     public static void Tooltip(string text) => TcUi.Tooltip(text);
+
+    // 重要提醒的行首記號。emoji 在 16 位元 ImWchar 下畫不出來，這個預設字型畫得出來。
+    private const string ImportantMark = "●";
+    private const string ImportantMarkAfterNewline = "\n●";
+
+    /// <summary>同 <see cref="Tooltip"/>，但行首的「●」畫成紅色（重要提醒）。</summary>
+    public static void MarkedTooltip(string text)
+    {
+        using var tip = TcUi.BeginTooltip();
+        MarkedLines(text, disabled: false);
+    }
+
+    /// <summary>同 <see cref="Wrapped"/>，但行首的「●」畫成紅色（重要提醒）。</summary>
+    public static void MarkedWrapped(string text)
+    {
+        ImGui.PushTextWrapPos(0f);
+        MarkedLines(text, disabled: true);
+        ImGui.PopTextWrapPos();
+    }
+
+    // 沒有記號的連續行合成一段畫（行距同原本）；有記號的行單獨一段，折行對齊記號後的文字。每幀路徑：只切 span、不配置。
+    private static void MarkedLines(string text, bool disabled)
+    {
+        var rest = text.AsSpan();
+        while (rest.Length > 0)
+        {
+            if (rest.StartsWith(ImportantMark))
+            {
+                rest = rest[ImportantMark.Length..];
+            }
+            else
+            {
+                var mark = rest.IndexOf(ImportantMarkAfterNewline);
+                if (mark < 0)
+                {
+                    DrawPlain(rest, disabled);
+                    return;
+                }
+
+                // 連「\n」一起畫：結尾單一換行不增高，前一行是空行時才多一行（＝原本的空行保留）。
+                DrawPlain(rest[..(mark + 1)], disabled);
+                rest = rest[(mark + ImportantMarkAfterNewline.Length)..];
+            }
+
+            var end = rest.IndexOf('\n');
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Error), ImportantMark);
+            ImGui.SameLine(0f, 0f);
+            DrawPlain(end < 0 ? rest : rest[..end], disabled);
+            if (end < 0)
+                return;
+            rest = rest[(end + 1)..];
+        }
+    }
+
+    private static void DrawPlain(ReadOnlySpan<char> text, bool disabled)
+    {
+        if (disabled)
+            ImGui.TextDisabled(text);
+        else
+            ImGui.TextUnformatted(text);
+    }
 }

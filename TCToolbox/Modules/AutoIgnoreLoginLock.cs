@@ -25,7 +25,7 @@ public sealed unsafe class AutoIgnoreLoginLock : TcModule
 
     public override string Description =>
         $"在角色選擇畫面持續解除客戶端的重登冷卻（就是會跳「{LockMessage}」的那一個），登出後可以立刻重登。" +
-        "🔴 有帳號風險：這個冷卻是客戶端在替你節流，拆掉之後伺服器端會看到密集的登入嘗試。" +
+        "\n● 有帳號風險：這個冷卻是客戶端在替你節流，拆掉之後伺服器端會看到密集的登入嘗試。" +
         "預設關閉，請自行判斷是否要開。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;

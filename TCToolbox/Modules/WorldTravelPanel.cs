@@ -588,11 +588,11 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            TcUi.Tooltip(
+            HelpText.MarkedTooltip(
                 "面板下方會多一段跨世界比價：填一個道具編號（在市場佈告板點開道具時會自動帶入；"
                 + "別處可以用按鈕抓滑鼠指著的那件），"
                 + "按「查價」向 Universalis 問一次，列出本資料中心每個世界的最低掛單價與差額。\n"
-                + "🔴 純顯示：不會自動換世界、不會掛售、不會採購，也不會自己去查——"
+                + "● 純顯示：不會自動換世界、不會掛售、不會採購，也不會自己去查——"
                 + "每一次查詢都是你按下去的，而且同一件道具 60 秒只查一次。");
         }
 
@@ -605,12 +605,12 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (ImGui.IsItemHovered())
         {
-            TcUi.Tooltip(
+            HelpText.MarkedTooltip(
                 "面板下方多一段：Artisan 製作清單還缺的材料裡，Artisan 已經算出「最佳購買世界」就是你現在這個 World 的那些，"
                 + "列出清單、材料、數量與價格（需要 Artisan）。\n"
                 + "價格只用 Artisan 已經有的資料，這裡不會查價。每一列有「在市場佈告板搜尋」按鈕：複製道具名，"
                 + "市場佈告板的搜尋視窗開著時也填進搜尋欄。\n"
-                + "🔴 純顯示：不會自動換世界、不會採購、不會按搜尋。");
+                + "● 純顯示：不會自動換世界、不會採購、不會按搜尋。");
         }
 
         ImGui.SameLine();
@@ -867,7 +867,7 @@ public sealed partial class WorldTravelPanel : TcModule
 
         var innTooltip =
             "回目前這個 World 的旅店房間。\n"
-            + "📌 這一支刻意用 Lifestream 的「本 World 旅店」端點，不會把你送回原始 World。";
+            + "※ 這一支刻意用 Lifestream 的「本 World 旅店」端點，不會把你送回原始 World。";
 
         if (TravelButton("inn", "旅店房間（本 World）", innTooltip, 0f))
             pendingShortcut = Shortcut.LocalInn;

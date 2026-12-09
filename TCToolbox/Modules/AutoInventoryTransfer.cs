@@ -53,7 +53,7 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
         "兩邊掛的是遊戲同一支背包右鍵函式（AgentInventoryContext::OpenForItemSlot），\n" +
         "而且觸發方式一樣是「按住修飾鍵 + 右鍵點物品」。\n" +
         "\n" +
-        "🔴 如果兩邊的修飾鍵設成同一顆，同一個右鍵動作會同時被兩邊接手——\n" +
+        "● 如果兩邊的修飾鍵設成同一顆，同一個右鍵動作會同時被兩邊接手——\n" +
         "對方把道具賣掉、我們把它搬去另一個頁面，而先發生哪一件並不保證。\n" +
         "\n" +
         "要兩個都留的話，請把修飾鍵設成不同的鍵（本模組的修飾鍵在下方設定裡）。");

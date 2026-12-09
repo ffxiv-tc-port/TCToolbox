@@ -35,7 +35,7 @@ public sealed unsafe class AutoRequestItemSubmit : TcModule
 
     public override string Description =>
         "任務交付視窗開啟時，自動把要求的道具填進格子並按下交出（含優質道具的確認框）。" +
-        "🔴 只在確認得出是「任務交付」時才動作：理符繳交、以物易物、代幣／收藏品兌換、" +
+        "\n● 只在確認得出是「任務交付」時才動作：理符繳交、以物易物、代幣／收藏品兌換、" +
         "公會合建交納一律不碰（那些按下去可能換掉不該換的東西）。判斷不出來時也不動作。" +
         "TextAdvance 的交納自動填格或自動交出開著時，一律讓給它處理。";
 

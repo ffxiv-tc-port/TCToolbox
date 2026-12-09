@@ -479,7 +479,7 @@ public static class HotkeyConflictProbe
 
         sb.AppendLine();
         sb.AppendLine("按著這顆鍵時，上面每一項都會同時發生。要分開就到各自的插件設定裡改一邊。");
-        sb.AppendLine("🔴 TC Toolbox 只讀別的插件的設定檔，不會自動改動任何綁定。");
+        sb.AppendLine("● TC Toolbox 只讀別的插件的設定檔，不會自動改動任何綁定。");
 
         if (!string.IsNullOrEmpty(scanSummary))
             sb.Append(scanSummary);

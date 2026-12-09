@@ -920,7 +920,7 @@ public sealed class CraftShoppingList : TcModule
         {
             TcUi.Tooltip(
                 "只留下「還缺」與「不知道有幾個」的材料。\n"
-                + "📌 「不知道」永遠留著 —— 那正是最需要你看一眼的一類。");
+                + "※ 「不知道」永遠留著 —— 那正是最需要你看一眼的一類。");
         }
 
         ImGui.SameLine();
@@ -965,7 +965,7 @@ public sealed class CraftShoppingList : TcModule
             TcUi.Tooltip(
                 "預設開啟。表上每一列都有一顆「前往」，彼此只隔幾個像素，\n"
                 + "而按錯的代價是角色被傳到別的城市去。\n"
-                + "📌 「中止」永遠是按一次就生效（它只往安全方向走）。");
+                + "※ 「中止」永遠是按一次就生效（它只往安全方向走）。");
         }
     }
 
@@ -1540,10 +1540,10 @@ public sealed class CraftShoppingList : TcModule
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
             {
-                TcUi.Tooltip(
+                HelpText.MarkedTooltip(
                     "Marketbuddy 的快取裡沒有這件東西。\n"
                     + "那份快取是被動累積的 —— 你自己在市場佈告板上看過它之後才會有。\n"
-                    + "🔴 本模組不會替你去查市場（那是明確的紅線）。");
+                    + "● 本模組不會替你去查市場（那是明確的紅線）。");
             }
 
             return;
@@ -1559,19 +1559,19 @@ public sealed class CraftShoppingList : TcModule
             {
                 ImGui.TextColored(UnknownColor, "無人販售");
                 if (ImGui.IsItemHovered())
-                    TcUi.Tooltip(BuildPriceTooltip(snapshot) + "\nMarketbuddy 確認過當時沒有人在賣。");
+                    HelpText.MarkedTooltip(BuildPriceTooltip(snapshot) + "\nMarketbuddy 確認過當時沒有人在賣。");
                 return;
             }
 
             ImGui.TextColored(UnknownColor, "?");
             if (ImGui.IsItemHovered())
-                TcUi.Tooltip(BuildPriceTooltip(snapshot) + "\n兩種品質都沒有掛單價，但也沒有確認過「真的沒人賣」。");
+                HelpText.MarkedTooltip(BuildPriceTooltip(snapshot) + "\n兩種品質都沒有掛單價，但也沒有確認過「真的沒人賣」。");
             return;
         }
 
         ImGui.TextUnformatted(best.ToString("N0"));
         if (ImGui.IsItemHovered())
-            TcUi.Tooltip(BuildPriceTooltip(snapshot));
+            HelpText.MarkedTooltip(BuildPriceTooltip(snapshot));
     }
 
     private static string BuildPriceTooltip(MarketSnapshotEntry snapshot)
@@ -1595,7 +1595,7 @@ public sealed class CraftShoppingList : TcModule
             text += $"看到的時間：{observed:MM-dd HH:mm}\n";
         }
 
-        text += "🔴 只顯示、不採購。本模組不會送任何市場查詢，也不會幫你買任何東西。";
+        text += "● 只顯示、不採購。本模組不會送任何市場查詢，也不會幫你買任何東西。";
 
         return text;
     }
@@ -1616,7 +1616,7 @@ public sealed class CraftShoppingList : TcModule
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            TcUi.Tooltip(BuildNavTooltip(row, best, canGo, armed));
+            HelpText.MarkedTooltip(BuildNavTooltip(row, best, canGo, armed));
 
         ImGui.SameLine();
 
@@ -1630,7 +1630,7 @@ public sealed class CraftShoppingList : TcModule
         {
             TcUi.Tooltip(
                 "開 Item Vendor Location 自己的結果視窗（完整清單、篩選、右鍵選單都在那裡）。\n"
-                + "📌 刻意不在這裡重做一份 —— 它已經處理好「一件東西好幾家店賣」這類情況。");
+                + "※ 刻意不在這裡重做一份 —— 它已經處理好「一件東西好幾家店賣」這類情況。");
         }
     }
 
@@ -1653,7 +1653,7 @@ public sealed class CraftShoppingList : TcModule
             ? "跨區的部分由 Lifestream 自己傳送，最後一段走路或飛行。\n"
             : "跨區的部分由 Lifestream 自己傳送，最後一段走路。\n";
 
-        text += "🔴 一次只去這一個地方，不會自己接著去下一個。\n";
+        text += "● 一次只去這一個地方，不會自己接著去下一個。\n";
 
         if (!lifestreamAvailable)
             text += "⚠ 現在停用：未偵測到 Lifestream。\n";

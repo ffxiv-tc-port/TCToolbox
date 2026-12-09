@@ -561,7 +561,7 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted(module.DisplayName);
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && !open)
         {
-            HelpText.Tooltip(module.Description);
+            HelpText.MarkedTooltip(module.Description);
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
@@ -583,7 +583,7 @@ public sealed class MainWindow : Window
         {
             using (ImRaii.PushIndent())
             {
-                if (open) HelpText.Wrapped(module.Description);
+                if (open) HelpText.MarkedWrapped(module.Description);
 
                 if (showConfig && ImGui.TreeNodeEx($"設定###cfg-{module.InternalName}", ImGuiTreeNodeFlags.None))
                 {
@@ -764,7 +764,7 @@ public sealed class MainWindow : Window
             {
                 ImGui.TextColored(NoticeWarnColor, HotkeyConflictProbe.DescribeShort(conflict));
                 if (ImGui.IsItemHovered())
-                    TcUi.Tooltip(HotkeyConflictProbe.DescribeLong(conflict));
+                    HelpText.MarkedTooltip(HotkeyConflictProbe.DescribeLong(conflict));
             }
 
             return;
@@ -851,6 +851,6 @@ public sealed class MainWindow : Window
             sameLine: true);
 
         if (!string.IsNullOrEmpty(value.Tooltip) && hovered)
-            TcUi.Tooltip(value.Tooltip);
+            HelpText.MarkedTooltip(value.Tooltip);
     }
 }
