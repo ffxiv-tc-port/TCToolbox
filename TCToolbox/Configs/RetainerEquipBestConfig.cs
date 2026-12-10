@@ -8,4 +8,7 @@ public sealed class RetainerEquipBestConfig
 
     /// <summary>面板貼在裝備視窗右側（預設左側）。</summary>
     public bool PanelOnRight { get; set; }
+
+    /// <summary>傳喚鈴的僱員清單旁列出每位僱員能不能換裝（既有設定檔沒有這個鍵時 Newtonsoft 保留這裡的初始值＝開）。</summary>
+    public bool ShowRetainerListOverview { get; set; } = true;
 }

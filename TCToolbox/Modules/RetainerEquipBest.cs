@@ -35,6 +35,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         "開啟僱員的裝備視窗時，旁邊多一個「最高品級建議」面板：從你的背包與兵裝庫找出這位僱員穿得上、品級更高的裝備，" +
         "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，套完就能換下一個僱員（這個視窗開著時會在背景再確認一次）；換下來的放進你的背包。" +
         "戰鬥職僱員自己背包裡品級更高的也會先拿到你的背包再穿上；採集職僱員的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
+        "傳喚鈴的僱員清單旁另有總覽，列出每位僱員能不能換裝（用上次選到那位僱員時記下的裝備估算）。" +
         "某件沒換成會逐件說明、其他部位照換；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
@@ -131,6 +132,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         startRequested = false;
         rescanRequested = false;
         pendingTakes.Clear();
+        DisableOverview();
     }
 
     public override string? StopForFleetEmergency()
@@ -156,6 +158,8 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             startRequested = false;
             StartApply();
         }
+
+        TickOverview();
 
         if (!UiHelper.IsAddonReady(RetainerGear.CharacterAddon))
         {
@@ -1184,6 +1188,8 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
 
     private void DrawOverlay()
     {
+        DrawOverviewWindow();
+
         var addon = UiHelper.GetAddon(RetainerGear.CharacterAddon);
         if (!UiHelper.IsReady(addon)) return;
 
@@ -1377,5 +1383,6 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             Plugin.Instance.Config.Save();
         }
 
+        DrawOverviewConfig();
     }
 }

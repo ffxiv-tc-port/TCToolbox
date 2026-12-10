@@ -241,6 +241,30 @@ public static unsafe class RetainerGear
         return true;
     }
 
+    /// <summary>在傳喚鈴前、物件表裡看得到選取的那位僱員（不要求裝備視窗）；只拿來判快照，不當搬移的閘門。</summary>
+    public static bool TryGetSummonedRetainer(out ulong retainerId, out uint objectId)
+    {
+        retainerId = 0;
+        objectId = 0;
+        try
+        {
+            if (!Svc.ClientState.IsLoggedIn || !Svc.Condition[ConditionFlag.OccupiedSummoningBell] ||
+                Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51]) return false;
+
+            var manager = RetainerManager.Instance();
+            if (manager == null || !manager->IsReady || manager->LastSelectedRetainerId == 0) return false;
+
+            retainerId = manager->LastSelectedRetainerId;
+            objectId = manager->RetainerObjectId;
+            var obj = Svc.Objects.SearchByEntityId(objectId);
+            return obj != null && obj.ObjectKind == ObjectKind.Retainer;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>給 log 的一行：RetainerObjectId 與這一幀物件表裡所有僱員物件的 EntityId。</summary>
     private static string DescribeRetainerObjects(uint objectId)
     {
