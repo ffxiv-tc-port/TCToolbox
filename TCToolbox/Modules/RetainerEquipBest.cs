@@ -17,7 +17,7 @@ using TcUiKit;
 namespace TCToolbox.Modules;
 
 /// <summary>
-/// 僱員裝備視窗旁的「最高品級建議」面板：列出背包與兵裝庫裡更好的裝備，按「套用」才逐件更換。
+/// 僱員裝備視窗旁的「最高品級建議」面板：列出背包、兵裝庫（戰鬥職僱員再加僱員背包）裡更好的裝備，按「套用」才逐件更換。
 /// </summary>
 /// <remarks>
 /// 🔴 搬移一律走 <see cref="RetainerGear.Move"/>（同一幀重跑在場守衛、a6 寫死）；本檔不直接呼叫 MoveItemSlot。
@@ -26,7 +26,7 @@ namespace TCToolbox.Modules;
 /// 套完就交還面板，最後確認在背景跑（<see cref="settling"/>）；離開僱員＝安靜放棄，只有確認做完且不符才跳聊天。
 /// 不按任何框、不自動復原，聊天欄逐件說明、細節寫 Information（前綴 <see cref="LogPrefix"/>）。
 /// </remarks>
-public sealed unsafe class RetainerEquipBest : TcModule
+public sealed unsafe partial class RetainerEquipBest : TcModule
 {
     public override string InternalName => "RetainerEquipBest";
     public override string DisplayName => "僱員裝備：最高品級建議與套用";
@@ -34,7 +34,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
     public override string Description =>
         "開啟僱員的裝備視窗時，旁邊多一個「最高品級建議」面板：從你的背包與兵裝庫找出這位僱員穿得上、品級更高的裝備，" +
         "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，套完就能換下一個僱員（這個視窗開著時會在背景再確認一次）；換下來的放進你的背包。" +
-        "僱員背包裡有更好的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
+        "戰鬥職僱員自己背包裡品級更高的也會先拿到你的背包再穿上；採集職僱員的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
         "某件沒換成會逐件說明、其他部位照換；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
@@ -130,6 +130,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         jobCache.Clear();
         startRequested = false;
         rescanRequested = false;
+        pendingTakes.Clear();
     }
 
     public override string? StopForFleetEmergency()
@@ -205,12 +206,14 @@ public sealed unsafe class RetainerEquipBest : TcModule
             lastLoggedPresence = string.Empty;
         }
 
-        if (!TryBuildPlan(out var fresh, out var retainerId, out var label, out var reason, out var gearsetFailure))
+        if (!TryBuildPlan(out var fresh, out var retainerId, out var label, out var reason, out var gearsetFailure, out var captured))
         {
             ClearSnapshot(reason);
             presenceOk = RetainerGear.CheckPresence(0, out presenceReason, out _);
             return;
         }
+
+        VerifyPendingTakes(retainerId, captured, label);
 
         plan = fresh;
         planRetainerId = retainerId;
@@ -303,12 +306,14 @@ public sealed unsafe class RetainerEquipBest : TcModule
     // ──────────────────────────── 掃描 ────────────────────────────
 
     private bool TryBuildPlan(
-        out Plan result, out ulong retainerId, out string label, out string reason, out string gearsetFailure)
+        out Plan result, out ulong retainerId, out string label, out string reason, out string gearsetFailure,
+        out RetainerGearSnapshot captured)
     {
         result = new Plan();
         retainerId = 0;
         label = string.Empty;
         gearsetFailure = string.Empty;
+        captured = new RetainerGearSnapshot();
 
         if (!TryGetRetainer(0, out var retainer))
         {
@@ -317,40 +322,31 @@ public sealed unsafe class RetainerEquipBest : TcModule
         }
 
         retainerId = retainer.RetainerId;
-        label = $"{JobNames.Get(retainer.ClassJob).Full} {retainer.Level} 級";
+        label = RetainerLabel(retainer.ClassJob, retainer.Level);
 
-        if (!RetainerGear.TryGetEquipContainer(out var equip))
-        {
-            reason = "僱員裝備欄尚未載入";
-            return false;
-        }
+        if (!TryCaptureRetainer(retainer, out captured, out reason)) return false;
+        if (!TryReadPlayerSide(out var player, out reason)) return false;
 
-        var input = new PlanInput
-        {
-            Retainer = new RetainerSpec(retainer.ClassJob, retainer.Level),
-            IncludeGearset = Config.IncludeGearsetItems,
-        };
-        var job = (int)retainer.ClassJob;
-        input.JobAllowed = category => JobAllowed(category, job);
+        gearsetFailure = player.GearsetFailure;
+        result = BuildPlan(ComposeInput(new RetainerSpec(retainer.ClassJob, retainer.Level), player, captured));
+        reason = string.Empty;
+        return true;
+    }
 
-        var retainerHeld = new HashSet<uint>();
-        foreach (var slot in DisplayOrder)
-        {
-            var item = equip->GetInventorySlot(slot);
-            if (item == null || item->ItemId == 0) continue;
+    private static string RetainerLabel(int job, int level) => $"{JobNames.Get(job).Full} {level} 級";
 
-            retainerHeld.Add(item->ItemId);
-            if (GetFacts(item->ItemId) is { } facts)
-            {
-                input.Equipped[slot] = new Candidate(facts, RetainerGear.IsHq(item), GearSource.Equipped,
-                                                     (int)InventoryType.RetainerEquippedItems, slot, string.Empty);
-            }
-            else
-            {
-                input.EquippedUnknown[slot] = true;
-            }
-        }
+    /// <summary>玩家這邊的候選與持有（每位僱員共用同一份，<see cref="BuildPlan"/> 不改它）。</summary>
+    private sealed class PlayerSide
+    {
+        public List<Candidate> Player = [];
+        public HashSet<uint> Held = [];
+        public bool GearsetKnown;
+        public string GearsetFailure = string.Empty;
+    }
 
+    private bool TryReadPlayerSide(out PlayerSide side, out string reason)
+    {
+        side = new PlayerSide();
         foreach (var type in RetainerGear.PlayerHeldContainers)
         {
             if (!RetainerGear.TryGetContainer(type, out var container))
@@ -362,15 +358,15 @@ public sealed unsafe class RetainerEquipBest : TcModule
             for (var i = 0; i < container->Size; i++)
             {
                 var item = container->GetInventorySlot(i);
-                if (item != null && item->ItemId != 0) input.PlayerHeld.Add(item->ItemId);
+                if (item != null && item->ItemId != 0) side.Held.Add(item->ItemId);
             }
         }
 
-        AddCandidates(input.Player, RetainerGear.PlayerBags, GearSource.Bag);
-        AddCandidates(input.Player, RetainerGear.ArmoryForRetainer, GearSource.Armory);
+        AddCandidates(side.Player, RetainerGear.PlayerBags, GearSource.Bag);
+        AddCandidates(side.Player, RetainerGear.ArmoryForRetainer, GearSource.Armory);
 
-        input.GearsetKnown = TryReadGearsets(out var reserve, out var setNames, out gearsetFailure);
-        if (input.GearsetKnown)
+        side.GearsetKnown = TryReadGearsets(out var reserve, out var setNames, out side.GearsetFailure);
+        if (side.GearsetKnown)
         {
             var worn = new Dictionary<(uint Id, bool Hq), int>();
             if (RetainerGear.TryGetContainer(InventoryType.EquippedItems, out var equipped))
@@ -384,32 +380,104 @@ public sealed unsafe class RetainerEquipBest : TcModule
                 }
             }
 
-            input.Player = MarkGearsetReserved(input.Player, reserve, worn, setNames);
+            side.Player = MarkGearsetReserved(side.Player, reserve, worn, setNames);
         }
 
-        input.RetainerBagKnown = true;
-        foreach (var page in RetainerGear.RetainerPages)
+        reason = string.Empty;
+        return true;
+    }
+
+    /// <summary>把目前僱員容器的內容抄成快照（裝備欄要已載入）；容器屬於哪位僱員由呼叫端負責判。</summary>
+    private bool TryCaptureRetainer(in RetainerManager.Retainer retainer, out RetainerGearSnapshot snap, out string reason)
+    {
+        snap = new RetainerGearSnapshot { RetainerId = retainer.RetainerId, Job = retainer.ClassJob, CapturedUtc = DateTime.UtcNow };
+        var held = new HashSet<uint>();
+        if (!RetainerGear.TryGetEquipContainer(out var equip))
         {
-            if (!RetainerGear.TryGetContainer(page, out _))
+            reason = "僱員裝備欄尚未載入";
+            return false;
+        }
+
+        foreach (var slot in DisplayOrder)
+        {
+            var item = equip->GetInventorySlot(slot);
+            if (item == null || item->ItemId == 0) continue;
+            snap.Equipped.Add(new RetainerGearSnapshotItem
             {
-                input.RetainerBagKnown = false;
-                break;
+                Container = (int)InventoryType.RetainerEquippedItems, Slot = slot, Id = item->ItemId, Hq = RetainerGear.IsHq(item),
+            });
+            held.Add(item->ItemId);
+        }
+
+        snap.BagKnown = AllLoaded(RetainerGear.RetainerPages);
+        if (snap.BagKnown)
+        {
+            foreach (var page in RetainerGear.RetainerPages)
+            {
+                if (!RetainerGear.TryGetContainer(page, out var container)) continue;
+                for (var i = 0; i < container->Size; i++)
+                {
+                    var item = container->GetInventorySlot(i);
+                    if (item == null || item->ItemId == 0) continue;
+                    held.Add(item->ItemId);
+                    if (GetFacts(item->ItemId) is not { PrimarySlot: >= 0 }) continue;
+                    snap.Bag.Add(new RetainerGearSnapshotItem
+                    {
+                        Container = (int)page, Slot = i, Id = item->ItemId, Hq = RetainerGear.IsHq(item),
+                    });
+                }
             }
         }
 
-        if (input.RetainerBagKnown)
-        {
-            AddCandidates(input.RetainerBag, RetainerGear.RetainerPages, GearSource.RetainerBag);
-            AddHeldIds(RetainerGear.RetainerPages, retainerHeld);
-        }
+        snap.MarketKnown = RetainerGear.TryGetContainer(InventoryType.RetainerMarket, out _);
+        if (snap.MarketKnown) AddHeldIds([InventoryType.RetainerMarket], held);
+        snap.Held = [.. held];
 
-        var marketKnown = RetainerGear.TryGetContainer(InventoryType.RetainerMarket, out _);
-        if (marketKnown) AddHeldIds([InventoryType.RetainerMarket], retainerHeld);
-        input.RetainerUniqueHeld = input.RetainerBagKnown && marketKnown ? retainerHeld : null;
-
-        result = BuildPlan(input);
         reason = string.Empty;
         return true;
+    }
+
+    private static bool AllLoaded(InventoryType[] types)
+    {
+        foreach (var t in types)
+            if (!RetainerGear.TryGetContainer(t, out _)) return false;
+        return true;
+    }
+
+    private PlanInput ComposeInput(RetainerSpec spec, PlayerSide player, RetainerGearSnapshot snap)
+    {
+        var input = new PlanInput
+        {
+            Retainer = spec,
+            IncludeGearset = Config.IncludeGearsetItems,
+            Player = player.Player,
+            PlayerHeld = player.Held,
+            GearsetKnown = player.GearsetKnown,
+        };
+        var job = spec.Job;
+        input.JobAllowed = category => JobAllowed(category, job);
+
+        foreach (var e in snap.Equipped)
+        {
+            if (e.Slot is < 0 or >= SlotCount) continue;
+            if (GetFacts(e.Id) is { } facts)
+                input.Equipped[e.Slot] = new Candidate(facts, e.Hq, GearSource.Equipped, e.Container, e.Slot, string.Empty);
+            else
+                input.EquippedUnknown[e.Slot] = true;
+        }
+
+        input.RetainerBagKnown = snap.BagKnown;
+        if (snap.BagKnown)
+        {
+            foreach (var e in snap.Bag)
+            {
+                if (GetFacts(e.Id) is not { PrimarySlot: >= 0 } facts) continue;
+                input.RetainerBag.Add(new Candidate(facts, e.Hq, GearSource.RetainerBag, e.Container, e.Slot, string.Empty));
+            }
+        }
+
+        input.RetainerUniqueHeld = snap.BagKnown && snap.MarketKnown ? [.. snap.Held] : null;
+        return input;
     }
 
     private void AddCandidates(List<Candidate> into, InventoryType[] types, GearSource source)
@@ -623,6 +691,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
             sb.Append("建議：").Append(Brief(pick)).Append("（在").Append(SourceName(pick.Source)).Append('）');
             if (gatherer) sb.Append("　").Append(GatherText(pick));
             sb.AppendLine();
+            if (pick.Source == GearSource.RetainerBag) sb.AppendLine("　會先從僱員背包拿到你的背包再穿上");
             if (pick.Gearset.Length > 0) sb.Append("　在套裝「").Append(pick.Gearset).AppendLine("」使用中（設定裡勾了納入）");
         }
 
@@ -637,7 +706,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
         }
 
         if (row.RetainerBagBetter is { } rb)
-            sb.Append("僱員背包裡有更好的：").Append(Brief(rb)).AppendLine("（不會自動拿出，請自己從僱員背包取出後重新掃描）");
+            sb.Append("僱員背包裡有更好的：").Append(Brief(rb))
+              .AppendLine(gatherer ? "（採集職僱員不自動拿出，請自己從僱員背包取出後重新掃描）" : "（這一格判不出，不會自動拿出）");
         else if (row.RetainerBagUnknown)
             sb.AppendLine("僱員背包沒有載入，不知道裡面有沒有更好的。");
 
@@ -671,7 +741,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
         var unknown = 0;
         foreach (var r in p.Rows) if (r.State == RowState.Unknown) unknown++;
-        return $"可換 {p.UpgradeCount} 件{(parts.Count > 0 ? "：" + string.Join("、", parts) : string.Empty)}；判不出 {unknown} 格；平均品級 {p.AverageBefore:0.#}→{p.AverageAfter:0.#}";
+        var bag = p.RetainerBagUsed ? "納入" : p.Rows.Exists(r => r.RetainerBagUnknown) ? "未讀到" : "只提示";
+        return $"可換 {p.UpgradeCount} 件{(parts.Count > 0 ? "：" + string.Join("、", parts) : string.Empty)}；判不出 {unknown} 格；僱員背包 {bag}；平均品級 {p.AverageBefore:0.#}→{p.AverageAfter:0.#}";
     }
 
     // ──────────────────────────── 套用 ────────────────────────────
@@ -681,7 +752,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         if (queue.IsBusy) return;
         lastRunSummary = string.Empty;
 
-        if (!TryBuildPlan(out var fresh, out var retainerId, out _, out var reason, out _))
+        if (!TryBuildPlan(out var fresh, out var retainerId, out _, out var reason, out _, out _))
         {
             Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝未開始：{reason}。");
             Svc.Log.Information($"{LogPrefix} 未開始：{reason}");
@@ -733,6 +804,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
                 NewName = Name(pick),
                 NewAt = new RetainerEquipBatch.Loc(pick.Container, pick.Index),
                 FromArmory = pick.Source == GearSource.Armory,
+                FromRetainerBag = pick.Source == GearSource.RetainerBag,
             };
             if (row.Current is { } cur)
             {
@@ -756,7 +828,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
     private static int EstimateApplySeconds(List<RetainerEquipBatch.Row> rows)
     {
         var steps = 0;
-        foreach (var r in rows) steps += (r.FromArmory ? 1 : 0) + (!r.IsWeapon && r.HasOld ? 2 : 1);
+        foreach (var r in rows) steps += (r.FromArmory || r.FromRetainerBag ? 1 : 0) + (!r.IsWeapon && r.HasOld ? 2 : 1);
         return Math.Max(1, (int)Math.Ceiling(steps * (RetainerEquipBatch.StepIntervalMs + 50) / 1000.0));
     }
 
@@ -797,6 +869,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
             if (r.Status == RetainerEquipBatch.RowStatus.Failed) failed.Add(r);
 
         var now = DateTime.UtcNow;
+        RememberTakes(b, runRetainerId);
         Svc.Log.Information($"{LogPrefix} 套用完：換上 {b.AppliedCount}/{b.Rows.Count} 件、沒換成 {failed.Count} 件；" +
                             $"最後確認改在背景等（約 {b.SettleSecondsLeft(now)} 秒，離開這位僱員就放棄）。");
         if (failed.Count == 0) return;
@@ -876,6 +949,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         }
 
         foreach (var p in b.ReadbackProblems) problems.Add($"{p}。");
+        ResolveTakes(b, runRetainerId);
 
         var done = b.AppliedCount;
         var total = b.Rows.Count;
@@ -951,6 +1025,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
     private void EndRun(string summary)
     {
+        if (batch is { Current: not RetainerEquipBatch.Phase.Done } stopped) RememberTakes(stopped, runRetainerId);
         lastRunSummary = summary;
         queue.Abort();
         batch = null;
@@ -975,6 +1050,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         if (SlotHolds(InventoryType.RetainerEquippedItems, slot, item.Id, item.Hq) == true) return "在僱員身上";
         if (RetainerGear.TryFind(RetainerGear.PlayerBags, item.Id, item.Hq, out _, out _)) return "在你的背包裡";
         if (RetainerGear.TryFind(RetainerGear.ArmoryForRetainer, item.Id, item.Hq, out _, out _)) return "在你的兵裝庫裡";
+        if (RetainerGear.TryFind(RetainerGear.RetainerPages, item.Id, item.Hq, out _, out _)) return "在僱員背包裡";
         return "找不到（可能伺服器還在處理，請稍後開背包確認）";
     }
 
@@ -1007,6 +1083,9 @@ public sealed unsafe class RetainerEquipBest : TcModule
 
         public bool TryFindInArmory(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
             Find(RetainerGear.ArmoryForRetainer, item, out at);
+
+        public bool TryFindInRetainerBag(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
+            Find(RetainerGear.RetainerPages, item, out at);
 
         private static bool Find(InventoryType[] types, RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at)
         {
@@ -1257,7 +1336,7 @@ public sealed unsafe class RetainerEquipBest : TcModule
         {
             HelpText.Tooltip(blocked
                 ? $"現在不能套用：{applyBlockReason}。"
-                : "照上面清單更換（防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，套完面板就交還給你，可直接換下一個僱員；" +
+                : "照上面清單更換（兵裝庫或僱員背包來的先搬到你的背包；防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，套完面板就交還給你，可直接換下一個僱員；" +
                   "這個視窗開著時會在背景等伺服器確認一次。沒換成或被退回的會在聊天欄逐件說明；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。");
         }
 
@@ -1275,7 +1354,8 @@ public sealed unsafe class RetainerEquipBest : TcModule
     {
         HelpText.Fold(
             "開僱員的裝備視窗時，旁邊會出現「最高品級建議」面板；點標題展開清單，確認後按「套用」才會動。" +
-            "第一版不處理：限種族／性別、限大國防聯軍、會占用其他部位的裝備，以及從僱員背包拿出。");
+            "戰鬥職僱員自己背包裡更好的也會拿出來穿；採集職僱員的僱員背包只提示。" +
+            "第一版不處理：限種族／性別、限大國防聯軍、會占用其他部位的裝備。");
         ImGui.Spacing();
 
         var includeGearset = Config.IncludeGearsetItems;
@@ -1296,5 +1376,6 @@ public sealed unsafe class RetainerEquipBest : TcModule
             Config.PanelOnRight = onRight;
             Plugin.Instance.Config.Save();
         }
+
     }
 }

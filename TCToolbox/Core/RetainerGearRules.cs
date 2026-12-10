@@ -117,6 +117,9 @@ public static class RetainerGearRules
         UniqueUnknown = 10,
         TwoHandedNeedsEmptyOffHand = 11,
         PlaceholderItemLevel = 12,
+
+        /// <summary>你和僱員各有一件同款珍稀：你那件放不進去、僱員背包那件拿不出來。</summary>
+        UniqueOnBothSides = 13,
     }
 
     /// <summary>品級 ≤ 這個值的不拿來換：1 等時裝、起始裝備都是品級 1，<c>IsGlamorous</c> 分不出（正常裝備也有標）。</summary>
@@ -125,7 +128,7 @@ public static class RetainerGearRules
     /// <summary>這些原因代表「僱員穿得上、只是第一版不搬」，比建議更好時要讓使用者看得到。</summary>
     public static bool IsNoteworthy(Exclusion e) => e is Exclusion.MultiSlot or Exclusion.RaceGenderRestricted
         or Exclusion.GrandCompany or Exclusion.InGearset or Exclusion.UniqueOnRetainer or Exclusion.UniqueUnknown
-        or Exclusion.TwoHandedNeedsEmptyOffHand;
+        or Exclusion.TwoHandedNeedsEmptyOffHand or Exclusion.UniqueOnBothSides;
 
     public static string Describe(Exclusion e) => e switch
     {
@@ -141,15 +144,20 @@ public static class RetainerGearRules
         Exclusion.UniqueUnknown => "僱員背包未讀到，無法確認珍稀物品",
         Exclusion.TwoHandedNeedsEmptyOffHand => "雙手武器要先卸下副手（不支援）",
         Exclusion.PlaceholderItemLevel => "品級 1 的時裝或起始裝備（不拿）",
+        Exclusion.UniqueOnBothSides =>
+            "你和這位僱員各有一件同款珍稀物品，兩邊都搬不動：先把你那件寄放給其他僱員，重新掃描就會從僱員背包拿出來穿",
         _ => "判不出",
     };
 
     public readonly record struct RetainerSpec(int Job, int Level);
 
     /// <summary>判一件候選能不能放進 <paramref name="slot"/>。檢查順序固定：先判穿不穿得上，再判第一版支不支援。</summary>
+    /// <param name="playerHeld">
+    /// 只對僱員背包來的候選有用（要先進你的背包，你已有同款珍稀就拿不出來）；<see langword="null"/>＝不檢查（只提示的用途）。
+    /// </param>
     public static Exclusion Check(
         in Candidate c, int slot, RetainerSpec retainer, Func<uint, bool> jobAllowed, bool includeGearset,
-        IReadOnlySet<uint>? retainerUniqueHeld)
+        IReadOnlySet<uint>? retainerUniqueHeld, IReadOnlySet<uint>? playerHeld = null)
     {
         var f = c.Facts;
         if (!SlotFits(f.PrimarySlot, slot)) return Exclusion.WrongSlot;
@@ -166,6 +174,9 @@ public static class RetainerGearRules
             if (retainerUniqueHeld == null) return Exclusion.UniqueUnknown;
             if (retainerUniqueHeld.Contains(f.ItemId)) return Exclusion.UniqueOnRetainer;
         }
+
+        if (f.IsUnique && c.Source == GearSource.RetainerBag && playerHeld != null && playerHeld.Contains(f.ItemId))
+            return Exclusion.UniqueOnBothSides;
 
         return Exclusion.Eligible;
     }
@@ -195,6 +206,7 @@ public static class RetainerGearRules
         /// <summary>玩家背包＋兵裝庫。</summary>
         public List<Candidate> Player = [];
 
+        /// <summary>僱員背包裡的裝備：戰鬥職僱員當候選（排在同分的最後），採集職僱員只拿來提示。</summary>
         public List<Candidate> RetainerBag = [];
 
         public bool RetainerBagKnown;
@@ -245,6 +257,9 @@ public static class RetainerGearRules
         public int BagSlotsNeeded;
         public double AverageBefore;
         public double AverageAfter;
+
+        /// <summary>僱員背包有當候選（戰鬥職且讀到了）；否則最多只提示。</summary>
+        public bool RetainerBagUsed;
 
         /// <summary>整份清單不列可換的原因（列上要看得見），沒有＝空字串。</summary>
         public string Notice = string.Empty;
@@ -353,9 +368,11 @@ public static class RetainerGearRules
         }
 
         var gatherer = IsGathererJob(input.Retainer.Job);
+        plan.RetainerBagUsed = !gatherer && input.RetainerBagKnown;
         var used = new HashSet<(int, int)>();
 
-        PickSingle(input, Row(MainHand), gatherer, used);
+        var bagToo = plan.RetainerBagUsed;
+        PickSingle(input, Row(MainHand), gatherer, bagToo, used);
 
         var finalMain = Row(MainHand).Final;
         if (finalMain is { } fm && fm.Facts.SlotCategory == TwoHandedCategory && input.Equipped[OffHand] == null)
@@ -365,18 +382,20 @@ public static class RetainerGearRules
         }
         else
         {
-            PickSingle(input, Row(OffHand), gatherer, used);
+            PickSingle(input, Row(OffHand), gatherer, bagToo, used);
         }
 
         foreach (var slot in new[] { 2, 3, 4, 6, 7, 8, 9, 10 })
-            PickSingle(input, Row(slot), gatherer, used);
+            PickSingle(input, Row(slot), gatherer, bagToo, used);
 
-        PickRings(input, Row(RingA), Row(RingB), gatherer, used);
+        PickRings(input, Row(RingA), Row(RingB), gatherer, bagToo, used);
 
         foreach (var slot in DisplayOrder)
         {
             var row = Row(slot);
-            if (row.State != RowState.NotApplicable) AttachRetainerBagHint(input, row, gatherer);
+            // 僱員背包當候選時拿不出來的已列在「更好但不納入」，提示只留給判不出的列。
+            if (row.State != RowState.NotApplicable && (!plan.RetainerBagUsed || row.State == RowState.Unknown))
+                AttachRetainerBagHint(input, row, gatherer);
             if (row.State == RowState.Upgrade) plan.UpgradeCount++;
             plan.Rows.Add(row);
         }
@@ -387,7 +406,7 @@ public static class RetainerGearRules
         return plan;
     }
 
-    private static void PickSingle(PlanInput input, SlotRow row, bool gatherer, HashSet<(int, int)> used)
+    private static void PickSingle(PlanInput input, SlotRow row, bool gatherer, bool bagToo, HashSet<(int, int)> used)
     {
         if (input.EquippedUnknown[row.Slot])
         {
@@ -397,13 +416,13 @@ public static class RetainerGearRules
         }
 
         var offHandOccupied = input.Equipped[OffHand] != null;
-        var best = FindBest(input, row.Slot, gatherer, used, offHandOccupied, minLevelExclusive: CurrentLevel(row),
+        var best = FindBest(input, row.Slot, gatherer, bagToo, used, offHandOccupied, minLevelExclusive: CurrentLevel(row),
                             out var excluded, out var excludedWhy, sameIdBlocked: 0);
         Settle(input, row, best, excluded, excludedWhy, used);
     }
 
     /// <summary>戒指：先替換兩格中較差的那格，再看另一格；兩格不放同一件實體、也不放同一款珍稀。</summary>
-    private static void PickRings(PlanInput input, SlotRow a, SlotRow b, bool gatherer, HashSet<(int, int)> used)
+    private static void PickRings(PlanInput input, SlotRow a, SlotRow b, bool gatherer, bool bagToo, HashSet<(int, int)> used)
     {
         if (input.EquippedUnknown[a.Slot] || input.EquippedUnknown[b.Slot])
         {
@@ -420,7 +439,7 @@ public static class RetainerGearRules
         uint pickedUnique = 0;
         foreach (var row in worstFirst)
         {
-            var best = FindBest(input, row.Slot, gatherer, used, offHandOccupied: false, CurrentLevel(row),
+            var best = FindBest(input, row.Slot, gatherer, bagToo, used, offHandOccupied: false, CurrentLevel(row),
                                 out var excluded, out var excludedWhy, pickedUnique);
             Settle(input, row, best, excluded, excludedWhy, used);
             if (row.State == RowState.Upgrade && row.Pick is { Facts.IsUnique: true } p)
@@ -440,19 +459,24 @@ public static class RetainerGearRules
     }
 
     /// <summary>找品級嚴格高於 <paramref name="minLevelExclusive"/> 的最佳可用候選，順便記下比它更好但被排除的那件。</summary>
+    /// <param name="bagToo">僱員背包也當候選（<see cref="Plan.RetainerBagUsed"/>）。</param>
     private static Candidate? FindBest(
-        PlanInput input, int slot, bool gatherer, HashSet<(int, int)> used, bool offHandOccupied,
+        PlanInput input, int slot, bool gatherer, bool bagToo, HashSet<(int, int)> used, bool offHandOccupied,
         int minLevelExclusive, out Candidate? excluded, out Exclusion excludedWhy, uint sameIdBlocked)
     {
         Candidate? best = null;
         excluded = null;
         excludedWhy = Exclusion.Unknown;
 
-        foreach (var c in input.Player)
+        List<Candidate> pool = bagToo ? [.. input.Player, .. input.RetainerBag] : input.Player;
+        foreach (var c in pool)
         {
             if (used.Contains((c.Container, c.Index))) continue;
 
-            var why = Check(c, slot, input.Retainer, input.JobAllowed, input.IncludeGearset, input.RetainerUniqueHeld);
+            var why = Check(c, slot, input.Retainer, input.JobAllowed, input.IncludeGearset, input.RetainerUniqueHeld,
+                            input.PlayerHeld);
+            if (why == Exclusion.UniqueOnRetainer && bagToo && RetainerBagHolds(input, c.Facts.ItemId))
+                why = Exclusion.UniqueOnBothSides;
             if (why == Exclusion.Eligible && slot == MainHand && offHandOccupied &&
                 c.Facts.SlotCategory == TwoHandedCategory)
                 why = Exclusion.TwoHandedNeedsEmptyOffHand;
@@ -475,6 +499,13 @@ public static class RetainerGearRules
         }
 
         return best;
+    }
+
+    private static bool RetainerBagHolds(PlanInput input, uint itemId)
+    {
+        foreach (var c in input.RetainerBag)
+            if (c.Facts.ItemId == itemId) return true;
+        return false;
     }
 
     private static void Settle(
@@ -533,8 +564,8 @@ public static class RetainerGearRules
     /// 照套用順序模擬背包空格用量，回傳過程中最多同時要幾格。
     /// </summary>
     /// <remarks>
-    /// 防具：兵裝庫來的先占一格、舊的卸下占一格、穿上空出一格。武器直接替換：舊的回到新武器原本那格，
-    /// 所以只有「兵裝庫來的」占一格；原本是空的（副手）穿上空出一格。
+    /// 防具：兵裝庫或僱員背包來的先占一格、舊的卸下占一格、穿上空出一格。武器直接替換：舊的回到新武器原本那格，
+    /// 所以只有「兵裝庫或僱員背包來的」占一格；原本是空的（副手）穿上空出一格。
     /// </remarks>
     public static int BagSlotsNeeded(IReadOnlyList<SlotRow> rows)
     {
@@ -547,7 +578,7 @@ public static class RetainerGearRules
             var row = bySlot[slot];
             if (row is not { State: RowState.Upgrade, Pick: { } pick }) continue;
 
-            if (pick.Source == GearSource.Armory) peak = Math.Max(peak, ++running);
+            if (pick.Source is GearSource.Armory or GearSource.RetainerBag) peak = Math.Max(peak, ++running);
 
             if (IsWeaponSlot(slot))
             {

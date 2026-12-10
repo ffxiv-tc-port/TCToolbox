@@ -66,6 +66,8 @@ public sealed class RetainerEquipBatch
 
         bool TryFindInArmory(ItemKey item, out Loc at);
 
+        bool TryFindInRetainerBag(ItemKey item, out Loc at);
+
         /// <summary>每幀檢查：確認框、裝備視窗關掉。</summary>
         string? BatchStopReason();
 
@@ -84,6 +86,7 @@ public sealed class RetainerEquipBatch
         Unequip,
         Equip,
         SwapWeapon,
+        RetainerBagToBag,
     }
 
     public enum RowStatus
@@ -103,6 +106,9 @@ public sealed class RetainerEquipBatch
         public string NewName = string.Empty;
         public Loc NewAt;
         public bool FromArmory;
+
+        /// <summary>新裝備在僱員背包：先拿到玩家背包再穿（和 <see cref="FromArmory"/> 互斥）。</summary>
+        public bool FromRetainerBag;
         public bool HasOld;
         public ItemKey Old;
         public string OldName = string.Empty;
@@ -155,6 +161,7 @@ public sealed class RetainerEquipBatch
         foreach (var row in rows)
         {
             if (row.FromArmory) row.Steps.Add(StepKind.ArmoryToBag);
+            else if (row.FromRetainerBag) row.Steps.Add(StepKind.RetainerBagToBag);
             if (row.IsWeapon)
             {
                 row.Steps.Add(StepKind.SwapWeapon);
@@ -209,6 +216,7 @@ public sealed class RetainerEquipBatch
     public static string StepName(StepKind kind) => kind switch
     {
         StepKind.ArmoryToBag => "從兵裝庫搬到背包",
+        StepKind.RetainerBagToBag => "從僱員背包拿到你的背包",
         StepKind.Unequip => "卸下舊裝備",
         StepKind.Equip => "穿上新裝備",
         _ => "替換武器",
@@ -369,6 +377,22 @@ public sealed class RetainerEquipBatch
                 to = PickBagSlot(world.EmptyBagSlots(), touched);
                 break;
 
+            case StepKind.RetainerBagToBag:
+                if (world.Holds(row.NewAt, row.New) != true)
+                {
+                    if (!world.TryFindInRetainerBag(row.New, out var found))
+                    {
+                        why = $"僱員背包裡找不到「{row.NewName}」了";
+                        return false;
+                    }
+
+                    row.NewAt = found;
+                }
+
+                from = row.NewAt;
+                to = PickBagSlot(world.EmptyBagSlots(), touched);
+                break;
+
             case StepKind.Unequip:
                 if (world.Holds(equip, row.Old) != true)
                 {
@@ -445,7 +469,7 @@ public sealed class RetainerEquipBatch
         var equip = new Loc(world.RetainerEquipContainer, row.Slot);
         return kind switch
         {
-            StepKind.ArmoryToBag => world.Holds(pendingTo, row.New),
+            StepKind.ArmoryToBag or StepKind.RetainerBagToBag => world.Holds(pendingTo, row.New),
             StepKind.Unequip => world.Holds(equip, ItemKey.Empty) == true ? world.Holds(pendingTo, row.Old) : false,
             _ => world.Holds(equip, row.New),
         };
@@ -457,6 +481,10 @@ public sealed class RetainerEquipBatch
         {
             case StepKind.ArmoryToBag:
                 row.NewAt = pendingTo;
+                break;
+            case StepKind.RetainerBagToBag:
+                row.NewAt = pendingTo;
+                Add(row.New, +1);
                 break;
             case StepKind.Unequip:
                 row.OldAt = pendingTo;
@@ -482,7 +510,7 @@ public sealed class RetainerEquipBatch
     private void MarkUncertain(Row row, StepKind kind)
     {
         if (kind is StepKind.Unequip or StepKind.SwapWeapon && row.HasOld) uncertain.Add(row.Old);
-        if (kind is StepKind.Equip or StepKind.SwapWeapon) uncertain.Add(row.New);
+        if (kind is StepKind.Equip or StepKind.SwapWeapon or StepKind.RetainerBagToBag) uncertain.Add(row.New);
     }
 
     private void FailRow(Row row, StepKind kind, string reason)
