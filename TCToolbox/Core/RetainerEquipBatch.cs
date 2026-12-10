@@ -400,6 +400,14 @@ public sealed class RetainerEquipBatch
                     return false;
                 }
 
+                // 新的那件不在背包（例如從僱員背包拿出後被伺服器退回）就不卸舊的，免得這格變空。
+                if (!world.TryFindInBags(row.New, out _))
+                {
+                    uncertain.Add(row.New);
+                    why = $"背包裡找不到要換上的「{row.NewName}」，舊的先不卸";
+                    return false;
+                }
+
                 from = equip;
                 to = PickBagSlot(world.EmptyBagSlots(), touched);
                 break;
