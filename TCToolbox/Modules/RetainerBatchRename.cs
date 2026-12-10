@@ -845,8 +845,29 @@ public sealed unsafe class RetainerBatchRename : TcModule
         Plugin.Instance.Config.Save();
     }
 
-    private int AvailableCandidateCount() =>
-        candidates.FindAll(c => c.State == RetainerNameCandidateState.Available).Count;
+    /// <summary>每幀都會被畫面呼叫：迴圈計數，不配置。</summary>
+    private int AvailableCandidateCount()
+    {
+        var n = 0;
+        foreach (var c in candidates)
+        {
+            if (c.State == RetainerNameCandidateState.Available) n++;
+        }
+
+        return n;
+    }
+
+    /// <summary>從 <paramref name="cursor"/> 起找下一個可用候選的名字並把游標移過它；沒有了回 <see langword="null"/>。</summary>
+    private string? NextAvailableName(ref int cursor)
+    {
+        while (cursor < candidates.Count)
+        {
+            var c = candidates[cursor++];
+            if (c.State == RetainerNameCandidateState.Available) return c.Name;
+        }
+
+        return null;
+    }
 
     private NameCandidate? PeekNextCandidate() =>
         candidates.Find(c => c.State == RetainerNameCandidateState.Available);
@@ -3886,13 +3907,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
         var busy = queue.IsBusy;
 
         // 預覽：勾選的僱員依序會拿到哪個候選（純顯示，不改動任何狀態）。
-        var preview = new List<string>();
-        foreach (var candidate in candidates)
-        {
-            if (candidate.State == RetainerNameCandidateState.Available) preview.Add(candidate.Name);
-        }
-
-        var previewIndex = 0;
+        var previewCursor = 0;
 
         foreach (var row in rows)
         {
@@ -3916,15 +3931,13 @@ public sealed unsafe class RetainerBatchRename : TcModule
             {
                 ImGui.TextDisabled("—");
             }
-            else if (previewIndex < preview.Count)
+            else if (NextAvailableName(ref previewCursor) is { } previewName)
             {
-                ImGui.TextUnformatted(preview[previewIndex]);
-                previewIndex++;
+                ImGui.TextUnformatted(previewName);
             }
             else
             {
                 ImGui.TextColored(BadColor, "候選不足");
-                previewIndex++;
             }
 
             ImGui.TableNextColumn();
@@ -4127,44 +4140,60 @@ public sealed unsafe class RetainerBatchRename : TcModule
         ImGui.TableSetupColumn("說明", ImGuiTableColumnFlags.WidthStretch, 1.3f);
         ImGui.TableHeadersRow();
 
-        foreach (var candidate in candidates)
+        // Begin 把這個區域變數的位址記進 ImGui（全部插件共用）；離開迴圈的每一條路都要 End。
+        var clipper = default(ImGuiListClipper);
+        clipper.Begin(candidates.Count);
+        try
         {
-            ImGui.TableNextRow();
-
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(candidate.Name);
-
-            ImGui.TableNextColumn();
-            switch (candidate.State)
+            while (clipper.Step())
             {
-                case RetainerNameCandidateState.Available:
-                    ImGui.TextColored(GoodColor, "未用");
-                    break;
-                case RetainerNameCandidateState.Used:
-                    ImGui.TextDisabled("已用");
-                    break;
-                case RetainerNameCandidateState.Taken:
-                    ImGui.TextColored(BadColor, "已被占用");
-                    break;
-                default:
-                    ImGui.TextColored(WarnColor, "剔除");
-                    break;
+                for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                    DrawCandidateRow(candidates[i]);
             }
+        }
+        finally
+        {
+            clipper.End();
+        }
+    }
 
-            ImGui.TableNextColumn();
-            if (candidate.State == RetainerNameCandidateState.Used &&
-                (candidate.UsedByCharacterName.Length > 0 || candidate.UsedByRetainerName.Length > 0))
-            {
-                var character = candidate.UsedByCharacterName.Length > 0 ? candidate.UsedByCharacterName : "？";
-                var previous = candidate.UsedByRetainerName.Length > 0
-                    ? $"（原名 {candidate.UsedByRetainerName}）"
-                    : string.Empty;
-                ImGui.TextDisabled($"已用於 角色{character}{previous}");
-            }
-            else
-            {
-                ImGui.TextDisabled(candidate.Note.Length > 0 ? candidate.Note : "—");
-            }
+    private static void DrawCandidateRow(NameCandidate candidate)
+    {
+        ImGui.TableNextRow();
+
+        ImGui.TableNextColumn();
+        ImGui.TextUnformatted(candidate.Name);
+
+        ImGui.TableNextColumn();
+        switch (candidate.State)
+        {
+            case RetainerNameCandidateState.Available:
+                ImGui.TextColored(GoodColor, "未用");
+                break;
+            case RetainerNameCandidateState.Used:
+                ImGui.TextDisabled("已用");
+                break;
+            case RetainerNameCandidateState.Taken:
+                ImGui.TextColored(BadColor, "已被占用");
+                break;
+            default:
+                ImGui.TextColored(WarnColor, "剔除");
+                break;
+        }
+
+        ImGui.TableNextColumn();
+        if (candidate.State == RetainerNameCandidateState.Used &&
+            (candidate.UsedByCharacterName.Length > 0 || candidate.UsedByRetainerName.Length > 0))
+        {
+            var character = candidate.UsedByCharacterName.Length > 0 ? candidate.UsedByCharacterName : "？";
+            var previous = candidate.UsedByRetainerName.Length > 0
+                ? $"（原名 {candidate.UsedByRetainerName}）"
+                : string.Empty;
+            ImGui.TextDisabled($"已用於 角色{character}{previous}");
+        }
+        else
+        {
+            ImGui.TextDisabled(candidate.Note.Length > 0 ? candidate.Note : "—");
         }
     }
 
