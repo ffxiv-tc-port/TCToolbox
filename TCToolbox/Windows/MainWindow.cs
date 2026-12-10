@@ -527,7 +527,7 @@ public sealed class MainWindow : Window
     /// <summary>編號欄寬（這一幀依目前字型量的最大號寬度）。</summary>
     private float numberColumnWidth;
 
-    /// <summary>畫一個模組列：展開箭頭、釘選星號、勾選框、編號、顯示名、列上提示，展開時再加說明，啟用時再加設定。</summary>
+    /// <summary>畫一個模組列：展開箭頭、釘選星號、勾選框、編號、顯示名、列上提示，展開時再加說明，啟用且點開列尾［設定］時再加設定。</summary>
     /// <remarks>
     /// 🔴 <b>同一頁裡不能把同一個模組畫兩次</b>（那才是真的 id 相撞）。
     /// 這就是「常用」做成獨立分頁、而不是每頁頂端插一塊置頂區的原因之一——
@@ -569,6 +569,15 @@ public sealed class MainWindow : Window
 
         if (showLocation) DrawLocationTags(module);
 
+        var showConfig = module.IsEnabled && module.HasConfigUI;
+        if (showConfig && DrawConfigTag())
+        {
+            if (!expandedConfigs.Remove(module.InternalName))
+                expandedConfigs.Add(module.InternalName);
+        }
+
+        var configOpen = showConfig && expandedConfigs.Contains(module.InternalName);
+
         DrawRowNotice(module);
 
         if (toggle)
@@ -578,22 +587,75 @@ public sealed class MainWindow : Window
             open = !open;
         }
 
-        var showConfig = module.IsEnabled && module.HasConfigUI;
-        if (open || showConfig)
+        if (open || configOpen)
         {
             using (ImRaii.PushIndent())
             {
                 if (open) HelpText.MarkedWrapped(module.Description);
 
-                if (showConfig && ImGui.TreeNodeEx($"設定###cfg-{module.InternalName}", ImGuiTreeNodeFlags.None))
+                if (configOpen)
                 {
-                    DrawModuleConfig(module);
-                    ImGui.TreePop();
+                    ImGui.PushID(ConfigScopeId(module.InternalName));
+                    try
+                    {
+                        DrawModuleConfig(module);
+                    }
+                    finally
+                    {
+                        ImGui.PopID();
+                    }
                 }
             }
         }
 
         ImGui.Separator();
+    }
+
+    /// <summary>設定展開中的模組（InternalName）。只存記憶體、預設收起。</summary>
+    private readonly HashSet<string> expandedConfigs = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, string> configScopeIds = new(StringComparer.Ordinal);
+
+    /// <summary>模組設定內容的 ID 範圍字串（每個模組組一次）。</summary>
+    /// <remarks>
+    /// 🔴 推入的 ID 必須等於舊版 <c>TreeNodeEx("設定###cfg-X")</c> 推入的那個：<c>ImHashStr</c> 遇到
+    /// <c>###</c> 從 seed 重算，所以 <c>"###cfg-X"</c> 與 <c>"設定###cfg-X"</c> 同值。改掉它＝
+    /// 模組設定裡存在 imgui.ini 的表格狀態（例：僱員探險收益的排序與欄寬）重置一次。
+    /// </remarks>
+    private string ConfigScopeId(string internalName)
+    {
+        if (!configScopeIds.TryGetValue(internalName, out var scopeId))
+            configScopeIds[internalName] = scopeId = "###cfg-" + internalName;
+        return scopeId;
+    }
+
+    private const string ConfigTagLabel = "［設定］###cfgtag";
+    private const string ConfigTagTooltip = "這個模組有設定，點一下展開／收起。";
+
+    /// <summary>列尾的「［設定］」小標籤（樣式同 <see cref="DrawTabTag"/>）；回傳這一幀有沒有被點。只切換展開，不跳頁。</summary>
+    /// <remarks>每個已啟用模組每幀都畫一次，所以直接推彈顏色、不用 <c>ImRaii</c>（它是 class，每次配置）。</remarks>
+    private static bool DrawConfigTag()
+    {
+        ImGui.SameLine();
+
+        bool clicked;
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, TagHoverColor);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, TagActiveColor);
+        ImGui.PushStyleColor(ImGuiCol.Text, TagTextColor);
+        try
+        {
+            clicked = ImGui.SmallButton(ConfigTagLabel);
+        }
+        finally
+        {
+            ImGui.PopStyleColor(4);
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            TcUi.Tooltip(ConfigTagTooltip);
+
+        return clicked;
     }
 
     /// <summary>列最左邊的展開箭頭；回傳這一幀有沒有被點。勾了「顯示全部說明」時固定朝下、按不動。</summary>
