@@ -132,6 +132,7 @@ public static class ModuleNumbers
         ("PluginToggleDtr", 114),
         ("RetainerEquipBest", 115),
         ("CharacterSettingsSync", 116),
+        ("TradeFillGear", 117),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);

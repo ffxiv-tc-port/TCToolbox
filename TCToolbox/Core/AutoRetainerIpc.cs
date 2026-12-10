@@ -738,4 +738,32 @@ internal static class AutoRetainerIpc
             return false;
         }
     }
+
+    // ── 道具保護清單（唯讀） ────────────────────────────────────────────
+
+    private static readonly Lazy<ICallGateSubscriber<uint, bool>> IsItemProtectedGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<uint, bool>("AutoRetainer.PluginState.IsItemProtected"));
+
+    /// <summary>道具在不在 AutoRetainer 的保護清單裡。只在框架執行緒呼叫。</summary>
+    /// <returns>
+    /// <see langword="null"/>＝AutoRetainer 沒載入（沒有清單可比）；其他失敗回 <see langword="true"/>（答不出來＝別動它）。
+    /// 提供端沒有這個角色的資料時本來就回 <see langword="true"/>。
+    /// </returns>
+    public static bool? IsItemProtected(uint itemId, out string error)
+    {
+        error = string.Empty;
+        try
+        {
+            return IsItemProtectedGate.Value.InvokeFunc(itemId);
+        }
+        catch (IpcNotReadyError)
+        {
+            return null;
+        }
+        catch (Exception ex) when (IsIpcFailure(ex))
+        {
+            error = ex.GetType().Name;
+            return true;
+        }
+    }
 }
