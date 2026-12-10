@@ -38,6 +38,9 @@ public sealed class DailyDutyTodo : TcModule
     /// <summary>列上與資訊列 tooltip 最多列出幾項（超過的以「…等共 N 項」帶過）。</summary>
     private const int TooltipPreviewCount = 12;
 
+    /// <summary>成功句在列上留多久（毫秒）；失敗句與附帶風險提醒的句子留到下一次動作。</summary>
+    private const long SuccessShownMs = 15_000;
+
     /// <summary>DailyDuty 沒載入或版本不足時，列上逐字顯示這一句。</summary>
     private const string NeedDailyDutyText = "需要 DailyDuty（未載入／版本不足）";
 
@@ -155,7 +158,12 @@ public sealed class DailyDutyTodo : TcModule
     private long confirmUntil;
 
     private string lastActionText = string.Empty;
+    private string lastActionDetail = string.Empty;
     private bool lastActionOk;
+    private bool lastActionKeep;
+
+    /// <summary>最後一次 <see cref="Report"/> 的時間（TickCount64 毫秒）；從沒報過＝<see cref="ElapsedGate.Never"/>。</summary>
+    private long lastActionAt = ElapsedGate.Never;
 
     private long lastPollTick;
 
@@ -242,7 +250,10 @@ public sealed class DailyDutyTodo : TcModule
         confirmKey = string.Empty;
         confirmUntil = 0;
         lastActionText = string.Empty;
+        lastActionDetail = string.Empty;
         lastActionOk = false;
+        lastActionKeep = false;
+        lastActionAt = ElapsedGate.Never;
         lastPollTick = 0;
         dtrSignature = string.Empty;
         dtrInputsKnown = false;
@@ -341,11 +352,11 @@ public sealed class DailyDutyTodo : TcModule
         var accepted = code == DailyDutyIpc.TravelRequested;
         if (accepted) trip.NoteIssued(name, Environment.TickCount64);
 
-        Report(
-            accepted,
-            accepted
-                ? $"已交給 DailyDuty 前往「{shown}」；要中途停下，按這一列的「停止」或輸入 {Command} stop。沒有出發的話，原因會印在聊天視窗。"
-                : $"DailyDuty 沒有接下「{shown}」：{DailyDutyIpc.DescribeTravelCode(code)}。");
+        if (accepted)
+            Report(true, $"已交給 DailyDuty 前往「{shown}」。",
+                $"要中途停下，按這一列的「停止」或輸入 {Command} stop。沒有出發的話，原因會印在聊天視窗。");
+        else
+            Report(false, $"DailyDuty 沒有接下「{shown}」：{DailyDutyIpc.DescribeTravelCode(code)}。");
 
         // 使用者回報用的定錨點：按了沒反應時，只有這一行分得出是誰沒接。
         Svc.Log.Information(
@@ -398,12 +409,14 @@ public sealed class DailyDutyTodo : TcModule
                     $"偵測到你手動移動，已叫 DailyDuty 停止前往「{shown}」，不會再把你拉回去。");
                 break;
             case DailyDutyTripEvent.Ended:
-                if (!cancelled) Report(true, $"DailyDuty 帶路結束：「{FindDisplayName(name)}」（抵達，或它自己停下；原因看聊天視窗）。");
+                if (!cancelled)
+                    Report(true, $"DailyDuty 帶路結束：「{FindDisplayName(name)}」。", "抵達，或它自己停下；原因看聊天視窗。");
                 Svc.Log.Information(
                     $"[DailyDutyTodo] 帶我去結束：{FindDisplayName(name)}（{name}），帶路 {ranMs / 1000.0:F1} 秒，"
                     + (cancelled ? "途中有人要求取消。" : "沒有人要求取消（抵達，或 DailyDuty 自己停下，原因看聊天視窗）。"));
                 break;
             case DailyDutyTripEvent.NeverStarted:
+                if (!cancelled) Report(false, $"送出後一直沒看到 DailyDuty 出發前往「{FindDisplayName(name)}」；原因看聊天視窗。");
                 Svc.Log.Information(
                     $"[DailyDutyTodo] 帶我去送出後 {DailyDutyTripWatch.StartGraceMs / 1000} 秒都沒看到 DailyDuty 在帶路：{FindDisplayName(name)}（{name}），不再追蹤。");
                 break;
@@ -423,14 +436,14 @@ public sealed class DailyDutyTodo : TcModule
 
         var accepted = code is GatherBuddyMapIpc.MapStarted or GatherBuddyMapIpc.MapAlreadyRunning;
         var text = accepted
-            ? $"已交給 GatherBuddy Reborn 採一張「{shown}」：{GatherBuddyMapIpc.DescribeCode(code)}。要停就關掉它的自動採集。"
+            ? $"已交給 GatherBuddy Reborn 採一張「{shown}」：{GatherBuddyMapIpc.DescribeCode(code)}。"
             : $"GatherBuddy Reborn 沒有接下「{shown}」：{GatherBuddyMapIpc.DescribeCode(code)}。";
 
         // 自動採集會把所有已啟用清單一起採，不只這張地圖：讓使用者知道還有別的。
         var others = accepted ? GatherBuddyMapIpc.GetActiveItemCount() - 1 : 0;
         if (others > 0) text += $"\n注意：GBR 已啟用的清單上另有 {others} 種道具，自動採集會一起採。";
 
-        Report(accepted, text);
+        Report(accepted, text, accepted ? "要停就關掉它的自動採集。" : "", keep: others > 0);
         Svc.Log.Information(
             $"[DailyDutyTodo] 使用者按下交給 GBR 採寶物地圖：{shown}（{itemId}），GBR 回 {code}（{GatherBuddyMapIpc.DescribeCode(code)}），其他啟用中的道具 {others} 種。");
     }
@@ -499,10 +512,15 @@ public sealed class DailyDutyTodo : TcModule
         return false;
     }
 
-    private void Report(bool ok, string text)
+    /// <param name="detail">只在滑鼠移到這一句上時顯示的補充；空字串＝沒有。</param>
+    /// <param name="keep">成功句也留到下一次動作並畫成橘色（附帶風險提醒時）；失敗句一律留著。</param>
+    private void Report(bool ok, string text, string detail = "", bool keep = false)
     {
         lastActionOk = ok;
         lastActionText = text;
+        lastActionDetail = detail;
+        lastActionKeep = keep;
+        lastActionAt = Environment.TickCount64;
     }
 
     private void Refresh()
@@ -889,7 +907,8 @@ public sealed class DailyDutyTodo : TcModule
 
     private void DrawTravelStatus()
     {
-        if (travelRunning || trip.IsTracking)
+        var guiding = travelRunning || trip.IsTracking;
+        if (guiding)
         {
             ImGui.TextColored(WarnColor, trip.IsTracking
                 ? $"DailyDuty 正在帶你去「{FindDisplayName(trip.Name)}」。"
@@ -908,9 +927,16 @@ public sealed class DailyDutyTodo : TcModule
 
         if (lastActionText.Length == 0) return;
 
+        // 成功句是事件回報：帶路中上一行已經在說同一件事，平時也只留一小段；失敗與風險提醒留到下一次動作。
+        var sticky = !lastActionOk || lastActionKeep;
+        if (!sticky && (guiding || ElapsedGate.Due(Environment.TickCount64, lastActionAt, SuccessShownMs))) return;
+
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        ImGui.TextColored(lastActionOk ? OkColor : WarnColor, lastActionText);
+        ImGui.TextColored(sticky ? WarnColor : OkColor, lastActionText);
         ImGui.PopTextWrapPos();
+
+        if (lastActionDetail.Length != 0 && ImGui.IsItemHovered())
+            TcUi.Tooltip(lastActionDetail);
     }
 
     private void DrawList()
