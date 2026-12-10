@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
@@ -72,6 +73,12 @@ public sealed class AutoRetarget : TcModule
 
     private readonly BmrForbiddenTargetGate forbiddenGate = new();
 
+    // 只記錄、不影響選擇：副本裡自動選中「還沒進戰鬥」的敵人時記一行，每個目標每次進區最多一次，另每小時彙總。
+    private readonly HashSet<uint> idleTargetsLogged = [];
+    private uint idleLogTerritory;
+    private readonly LogTally dutyPickTally = new(3_600_000);
+    private const int MaxIdleTargetsRemembered = 256;
+
     // 提供端 BossmodReborn IPCProvider：Register("Hints.ForbiddenTargets", ulong[]) 與 ("Hints.ForbiddenTargetPriorities", int[])，前綴 "BossMod."。
     private static readonly Lazy<ICallGateSubscriber<ulong[]>> BmrForbiddenIds =
         new(() => Svc.PluginInterface.GetIpcSubscriber<ulong[]>("BossMod.Hints.ForbiddenTargets"));
@@ -134,6 +141,9 @@ public sealed class AutoRetarget : TcModule
     {
         if (!Throttle.Pass("AutoRetarget-Poll", Math.Max(100, Config.PollIntervalMs))) return;
 
+        if (dutyPickTally.TryFlush(Environment.TickCount64, out var tallyLine))
+            Svc.Log.Information($"[AutoRetarget] 副本中自動選中目標（每小時彙總，只記錄）：{tallyLine}");
+
         var localPlayer = Svc.Objects.LocalPlayer;
         if (localPlayer == null || localPlayer.IsDead) return;
 
@@ -160,7 +170,11 @@ public sealed class AutoRetarget : TcModule
             if (forlorn != null)
             {
                 if (current == null || current.GameObjectId != forlorn.GameObjectId)
+                {
                     Svc.Targets.Target = forlorn;
+                    NoteDutyPick(forlorn, localPlayer.Position, inCombat);
+                }
+
                 return;
             }
         }
@@ -177,7 +191,40 @@ public sealed class AutoRetarget : TcModule
 
         var next = FindNearest(localPlayer.Position, onlyForlorn: false, ref forbidden, ref forbiddenRead);
         if (next != null)
+        {
             Svc.Targets.Target = next;
+            NoteDutyPick(next, localPlayer.Position, inCombat);
+        }
+    }
+
+    /// <summary>診斷：副本裡選中的敵人有沒有已進戰鬥。只記錄，不改選擇。<paramref name="target"/> 只在本幀用。</summary>
+    private void NoteDutyPick(IGameObject target, Vector3 origin, bool selfInCombat)
+    {
+        if (!(Svc.Condition[ConditionFlag.BoundByDuty] || Svc.Condition[ConditionFlag.BoundByDuty56] ||
+              Svc.Condition[ConditionFlag.BoundByDuty95])) return;
+        if (target is not IBattleNpc npc) return;
+
+        var now = Environment.TickCount64;
+        if (npc.StatusFlags.HasFlag(StatusFlags.InCombat))
+        {
+            dutyPickTally.Add("選中已進戰鬥的敵人", now);
+            return;
+        }
+
+        dutyPickTally.Add(selfInCombat ? "自己戰鬥中・選中未進戰鬥的敵人" : "自己未戰鬥・選中未進戰鬥的敵人", now);
+
+        var territory = (uint)Svc.ClientState.TerritoryType;
+        if (territory != idleLogTerritory || idleTargetsLogged.Count >= MaxIdleTargetsRemembered)
+        {
+            idleTargetsLogged.Clear();
+            idleLogTerritory = territory;
+        }
+
+        if (!idleTargetsLogged.Add(npc.EntityId)) return;
+
+        Svc.Log.Information(
+            $"[AutoRetarget] 副本中選中了還沒進戰鬥的敵人（只記錄）：{npc.Name.TextValue}（EntityId {npc.EntityId:X}，" +
+            $"距離 {Vector3.Distance(origin, npc.Position):F1} 米，自己{(selfInCombat ? "戰鬥中" : "未戰鬥")}，區域 {territory}）");
     }
 
     /// <param name="forbidden">BMR「不要打」清單；第一個範圍內的候選出現時才讀，一拍最多讀一次（<paramref name="forbiddenRead"/>）。</param>
