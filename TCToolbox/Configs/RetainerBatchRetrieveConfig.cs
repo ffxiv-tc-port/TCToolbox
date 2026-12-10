@@ -21,11 +21,8 @@ public enum RetainerBatchRetrieveScope
 /// </remarks>
 public sealed class RetainerBatchRetrieveConfig
 {
-    /// <summary>每次取回之間的最短間隔（毫秒）。</summary>
-    /// <remarks>
-    /// 📌 提供端刻意不等結果、把節奏交給呼叫端，所以這個值就是實際節奏。
-    /// 伺服器大約每 0.13 秒消化一格，預設 300ms 留了一倍以上餘裕。
-    /// </remarks>
+    /// <summary>逐件確認時每次取回之間的最短間隔（毫秒）。</summary>
+    /// <remarks>只在 AutoRetainer 太舊、退回逐件確認時生效；連續送出的節奏是模組裡的常數。</remarks>
     public int StepIntervalMs { get; set; } = 300;
 
     /// <summary>連水晶頁一起取回。</summary>

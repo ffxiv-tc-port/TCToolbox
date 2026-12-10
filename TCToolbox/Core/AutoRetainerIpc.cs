@@ -739,6 +739,103 @@ internal static class AutoRetainerIpc
         }
     }
 
+    // ── 一次開鈴走完多位僱員（AutoRetainer.PluginState，手動觸發） ────────────
+    // 舊版 AutoRetainer 沒有這組端點：問版本擲 IpcNotReadyError＝退回上面那兩支（每位都開關一次鈴）。
+
+    /// <summary>本插件認得的整輪 API 版本下限。</summary>
+    public const int BellRoundApiVersion = 1;
+
+    private static readonly Lazy<ICallGateSubscriber<int>> BellRoundApiVersionGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<int>("AutoRetainer.PluginState.GetRetainerBellRoundApiVersion"));
+
+    private static readonly Lazy<ICallGateSubscriber<int>> RetrieveReserveSlotsGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<int>("AutoRetainer.PluginState.GetRetainerRetrieveReserveSlots"));
+
+    private static readonly Lazy<ICallGateSubscriber<string, int>> OpenAtBellGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<string, int>("AutoRetainer.PluginState.EnqueueOpenRetainerItemStorageAtBell"));
+
+    private static readonly Lazy<ICallGateSubscriber<int>> CloseBellGate =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<int>("AutoRetainer.PluginState.EnqueueCloseRetainerBell"));
+
+    /// <summary>AutoRetainer 有沒有「不離開傳喚鈴換僱員」這組端點，而且版本是本插件認得的。</summary>
+    /// <param name="reason">回 <see langword="false"/> 時的原因（給退回提示用）。</param>
+    public static bool SupportsBellRound(out string reason)
+    {
+        int version;
+        try
+        {
+            version = BellRoundApiVersionGate.Value.InvokeFunc();
+        }
+        catch (Exception ex) when (IsIpcFailure(ex))
+        {
+            reason = "這版 AutoRetainer 沒有「不離開傳喚鈴換僱員」的端點";
+            return false;
+        }
+
+        if (version < BellRoundApiVersion)
+        {
+            reason = $"AutoRetainer 回報整輪 API v{version}，本插件需要 v{BellRoundApiVersion} 以上";
+            return false;
+        }
+
+        reason = string.Empty;
+        return true;
+    }
+
+    /// <summary>AutoRetainer 的背包保留格數（背包空格到這個數以下，取回端點回「背包不足」）。</summary>
+    /// <returns><see langword="false"/>＝問不到（舊版沒有這支）；此時呼叫端只能逐件確認。</returns>
+    public static bool TryGetRetrieveReserveSlots(out int reserve)
+    {
+        try
+        {
+            reserve = RetrieveReserveSlotsGate.Value.InvokeFunc();
+            return true;
+        }
+        catch (Exception ex) when (IsIpcFailure(ex))
+        {
+            reserve = 0;
+            return false;
+        }
+    }
+
+    /// <summary>請 AutoRetainer 在傳喚鈴前回到僱員清單（或開鈴）、選這位僱員、開道具欄。</summary>
+    /// <param name="code">對方的結果碼（≥1＝排入；負數＝拒絕，見 <see cref="RetainerRoundFlow"/> 的常數）。</param>
+    /// <returns>IPC 呼叫本身是否成功。</returns>
+    public static bool TryEnqueueOpenAtBell(string retainerName, out int code)
+    {
+        try
+        {
+            code = OpenAtBellGate.Value.InvokeFunc(retainerName);
+            return true;
+        }
+        catch (Exception ex) when (IsIpcFailure(ex))
+        {
+            Svc.Log.Information(
+                $"[AutoRetainerIpc] EnqueueOpenRetainerItemStorageAtBell 呼叫失敗（{ex.GetType().Name}）：{ex.Message}");
+            code = RetainerRoundFlow.OpenRefusedBusy;
+            return false;
+        }
+    }
+
+    /// <summary>請 AutoRetainer 離開開著的僱員、關掉僱員清單、離開傳喚鈴。</summary>
+    /// <param name="code">1＝排入、0＝沒有開著的鈴、負數＝拒絕。</param>
+    /// <returns>IPC 呼叫本身是否成功。</returns>
+    public static bool TryEnqueueCloseBell(out int code)
+    {
+        try
+        {
+            code = CloseBellGate.Value.InvokeFunc();
+            return true;
+        }
+        catch (Exception ex) when (IsIpcFailure(ex))
+        {
+            Svc.Log.Information(
+                $"[AutoRetainerIpc] EnqueueCloseRetainerBell 呼叫失敗（{ex.GetType().Name}）：{ex.Message}");
+            code = RetainerRoundFlow.OpenRefusedBusy;
+            return false;
+        }
+    }
+
     // ── 道具保護清單（唯讀） ────────────────────────────────────────────
 
     private static readonly Lazy<ICallGateSubscriber<uint, bool>> IsItemProtectedGate =

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
@@ -33,8 +34,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         "可以選一份 AllaganTools 清單只取符合的道具，或改成只取「作用中的製作清單還缺、而且在僱員身上」的那幾款（取夠就停），" +
         "或只取能上市場的道具、最多取到所有僱員市場空位合計那麼多格。" +
         "需要 AutoRetainer 提供取回端點；" +
-        "一次一款、每一件都確認真的到手，背包不夠時會停下來說停在哪。" +
-        "另有「整輪取回」：按一次，請 AutoRetainer 依序幫你開關每一位僱員的道具欄，一輪跑完。不會自動執行。";
+        "連續送出、每一件都確認真的到手，背包不夠時會停下來說停在哪。" +
+        "另有「整輪取回」：按一次，請 AutoRetainer 在傳喚鈴前依序開每一位僱員的道具欄，一輪跑完才離開傳喚鈴。不會自動執行。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
 
@@ -68,18 +69,18 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// </remarks>
     private const int ConfirmTimeoutMs = 6_000;
 
-    /// <summary>連續幾次「讀不到僱員容器」就放棄整輪。</summary>
-    /// <remarks>📌 這是<b>常態</b>而不是暫態（幾乎都是視窗根本沒開），等下去買不到東西。</remarks>
-    private const int MaxUnavailableStreak = 12;
+    /// <summary>連續送出時兩發之間的間隔（毫秒）。</summary>
+    /// <remarks>照 AutoRetainer 稀有品繳交循環取回同一支端點的間隔：伺服器約每 0.13 秒消化一格。</remarks>
+    private const int PipelinedFireGapMs = 150;
 
-    /// <summary>同一款連續拿到「指令還在飛」幾次就跳過它。</summary>
-    private const int MaxInFlightStreak = 40;
-
-    /// <summary>單輪最多送幾次指令（失控保險絲，不是業務規則）。</summary>
-    /// <remarks>📌 七頁各 25 格＋水晶頁，正常情況遠遠碰不到。</remarks>
-    private const int MaxCommandsPerRun = 400;
+    /// <summary>連續送出時同時在途的上限。</summary>
+    /// <remarks>確認往返約 0.3 秒、每 0.15 秒一發，常態在途 2～3 發；上限只是卡住時的影響範圍。</remarks>
+    private const int PipelinedMaxInFlight = 4;
 
     private const int MaxRunMs = 10 * 60 * 1_000;
+
+    /// <summary>「退回逐件確認」的提示每次載入只講一次。</summary>
+    private static bool serialFallbackNoticed;
 
     private RetainerBatchRetrieveConfig Config => Plugin.Instance.Config.RetainerBatchRetrieve;
 
@@ -87,37 +88,20 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     // 🔴 只存數值，不存 InventoryItem*／InventoryContainer*：每一步之間都會過一個
     //    framework tick，原生指標跨幀持有是艦隊紅線。要用的時候當場重查。
 
-    /// <summary>這一輪要處理的道具編號，照僱員格子的順序。同一款只會出現一次。</summary>
-    private readonly List<uint> plan = [];
+    /// <summary>這一輪的送出／確認帳本；<c>null</c>＝沒在跑。</summary>
+    private RetainerRetrievePipeline? pipeline;
 
-    private int planIndex;
     private bool running;
 
     /// <summary>本輪開始時開著的是哪一位僱員。換人＝快照作廢，整輪停止。</summary>
     private ulong runRetainerId;
 
     private long runStartTick;
-    private long lastCommandTick;
 
-    private int commandsFired;
-    private int commandedQuantity;
-
-    /// <summary>正在等落地的那一款；0＝沒有在等。</summary>
-    private uint pendingItemId;
-    private int pendingQtyBefore;
-    private long pendingSince;
-
-    /// <summary>已<b>確認</b>離開僱員的件數（僱員存量真的下降了才算）。</summary>
-    private int confirmedQuantity;
-    private int confirmedCommands;
-
-    /// <summary>送出後在期限內沒看到存量下降的次數。⚠️ 這不是成功。</summary>
-    private int unconfirmedCommands;
-
-    private int skippedUnique;
-    private int skippedOther;
-    private int unavailableStreak;
-    private int inFlightStreak;
+    // 開跑時建一次，每幀重用（不在每幀路徑上配置委派）。
+    private Func<uint, int>? runReadQty;
+    private Func<uint, (bool Ok, int Result)>? runFire;
+    private static readonly Func<int> FreeSlotsReader = GetPlayerFreeSlots;
 
     private string lastSummary = string.Empty;
 
@@ -150,9 +134,6 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// 跑到一半有人按「重新整理缺料」也不會改到本輪的上限。
     /// </remarks>
     private Dictionary<uint, uint>? retrieveTargets;
-
-    /// <summary>本輪每一款已<b>確認</b>取回的件數，拿來跟 <see cref="retrieveTargets"/> 比。</summary>
-    private readonly Dictionary<uint, int> retrievedPerItem = [];
 
     /// <summary>本輪最多取幾格；<c>null</c>＝不限（只有「可上市場」範圍會設）。整輪時是整輪剩下的額度。</summary>
     private int? runSlotCap;
@@ -249,25 +230,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         craftShortageRequested = false;
 
         running = false;
-        plan.Clear();
-        planIndex = 0;
+        pipeline = null;
+        runReadQty = null;
+        runFire = null;
         runRetainerId = 0;
         runStartTick = 0;
-        lastCommandTick = 0;
-        commandsFired = 0;
-        commandedQuantity = 0;
-        pendingItemId = 0;
-        pendingQtyBefore = 0;
-        pendingSince = 0;
-        confirmedQuantity = 0;
-        confirmedCommands = 0;
-        unconfirmedCommands = 0;
-        skippedUnique = 0;
-        skippedOther = 0;
-        unavailableStreak = 0;
-        inFlightStreak = 0;
         retrieveTargets = null;
-        retrievedPerItem.Clear();
         runSlotCap = null;
         runCapSource = string.Empty;
     }
@@ -291,7 +259,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 startRequested = false;
                 roundStartRequested = false;
                 if (running) FinishRun("已由使用者停止");
-                if (roundActive) FinishRound("已由使用者停止");
+                if (roundActive) FinishRound(WithWhere("已由使用者停止"), kind: RoundEnd.UserStopped);
                 return;
             }
 
@@ -356,7 +324,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         catch (Exception ex)
         {
             Svc.Log.Error(ex, $"[{InternalName}] 取回流程擲出例外，已停止本輪。");
-            FinishRun("流程發生未預期的錯誤，已停止");
+            // 收尾不再讀容器：剛剛擲例外的可能就是那裡。
+            FinishRun("流程發生未預期的錯誤，已停止", readFinal: false);
+            if (roundActive) FinishRound(WithWhere("已停止：流程發生未預期的錯誤"), kind: RoundEnd.Failed);
         }
     }
 
@@ -365,12 +335,6 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private void Step()
     {
         var now = Environment.TickCount64;
-
-        if (commandsFired >= MaxCommandsPerRun)
-        {
-            FinishRun($"達到單輪指令上限（{MaxCommandsPerRun} 次），已停止");
-            return;
-        }
 
         if (runStartTick != 0 && now - runStartTick > MaxRunMs)
         {
@@ -384,8 +348,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             return;
         }
 
-        // 🔴 換僱員＝本輪的 plan 與 pending 全部作廢（那是<b>上一位</b>身上的格子）。
-        //    提供端自己也會在換人時清掉在途追蹤，但它不知道我們的 plan。
+        // 🔴 換僱員＝本輪的帳本全部作廢（那是<b>上一位</b>身上的格子）。
         var retainerId = RetainerManager.Instance()->LastSelectedRetainerId;
         if (retainerId != runRetainerId)
         {
@@ -393,211 +356,24 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             return;
         }
 
-        // ① 還在等上一次取回落地？
-        if (pendingItemId != 0)
-        {
-            WaitForPending(now);
-            return;
-        }
-
-        // 以「已確認」的格數判上限：沒確認的那幾次若其實落地了，多取的留在背包。
-        if (runSlotCap is { } cap && confirmedCommands >= cap)
-        {
-            FinishRun($"已取到上限 {cap} 格");
-            return;
-        }
-
-        // ② 節流。提供端把節奏交給呼叫端決定，所以間隔是我們自己的責任。
-        if (now - lastCommandTick < Math.Max(50, Config.StepIntervalMs)) return;
-
-        // ③ 清單跑完了。
-        if (planIndex >= plan.Count)
-        {
-            FinishRun("完成");
-            return;
-        }
-
-        FireNext(now);
+        var stop = pipeline!.Step(now, runReadQty!, runFire!, FreeSlotsReader);
+        if (stop != RetainerRetrievePipeline.StopKind.None) FinishRun(DescribeStop(stop, pipeline));
     }
 
-    /// <summary>
-    /// 盯著僱員身上那一款的存量有沒有真的下降。
-    /// </summary>
-    /// <remarks>
-    /// 🔴 <b>這就是「送出不等於成功」的那道防線。</b>台服的拒絕是完全靜默的：不受理時
-    /// 格子不會變、也不會有訊息。所以唯一可信的成功訊號就是「存量真的少了」。
-    /// 📌 存量下降之後<b>停在同一款</b>不前進——同一款可能有好幾疊，下一次呼叫會打到下一疊，
-    /// 直到提供端回 0（確定沒有了）才換下一款。
-    /// </remarks>
-    private void WaitForPending(long now)
+    private string DescribeStop(RetainerRetrievePipeline.StopKind stop, RetainerRetrievePipeline p) => stop switch
     {
-        var qty = GetRetainerQuantity(pendingItemId, Config.IncludeCrystals);
-
-        if (qty >= 0 && qty < pendingQtyBefore)
-        {
-            var moved = pendingQtyBefore - qty;
-            confirmedQuantity += moved;
-            confirmedCommands++;
-
-            // 逐款累計才判得出「取夠了」；用整輪的 confirmedQuantity 會把別款的也算進來。
-            retrievedPerItem[pendingItemId] = retrievedPerItem.GetValueOrDefault(pendingItemId) + moved;
-            pendingItemId = 0;
-            return;
-        }
-
-        if (now - pendingSince <= ConfirmTimeoutMs) return;
-
-        unconfirmedCommands++;
-        Svc.Log.Information(
-            $"[{InternalName}] 道具 {pendingItemId} 送出取回後 {ConfirmTimeoutMs}ms 內僱員存量沒有變化" +
-            $"（送出前 {pendingQtyBefore}、現在 {(qty < 0 ? "讀不到" : qty.ToString())}），" +
-            "當成伺服器沒有受理，跳過這一款。這一件不會計入已取回件數。");
-
-        pendingItemId = 0;
-        AdvanceItem();
-    }
-
-    private void FireNext(long now)
-    {
-        var itemId = plan[planIndex];
-
-        if (RemainingTarget(itemId) == 0)
-        {
-            // 這一款已經取到製作清單要的量了。容器是讀得到的，所以連續計數要歸零。
-            unavailableStreak = 0;
-            AdvanceItem();
-            return;
-        }
-
-        // 送出前先讀一次，這是等一下判斷「有沒有真的少」的基準。
-        // ⚠️ 讀不到（-1）就不要送：沒有基準就無法確認結果，送出去只會變成一件永遠說不清的事。
-        var before = GetRetainerQuantity(itemId, Config.IncludeCrystals);
-        if (before < 0)
-        {
-            unavailableStreak++;
-            if (unavailableStreak >= MaxUnavailableStreak)
-            {
-                FinishRun("讀不到僱員道具欄（視窗沒開好或還在載入），已停止");
-            }
-
-            lastCommandTick = now;
-            return;
-        }
-
-        if (before == 0)
-        {
-            // 本地讀得到、而且確定沒有了（多半是剛剛那幾疊已經拿完）。換下一款。
-            // ⚠️ 這裡容器是<讀得到>的，所以連續計數要歸零——不歸零的話「幾次讀不到」與
-            //    「幾款剛好拿完」會累加在同一個計數器上，一輪正常的取回跑到後面就會被
-            //    誤判成「讀不到僱員道具欄」而整輪停掉。
-            unavailableStreak = 0;
-            AdvanceItem();
-            return;
-        }
-
-        // hqOnly 一律 false：這是「整批取回」，優質與普通品都要。
-        var ok = AutoRetainerIpc.TryRetrieveSlotById(itemId, false, Config.IncludeCrystals, out var result);
-        lastCommandTick = now;
-
-        if (!ok)
-        {
-            FinishRun("AutoRetainer 不再回應取回端點，已停止");
-            return;
-        }
-
-        if (result > 0)
-        {
-            unavailableStreak = 0;
-            inFlightStreak = 0;
-            commandsFired++;
-            commandedQuantity += result;
-            pendingItemId = itemId;
-            pendingQtyBefore = before;
-            pendingSince = now;
-            return;
-        }
-
-        switch (result)
-        {
-            case AutoRetainerIpc.RetrieveResultNotPresent:
-                // 確定沒有了（不是「讀不到」）。
-                unavailableStreak = 0;
-                AdvanceItem();
-                break;
-
-            case AutoRetainerIpc.RetrieveResultCommandInFlight:
-                // 東西還在，只是上一次的指令還沒被觀察到落地。等，不要重送。
-                unavailableStreak = 0;
-                inFlightStreak++;
-                if (inFlightStreak >= MaxInFlightStreak)
-                {
-                    Svc.Log.Information(
-                        $"[{InternalName}] 道具 {itemId} 連續 {inFlightStreak} 次回報「指令還在飛」，跳過這一款。");
-                    skippedOther++;
-                    AdvanceItem();
-                }
-
-                break;
-
-            case AutoRetainerIpc.RetrieveResultRetainerUnavailable:
-                unavailableStreak++;
-                if (unavailableStreak >= MaxUnavailableStreak)
-                {
-                    FinishRun("AutoRetainer 一直回報讀不到僱員道具欄（視窗沒開好或還在載入），已停止");
-                }
-
-                break;
-
-            case AutoRetainerIpc.RetrieveResultInventoryFull:
-                // 🔴 停在看得見的地方：講清楚停在第幾款，也講清楚這是誰的門檻。
-                FinishRun(
-                    $"背包空間不足，停在第 {planIndex + 1}/{plan.Count} 款" +
-                    $"（AutoRetainer 的背包保留格數擋下的，不一定是背包真的一格不剩；" +
-                    "可以到 AutoRetainer 設定裡調那個保留值，或先清一些背包再按一次）");
-                break;
-
-            case AutoRetainerIpc.RetrieveResultBlockedUnique:
-                // 遊戲對「身上已經有一個的獨占道具」永遠靜默拒絕，重試沒有意義。
-                skippedUnique++;
-                unavailableStreak = 0;
-                AdvanceItem();
-                break;
-
-            case AutoRetainerIpc.RetrieveResultInCrystals:
-                skippedOther++;
-                unavailableStreak = 0;
-                AdvanceItem();
-                break;
-
-            default:
-                Svc.Log.Information(
-                    $"[{InternalName}] 道具 {itemId} 拿到無法辨識的回傳值 {result}，跳過這一款。");
-                skippedOther++;
-                AdvanceItem();
-                break;
-        }
-    }
-
-    private void AdvanceItem()
-    {
-        planIndex++;
-        inFlightStreak = 0;
-    }
-
-    /// <summary>這一款還差幾件才到本輪上限。</summary>
-    /// <remarks>
-    /// 沒有上限時回 <see cref="int.MaxValue"/>；上限表裡查不到這一款時回 0（＝不要取）。
-    /// 📌 取回是整格送出的，所以最後一格常常會超過上限——刻意<b>不</b>去拆格：
-    /// 拆格要另外開數量對話框，那是完全不同的一條路徑。
-    /// </remarks>
-    private int RemainingTarget(uint itemId)
-    {
-        if (retrieveTargets == null) return int.MaxValue;
-        if (!retrieveTargets.TryGetValue(itemId, out var want)) return 0;
-
-        var remaining = (long)want - retrievedPerItem.GetValueOrDefault(itemId);
-        return (int)Math.Clamp(remaining, 0, int.MaxValue);
-    }
+        RetainerRetrievePipeline.StopKind.Done => "完成",
+        RetainerRetrievePipeline.StopKind.CapReached => $"已取到上限 {runSlotCap} 格",
+        // 🔴 停在看得見的地方：講清楚停在第幾款，也講清楚這是誰的門檻。
+        RetainerRetrievePipeline.StopKind.InventoryFull =>
+            $"背包空間不足，停在第 {Math.Max(1, p.StartedItems)}/{p.PlanCount} 款" +
+            "（AutoRetainer 的背包保留格數擋下的，不一定是背包真的一格不剩；" +
+            "可以到 AutoRetainer 設定裡調那個保留值，或先清一些背包再按一次）",
+        RetainerRetrievePipeline.StopKind.Unavailable => "一直讀不到僱員道具欄（視窗沒開好或還在載入），已停止",
+        RetainerRetrievePipeline.StopKind.ProviderGone => "AutoRetainer 不再回應取回端點，已停止",
+        RetainerRetrievePipeline.StopKind.CommandLimit => $"達到單輪指令上限（{RetainerRetrievePipeline.MaxCommandsPerRun} 次），已停止",
+        _ => "已停止",
+    };
 
     // ── 讀容器 ───────────────────────────────────────────────────────────────
 
@@ -1018,7 +794,27 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 return;
             }
 
-            plan.AddRange(built);
+            // 連續送出要扣掉在途件數再比 AutoRetainer 的背包保留格，問不到保留格就只能逐件確認。
+            var pipelined = AutoRetainerIpc.TryGetRetrieveReserveSlots(out var reserve);
+            if (!pipelined) NoticeSerialFallback();
+
+            var includeCrystals = Config.IncludeCrystals;
+            runReadQty = id => GetRetainerQuantity(id, includeCrystals);
+            // hqOnly 一律 false：這是「整批取回」，優質與普通品都要。
+            runFire = id => (AutoRetainerIpc.TryRetrieveSlotById(id, false, includeCrystals, out var r), r);
+            pipeline = new RetainerRetrievePipeline(
+                built,
+                new RetainerRetrievePipeline.Options(
+                    MaxInFlight: pipelined ? PipelinedMaxInFlight : 1,
+                    FireGapMs: pipelined ? PipelinedFireGapMs : Math.Max(50, Config.StepIntervalMs),
+                    ConfirmTimeoutMs: ConfirmTimeoutMs,
+                    ReserveSlots: pipelined ? reserve : null,
+                    SlotCap: runSlotCap,
+                    Targets: retrieveTargets))
+            {
+                Log = text => Svc.Log.Information($"[{InternalName}] {text}"),
+            };
+
             runRetainerId = RetainerManager.Instance()->LastSelectedRetainerId;
             runStartTick = Environment.TickCount64;
             lastSummary = string.Empty;
@@ -1032,8 +828,11 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 $"[{InternalName}] 開始批次取回：{built.Count} 款、{slots} 格，" +
                 $"範圍＝{DescribeScope()}，" +
                 (runSlotCap is { } startCap ? $"上限 {startCap} 格（{runCapSource}），" : string.Empty) +
-                $"水晶頁{(Config.IncludeCrystals ? "納入" : "不納入")}，" +
-                $"間隔 {Config.StepIntervalMs}ms，背包空格 {GetPlayerFreeSlots()}。");
+                $"水晶頁{(includeCrystals ? "納入" : "不納入")}，" +
+                (pipelined
+                    ? $"連續送出（每 {PipelinedFireGapMs}ms 一發、最多 {PipelinedMaxInFlight} 發在途，AutoRetainer 背包保留 {reserve} 格），"
+                    : $"逐件確認（間隔 {Config.StepIntervalMs}ms），") +
+                $"背包空格 {GetPlayerFreeSlots()}。");
         }
         catch (Exception ex)
         {
@@ -1043,17 +842,56 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         }
     }
 
-    private void FinishRun(string reason)
+    /// <summary>退回逐件確認時在聊天欄說一次（對象、退回成什麼、原因）。</summary>
+    private void NoticeSerialFallback()
     {
-        var elapsed = runStartTick == 0 ? 0 : Environment.TickCount64 - runStartTick;
-        var stoppedAt = plan.Count == 0 ? string.Empty : $"（進度 {Math.Min(planIndex, plan.Count)}/{plan.Count} 款）";
+        if (serialFallbackNoticed) return;
+        serialFallbackNoticed = true;
+
+        const string text =
+            "問不到 AutoRetainer 的背包保留格數（版本較舊），這次退回逐件確認：每一件等到手才送下一件，比較慢。" +
+            "更新 AutoRetainer 後就會改成連續送出。";
+        Svc.Log.Information($"[{InternalName}] {text}");
+        Svc.Chat.Print($"[TC Toolbox] 僱員批次取回：{text}");
+    }
+
+    /// <param name="readFinal">收尾前最後讀一次存量，確認還在途的那幾發；流程剛擲例外時傳 <c>false</c>。</param>
+    private void FinishRun(string reason, bool readFinal = true)
+    {
+        var now = Environment.TickCount64;
+        var elapsed = runStartTick == 0 ? 0 : now - runStartTick;
+        var p = pipeline;
+
+        // 停止時還在途的：最後確認一次，剩下的記成未確認（絕不算成功）。
+        var leftInFlight = 0;
+        if (p is { InFlightCount: > 0 })
+        {
+            try
+            {
+                leftInFlight = p.Abandon(now, readFinal ? runReadQty! : static _ => -1);
+            }
+            catch (Exception ex)
+            {
+                Svc.Log.Error(ex, $"[{InternalName}] 收尾時最後一次讀僱員存量擲出例外，還在途的一律記成未確認。");
+                leftInFlight = p.Abandon(now, static _ => -1);
+            }
+        }
+
+        var stoppedAt = p is not { PlanCount: > 0 } ? string.Empty : $"（進度 {Math.Min(p.StartedItems, p.PlanCount)}/{p.PlanCount} 款）";
+        var confirmedQuantity = p?.ConfirmedQuantity ?? 0;
+        var confirmedCommands = p?.ConfirmedCommands ?? 0;
+        var unconfirmed = p?.UnconfirmedCommands ?? 0;
+        var skippedUnique = p?.SkippedUnique ?? 0;
+        var skippedOther = p?.SkippedOther ?? 0;
 
         // 🔴 報告裡「已確認取回」與「送出的指令」是<b>兩個</b>數字，刻意不合併：
         //    送出不等於成功，把它們併成一個就等於在說謊。
         var summary =
             $"{reason}{stoppedAt}：已確認取回 {confirmedQuantity} 件／{confirmedCommands} 次，" +
-            $"送出 {commandsFired} 次（涵蓋 {commandedQuantity} 件）" +
-            (unconfirmedCommands > 0 ? $"，其中 {unconfirmedCommands} 次沒能確認落地" : string.Empty) +
+            $"送出 {p?.CommandsFired ?? 0} 次（涵蓋 {p?.CommandedQuantity ?? 0} 件）" +
+            (unconfirmed > 0
+                ? $"，其中 {unconfirmed} 次沒能確認落地" + (leftInFlight > 0 ? $"（{leftInFlight} 次是停止時還在途）" : string.Empty)
+                : string.Empty) +
             (skippedUnique > 0 ? $"，跳過 {skippedUnique} 款獨占道具（身上已有一個，遊戲永遠拒絕）" : string.Empty) +
             (skippedOther > 0 ? $"，另跳過 {skippedOther} 款" : string.Empty) +
             (runSlotCap is { } cap ? $"，可上市場上限 {cap} 格（{runCapSource}）已取 {confirmedCommands} 格" : string.Empty) +
@@ -1450,11 +1288,14 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 stopRequested = true;
 
             ImGui.SameLine();
+            var p = pipeline;
             ImGui.TextColored(
                 new Vector4(1f, 0.85f, 0.35f, 1f),
-                $"進行中 {Math.Min(planIndex + 1, plan.Count)}/{plan.Count} 款" +
-                $"（已確認取回 {confirmedQuantity} 件" +
-                (runSlotCap is { } cap ? $"，{confirmedCommands}/{cap} 格）" : "）"));
+                p == null
+                    ? "進行中"
+                    : $"進行中 {Math.Min(p.StartedItems, p.PlanCount)}/{p.PlanCount} 款" +
+                      $"（已確認取回 {p.ConfirmedQuantity} 件" +
+                      (runSlotCap is { } cap ? $"，{p.ConfirmedCommands}/{cap} 格）" : "）"));
             return;
         }
 
@@ -1478,7 +1319,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 : previewCount == 0
                     ? (previewReason.Length > 0 ? previewReason : "目前沒有符合條件的道具。")
                     : "把目前開著的僱員道具欄裡符合範圍的道具整批取回背包。\n" +
-                      "一次一款、每一件都會確認真的離開僱員才算數，過程中可以隨時停止。\n" +
+                      "連續送出、邊送邊確認，每一件都要真的離開僱員才算數，過程中可以隨時停止。\n" +
                       "需要 AutoRetainer 提供取回端點；背包不夠時會停下來並說停在第幾款。");
         }
 
@@ -1492,7 +1333,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     {
         var interval = Config.StepIntervalMs;
         ImGui.SetNextItemWidth(UiScale.Px(240f));
-        if (ImGui.SliderInt("每次取回之間的間隔（毫秒）##retainerBatchRetrieveInterval", ref interval, 100, 2_000))
+        if (ImGui.SliderInt("逐件確認時每次取回的間隔（毫秒）##retainerBatchRetrieveInterval", ref interval, 100, 2_000))
         {
             Config.StepIntervalMs = interval;
             Plugin.Instance.Config.Save();
@@ -1501,9 +1342,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (ImGui.IsItemHovered())
         {
             TcUi.Tooltip(
-                "AutoRetainer 那支端點刻意不等結果，節奏是呼叫端的責任。\n" +
-                "伺服器大約每 0.13 秒消化一格，所以調得比那還快也不會更快，只會多送幾次白工。\n" +
-                "覺得有東西沒被取到就調長一點。");
+                "AutoRetainer 夠新時一律連續送出：每 0.15 秒一發、邊送邊確認，這個間隔不生效\n" +
+                "（和 AutoRetainer 稀有品繳交循環取回的節奏一樣；伺服器大約每 0.13 秒消化一格）。\n" +
+                "只有 AutoRetainer 版本較舊、退回逐件確認時才用這個間隔。");
         }
 
         var includeCrystals = Config.IncludeCrystals;
@@ -1540,44 +1381,27 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     // 🔴 純手動：按一次跑一輪。不訂閱 AutoRetainer 的任何事件、不用 RequestCharacterPostprocess。
     // 🔴 零市場動作：對 Marketbuddy 只掛／解停止鎖，不掛售、不改價、不下架。
     // 🔴 開跑前 AutoRetainer 忙就拒絕；跑到一半它自己動起來就整輪放棄（不排隊等它）。
-
-    /// <summary>整輪流程的階段。</summary>
-    /// <remarks>📌 零值是 <see cref="RoundPhase.Opening"/>，那是合法起點——<c>default</c> 不會落在無效值上。</remarks>
-    private enum RoundPhase
-    {
-        /// <summary>請 AutoRetainer 排入「開下一位僱員的道具欄」。</summary>
-        Opening = 0,
-
-        /// <summary>等它把視窗開好。</summary>
-        WaitingOpen = 1,
-
-        /// <summary>這一位正在跑單僱員取回引擎（就是上面那一支，沒有第二份）。</summary>
-        Retrieving = 2,
-
-        /// <summary>請 AutoRetainer 排入「關掉僱員視窗」。</summary>
-        Closing = 3,
-
-        /// <summary>等視窗真的關掉。</summary>
-        WaitingClose = 4,
-    }
-
-    /// <summary>等 AutoRetainer 把某一位的道具欄開好的時間上限（毫秒）。</summary>
-    /// <remarks>📌 給得寬是因為這一段包含「走到傳喚鈴」，在自宅／公會房屋裡可能要走一段路。</remarks>
-    private const int RoundOpenTimeoutMs = 180_000;
-
-    /// <summary>等僱員視窗關掉的時間上限（毫秒）。</summary>
-    private const int RoundCloseTimeoutMs = 60_000;
+    // 🔴 本插件不點任何原生視窗：選僱員、開道具欄、回清單、關鈴全由 AutoRetainer 做。
+    // 狀態機本體在 Core/RetainerRoundFlow（純邏輯），這裡只負責觀察與執行它要的動作。
 
     /// <summary>整輪的時間上限（毫秒）。失控保險絲，不是業務規則。</summary>
     private const int MaxRoundMs = 45 * 60 * 1_000;
 
+    /// <summary>整輪怎麼結束的；決定聊天欄要不要說、要不要描述畫面上還開著什麼。</summary>
+    private enum RoundEnd
+    {
+        Completed = 0,
+        UserStopped,
+        Failed,
+    }
+
     // ── 整輪狀態（只在 framework tick 與模組停用時改寫） ─────────────────────
 
     private bool roundActive;
-    private string[] roundQueue = [];
-    private int roundIndex;
-    private RoundPhase roundPhase;
-    private long roundPhaseSince;
+
+    /// <summary>整輪狀態機；<c>null</c>＝沒在跑。</summary>
+    private RetainerRoundFlow? roundFlow;
+
     private long roundStartTick;
     private bool roundMarketLockHeld;
     private int roundConfirmedQuantity;
@@ -1589,7 +1413,6 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private int? roundSlotCap;
 
     private string roundCapSource = string.Empty;
-    private string roundCurrentRetainer = string.Empty;
     private readonly List<string> roundResults = [];
 
     // ── 繪製路徑 ↔ framework tick ────────────────────────────────────────────
@@ -1621,9 +1444,11 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <summary>整輪取回正在跑嗎。全艦隊急停要點名停它，所以這一格是公開的。</summary>
     public bool IsRoundRunning => roundActive;
 
-    /// <summary>整輪現在走到哪（給急停的回報用）。</summary>
+    /// <summary>整輪現在走到哪（給急停的回報與停止訊息用）。</summary>
     public string RoundProgressText =>
-        $"第 {Math.Min(roundIndex + 1, roundQueue.Length)}/{roundQueue.Length} 位・{DescribeCurrentRetainer()}";
+        roundFlow is { } f
+            ? $"第 {Math.Min(f.Index + 1, f.Count)}/{f.Count} 位・{DescribeCurrentRetainer()}・{f.DescribePhase()}"
+            : "（沒有在跑）";
 
     /// <summary>全艦隊急停用：要求整輪停下來。</summary>
     /// <remarks>
@@ -1639,10 +1464,10 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <inheritdoc/>
     /// <remarks>整輪跑起來之後設定面板通常是收著的，所以進度要在模組列上看得見。</remarks>
     public override ModuleNotice? RowNotice =>
-        roundActive
+        roundActive && roundFlow is { } f
             ? new ModuleNotice(
                 ModuleNoticeLevel.Warning,
-                $"整輪取回中 {Math.Min(roundIndex + 1, roundQueue.Length)}/{roundQueue.Length}",
+                $"整輪取回中 {Math.Min(f.Index + 1, f.Count)}/{f.Count}",
                 BuildRoundTooltip())
             : null;
 
@@ -1658,9 +1483,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             roundConfirmedSlots = 0;
             roundSlotCap = null;
             roundCapSource = string.Empty;
-            roundCurrentRetainer = string.Empty;
-            roundIndex = 0;
-            roundQueue = [];
+            roundFlow = null;
             roundMarketLockHeld = false;
             roundSummary = string.Empty;
 
@@ -1690,7 +1513,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 return;
             }
 
-            if (!AutoRetainerIpc.SupportsRetainerFlowControl(out var noFlow))
+            var bellSession = AutoRetainerIpc.SupportsBellRound(out var noBellRound);
+            if (!bellSession && !AutoRetainerIpc.SupportsRetainerFlowControl(out var noFlow))
             {
                 roundSummary = noFlow;
                 return;
@@ -1731,13 +1555,26 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 return;
             }
 
-            roundQueue = requested;
-            roundActive = true;
+            if (!bellSession)
+            {
+                // 退回要提示：對象、退回成什麼、原因。
+                var text =
+                    $"{noBellRound}，這次退回舊流程：每位僱員都離開傳喚鈴再重開（比較慢，AutoRetainer 也可能在中途順手處理探險）。" +
+                    "更新 AutoRetainer 後就會整輪只開一次傳喚鈴。";
+                Svc.Log.Information($"[{InternalName}] {text}");
+                Svc.Chat.Print($"[TC Toolbox] 僱員整輪取回：{text}");
+            }
+
             roundStartTick = Environment.TickCount64;
-            SetRoundPhase(RoundPhase.Opening, roundStartTick);
+            roundFlow = new RetainerRoundFlow(
+                bellSession ? RetainerRoundFlow.Mode.BellSession : RetainerRoundFlow.Mode.Legacy,
+                ResolveRetainerIds(requested),
+                roundStartTick);
+            roundActive = true;
 
             Svc.Log.Information(
-                $"[{InternalName}] 開始整輪取回：{roundQueue.Length} 位僱員（{string.Join("、", roundQueue)}），" +
+                $"[{InternalName}] 開始整輪取回：{requested.Length} 位僱員（{string.Join("、", requested)}），" +
+                $"{(bellSession ? "只開一次傳喚鈴" : "舊流程：每位都開關傳喚鈴")}，" +
                 $"範圍＝{DescribeScope()}，" +
                 (roundSlotCap is { } startCap ? $"上限 {startCap} 格（{roundCapSource}），" : string.Empty) +
                 $"市場停止鎖{(roundMarketLockHeld ? "已掛上" : "沒掛上（Marketbuddy 不在）")}。");
@@ -1747,8 +1584,39 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             Svc.Log.Error(ex, $"[{InternalName}] 準備整輪取回時擲出例外。");
             ReleaseMarketLock();
             roundActive = false;
+            roundFlow = null;
             roundSummary = "準備整輪取回時發生錯誤，詳見記錄。";
         }
+    }
+
+    /// <summary>名字 → 遊戲的僱員編號，用來核對開到的是不是這一位；查不到給 0（＝不核對）。</summary>
+    private static (string Name, ulong Id)[] ResolveRetainerIds(string[] names)
+    {
+        var result = new (string Name, ulong Id)[names.Length];
+        var byName = new Dictionary<string, ulong>();
+        try
+        {
+            var manager = RetainerManager.Instance();
+            if (manager != null && manager->IsReady)
+            {
+                var retainers = manager->Retainers;
+                for (var i = 0; i < retainers.Length; i++)
+                {
+                    var retainer = retainers[i];
+                    if (retainer.RetainerId == 0) continue;
+                    var name = ReadRetainerName(ref retainer);
+                    if (name.Length > 0) byName.TryAdd(name, retainer.RetainerId);
+                }
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // 找不到僱員資料的位置：一律不核對，行為與加核對之前相同。
+        }
+
+        for (var i = 0; i < names.Length; i++)
+            result[i] = (names[i], byName.GetValueOrDefault(names[i]));
+        return result;
     }
 
     /// <summary>
@@ -1789,207 +1657,202 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private void RoundStep()
     {
         var now = Environment.TickCount64;
+        var flow = roundFlow;
+        if (flow == null)
+        {
+            FinishRound("已停止：整輪狀態遺失", kind: RoundEnd.Failed);
+            return;
+        }
 
         if (AutomationGate.TryGetEmergencyStopReason(out var stopReason))
         {
-            FinishRound($"已停止：{stopReason}");
+            FinishRound(WithWhere($"已停止：{stopReason}"), kind: RoundEnd.Failed);
             return;
         }
 
         if (Svc.Objects.LocalPlayer == null)
         {
-            FinishRound("已停止：目前不在遊戲中");
+            FinishRound(WithWhere("已停止：目前不在遊戲中"), kind: RoundEnd.Failed);
             return;
         }
 
         if (now - roundStartTick > MaxRoundMs)
         {
-            FinishRound("達到整輪時間上限，已停止");
-            return;
-        }
-
-        switch (roundPhase)
-        {
-            case RoundPhase.Opening:
-                RoundOpen(now);
-                break;
-            case RoundPhase.WaitingOpen:
-                RoundWaitOpen(now);
-                break;
-            case RoundPhase.Retrieving:
-                RoundRetrieve(now);
-                break;
-            case RoundPhase.Closing:
-                RoundClose(now);
-                break;
-            case RoundPhase.WaitingClose:
-                RoundWaitClose(now);
-                break;
-        }
-    }
-
-    private void RoundOpen(long now)
-    {
-        if (roundIndex >= roundQueue.Length)
-        {
-            FinishRound("完成");
-            return;
-        }
-
-        // 額度用完就不必再開下一位的道具欄。
-        if (UsesMarketable && roundSlotCap is { } cap && roundConfirmedSlots >= cap)
-        {
-            FinishRound($"已取到上限 {cap} 格");
+            FinishRound(WithWhere("達到整輪時間上限，已停止"), kind: RoundEnd.Failed);
             return;
         }
 
         if (!AutoRetainerIpc.TryGetIsBusy(out var busy))
         {
-            FinishRound("已停止：AutoRetainer 不再回應");
+            FinishRound(WithWhere("已停止：AutoRetainer 不再回應"), kind: RoundEnd.Failed);
             return;
         }
 
-        // 🔴 走到這裡時 AutoRetainer 應該是閒著的（上一位剛關完窗）。它忙＝它自己動起來了，
-        //    那就整輪放棄——使用者的顧慮是「AutoRetainer 不可以被我們卡住」。
-        if (busy)
-        {
-            FinishRound("已停止：AutoRetainer 開始跑自己的作業");
-            return;
-        }
+        var phase = flow.CurrentPhase;
+        var schedulerOn = phase == RetainerRoundFlow.Phase.Opening &&
+                          flow.FlowMode == RetainerRoundFlow.Mode.BellSession &&
+                          AutoRetainerIpc.TryGetSchedulerRunning(out var s) && s;
 
-        roundCurrentRetainer = roundQueue[roundIndex];
+        var observation = new RetainerRoundFlow.Observation(
+            Now: now,
+            ArBusy: busy,
+            InventoryOpen: IsRetainerInventoryOpen(),
+            OpenRetainerId: phase == RetainerRoundFlow.Phase.WaitingOpen ? ReadOpenRetainerId() : 0,
+            BellOccupied: Svc.Condition[ConditionFlag.OccupiedSummoningBell],
+            RunActive: running,
+            SchedulerOn: schedulerOn,
+            CapReached: UsesMarketable && roundSlotCap is { } cap && roundConfirmedSlots >= cap);
 
-        if (!AutoRetainerIpc.TryEnqueueOpenRetainerItemStorage(roundCurrentRetainer, out var accepted))
-        {
-            FinishRound("已停止：AutoRetainer 不再回應「開啟僱員道具欄」的端點");
-            return;
-        }
-
-        if (!accepted)
-        {
-            FinishRound($"已停止：AutoRetainer 不接受開啟「{roundCurrentRetainer}」的道具欄（原因寫在它自己的記錄裡）");
-            return;
-        }
-
-        SetRoundPhase(RoundPhase.WaitingOpen, now);
+        Execute(flow, flow.Next(observation), now);
     }
 
-    private void RoundWaitOpen(long now)
+    private void Execute(RetainerRoundFlow flow, RetainerRoundFlow.Decision decision, long now)
     {
-        if (!AutoRetainerIpc.TryGetIsBusy(out var busy))
+        switch (decision.Command)
         {
-            FinishRound("已停止：AutoRetainer 不再回應");
-            return;
+            case RetainerRoundFlow.Command.EnqueueOpen:
+                ExecuteOpen(flow, now);
+                break;
+
+            case RetainerRoundFlow.Command.StartRun:
+                if (decision.Text.Length > 0) Svc.Log.Information($"[{InternalName}] 整輪取回：{decision.Text}（{RoundProgressText}）");
+                // 重用同一支單僱員引擎（含製作清單缺料那個範圍），這裡沒有第二份取回邏輯。
+                StartRun();
+                // 沒開跑（多半是「這位身上沒有符合範圍的東西」）是正常結果：先記這一位，狀態機再換下一位。
+                if (!running) RecordRoundResult(lastSummary.Length > 0 ? lastSummary : "沒有可取回的東西");
+                Execute(flow, flow.OnRunStarted(running, now), now);
+                break;
+
+            case RetainerRoundFlow.Command.EnqueueClose:
+                ExecuteClose(flow, now);
+                break;
+
+            case RetainerRoundFlow.Command.Finish:
+                FinishRound(decision.Text, kind: decision.Failed ? RoundEnd.Failed : RoundEnd.Completed);
+                break;
         }
+    }
 
-        if (!busy && IsRetainerInventoryOpen())
+    private void ExecuteOpen(RetainerRoundFlow flow, long now)
+    {
+        var name = flow.CurrentName;
+        if (flow.FlowMode == RetainerRoundFlow.Mode.Legacy)
         {
-            // 重用同一支單僱員引擎（含製作清單缺料那個範圍），這裡沒有第二份取回邏輯。
-            StartRun();
-
-            if (running)
+            if (!AutoRetainerIpc.TryEnqueueOpenRetainerItemStorage(name, out var accepted))
             {
-                SetRoundPhase(RoundPhase.Retrieving, now);
+                FinishRound(WithWhere("已停止：AutoRetainer 不再回應「開啟僱員道具欄」的端點"), kind: RoundEnd.Failed);
                 return;
             }
 
-            // StartRun 自己拒絕了（多半是「這位身上沒有符合範圍的東西」）——那是正常結果，
-            // 記下來換下一位，不是整輪失敗。
-            RecordRoundResult(lastSummary.Length > 0 ? lastSummary : "沒有可取回的東西");
-            SetRoundPhase(RoundPhase.Closing, now);
+            Execute(flow, flow.OnLegacyOpenResult(accepted, now), now);
             return;
         }
 
-        if (now - roundPhaseSince > RoundOpenTimeoutMs)
-            FinishRound($"已停止：等「{roundCurrentRetainer}」的道具欄開好等太久");
+        if (!AutoRetainerIpc.TryEnqueueOpenAtBell(name, out var code))
+        {
+            FinishRound(WithWhere("已停止：AutoRetainer 不再回應「在傳喚鈴前開啟僱員道具欄」的端點"), kind: RoundEnd.Failed);
+            return;
+        }
+
+        var skippedBefore = flow.Skipped.Count;
+        var decision = flow.OnOpenResult(code, now);
+        if (flow.Skipped.Count > skippedBefore) RecordRoundResult(name, flow.Skipped[^1].Why);
+        Execute(flow, decision, now);
     }
 
-    private void RoundRetrieve(long now)
+    private void ExecuteClose(RetainerRoundFlow flow, long now)
     {
-        if (running)
+        if (flow.FlowMode == RetainerRoundFlow.Mode.Legacy)
         {
-            if (AutoRetainerIpc.TryGetIsBusy(out var busy) && busy)
-                FinishRound("已停止：AutoRetainer 在取回途中開始跑自己的作業");
-
+            Execute(flow, flow.OnCloseResult(AutoRetainerIpc.TryEnqueueCloseRetainer() ? 1 : -1, now), now);
             return;
         }
 
-        // 這一位的結果已經在 FinishRun 裡記進帳本了，這裡只負責往下走。
-        SetRoundPhase(RoundPhase.Closing, now);
+        if (!AutoRetainerIpc.TryEnqueueCloseBell(out var code))
+        {
+            FinishRound(WithWhere("已停止：AutoRetainer 不再回應「關閉傳喚鈴」的端點"), kind: RoundEnd.Failed);
+            return;
+        }
+
+        Execute(flow, flow.OnCloseResult(code, now), now);
     }
 
-    private void RoundClose(long now)
+    /// <summary>目前開著的僱員編號；讀不到回 0。只在 framework tick 上叫，同一幀抄完純量。</summary>
+    private static ulong ReadOpenRetainerId()
     {
-        if (!AutoRetainerIpc.TryEnqueueCloseRetainer())
+        try
         {
-            FinishRound("已停止：AutoRetainer 不再回應「關閉僱員視窗」的端點");
-            return;
+            var manager = RetainerManager.Instance();
+            return manager == null ? 0 : manager->LastSelectedRetainerId;
         }
-
-        SetRoundPhase(RoundPhase.WaitingClose, now);
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
     }
 
-    private void RoundWaitClose(long now)
+    /// <summary>停止訊息補上「停在哪一位、哪一步」。</summary>
+    private string WithWhere(string reason) =>
+        roundFlow == null ? reason : $"{reason}（停在{RoundProgressText}）";
+
+    /// <summary>畫面上還開著什麼（停在半路時講給使用者聽）；什麼都沒開回空字串。</summary>
+    private static string DescribeOpenUi()
     {
-        if (!AutoRetainerIpc.TryGetIsBusy(out var busy))
-        {
-            FinishRound("已停止：AutoRetainer 不再回應");
-            return;
-        }
-
-        if (!busy && !IsRetainerInventoryOpen())
-        {
-            roundIndex++;
-            roundCurrentRetainer = string.Empty;
-            SetRoundPhase(RoundPhase.Opening, now);
-            return;
-        }
-
-        if (now - roundPhaseSince > RoundCloseTimeoutMs)
-            FinishRound("已停止：等僱員視窗關閉等太久");
-    }
-
-    private void SetRoundPhase(RoundPhase phase, long now)
-    {
-        roundPhase = phase;
-        roundPhaseSince = now;
+        if (IsRetainerInventoryOpen()) return "僱員道具欄還開著";
+        if (UiHelper.IsAddonReady("RetainerList")) return "僱員清單還開著";
+        if (Svc.Condition[ConditionFlag.OccupiedSummoningBell]) return "還站在傳喚鈴前（僱員選單還開著）";
+        return string.Empty;
     }
 
     /// <summary>整輪收尾。<b>唯一</b>會解開市場停止鎖的地方，所有結束路徑都必須走它。</summary>
     /// <param name="notify">要不要在聊天欄報一句。模組停用（含插件卸載）的路徑傳 <c>false</c>。</param>
-    private void FinishRound(string reason, bool notify = true)
+    /// <param name="kind">失敗一律在聊天欄說（不看「結束時在聊天欄報告」）；停在半路時另外講畫面上還開著什麼。</param>
+    private void FinishRound(string reason, bool notify = true, RoundEnd kind = RoundEnd.Completed)
     {
         // 這一位還在跑就先把它收掉（結果會被記進帳本，因為 roundActive 還是 true）。
         if (running) FinishRun("整輪取回已停止");
 
         ReleaseMarketLock();
 
+        var flow = roundFlow;
         var elapsed = roundStartTick == 0 ? 0 : Environment.TickCount64 - roundStartTick;
-        var done = Math.Min(roundIndex, roundQueue.Length);
+        var done = flow == null ? 0 : Math.Min(flow.Index, flow.Count);
+        var total = flow?.Count ?? 0;
+
+        var leftOpen = string.Empty;
+        if (kind != RoundEnd.Completed)
+        {
+            var open = DescribeOpenUi();
+            var arBusy = AutoRetainerIpc.TryGetIsBusy(out var busy) && busy;
+            if (open.Length > 0)
+                leftOpen = $"畫面上{open}，可以自己按 Esc 關掉，或再按一次「開始整輪取回」。";
+            if (arBusy)
+                leftOpen += "AutoRetainer 手上那一步會自己做完或逾時結束。";
+        }
+
         roundSummary =
-            $"{reason}（{done}/{roundQueue.Length} 位僱員）：整輪已確認取回 {roundConfirmedQuantity} 件，" +
+            $"{reason}（{done}/{total} 位僱員）：整輪已確認取回 {roundConfirmedQuantity} 件，" +
             (roundSlotCap is { } cap ? $"可上市場上限 {cap} 格（{roundCapSource}）已取 {roundConfirmedSlots} 格，" : string.Empty) +
-            $"耗時 {elapsed / 1000.0:0.0} 秒。";
+            $"耗時 {elapsed / 1000.0:0.0} 秒。" + leftOpen;
 
         Svc.Log.Information(
             $"[{InternalName}] 整輪取回結束：{roundSummary}" +
             (roundResults.Count > 0 ? $"\n逐位結果：\n{string.Join("\n", roundResults)}" : string.Empty));
 
-        if (notify && Config.NotifyOnFinish)
+        if (notify && (kind == RoundEnd.Failed || Config.NotifyOnFinish))
             Svc.Chat.Print($"[TC Toolbox] 僱員整輪取回：{roundSummary}");
 
         roundActive = false;
-        roundPhase = RoundPhase.Opening;
-        roundQueue = [];
-        roundIndex = 0;
-        roundCurrentRetainer = string.Empty;
+        roundFlow = null;
         roundStartRequested = false;
         roundSlotCap = null;
     }
 
-    private void RecordRoundResult(string summary)
+    private void RecordRoundResult(string summary) => RecordRoundResult(DescribeCurrentRetainer(), summary);
+
+    private void RecordRoundResult(string retainer, string summary)
     {
-        roundResults.Add($"{DescribeCurrentRetainer()}：{summary}");
+        roundResults.Add($"{retainer}：{summary}");
         roundResultsText = string.Join("\n", roundResults);
     }
 
@@ -2063,21 +1926,15 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     }
 
     private string DescribeCurrentRetainer() =>
-        roundCurrentRetainer.Length > 0 ? roundCurrentRetainer : "（未知僱員）";
+        roundFlow is { CurrentName.Length: > 0 } f ? f.CurrentName : "（未知僱員）";
 
-    private string DescribeRoundPhase() => roundPhase switch
-    {
-        RoundPhase.Opening => "準備開下一位的道具欄",
-        RoundPhase.WaitingOpen => "等道具欄開好",
-        RoundPhase.Retrieving => "取回中",
-        RoundPhase.Closing => "準備關掉僱員視窗",
-        RoundPhase.WaitingClose => "等視窗關掉",
-        _ => "？",
-    };
+    private string DescribeRoundPhase() => roundFlow?.DescribePhase() ?? "？";
 
     /// <summary>整輪的 tooltip 內容。⚠️ 在繪製路徑上被叫，只讀不可變的參考與純量。</summary>
     private string BuildRoundTooltip() =>
-        "整輪取回：請 AutoRetainer 依序開每一位僱員的道具欄，每一位都跑一次上面設定的取回範圍。\n"
+        (roundFlow?.FlowMode == RetainerRoundFlow.Mode.Legacy
+            ? "整輪取回（舊流程）：請 AutoRetainer 每一位都開鈴、開道具欄、取回、關鈴。\n"
+            : "整輪取回：只開一次傳喚鈴，請 AutoRetainer 依序從僱員清單選每一位、開道具欄，每一位都跑一次上面設定的取回範圍。\n")
         + $"目前：{DescribeCurrentRetainer()}・{DescribeRoundPhase()}\n"
         + (roundMarketLockHeld ? "已請 Marketbuddy 在這一輪期間停手（結束時自動解除）。\n" : string.Empty)
         + (roundResultsText.Length > 0 ? $"已完成：\n{roundResultsText}" : "還沒有完成的僱員。");
@@ -2148,8 +2005,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         {
             TcUi.Tooltip(blocked
                 ? "至少要勾一位僱員。"
-                : "按一次跑一輪：請 AutoRetainer 依序走到傳喚鈴、開每一位僱員的道具欄，\n" +
-                  "每一位都跑一次上面那個取回範圍，完了再關掉換下一位。\n" +
+                : "按一次跑一輪：請 AutoRetainer 開傳喚鈴（已經開著就直接用），依序從僱員清單選每一位、開道具欄，\n" +
+                  "每一位都跑一次上面那個取回範圍，回到僱員清單換下一位，整輪結束才離開傳喚鈴。\n" +
+                  "哪一步卡住超過上限就停下來，在聊天欄說停在哪一位、哪一步。\n" +
                   "整輪期間會請 Marketbuddy 停手（結束自動解除），過程中隨時可以停。\n" +
                   "⚠ AutoRetainer 正在跑自己的排程（或多角色模式開著）時會拒絕開始；\n" +
                   "跑到一半它自己動起來的話，這一輪會直接放棄而不是跟它搶。");
@@ -2174,7 +2032,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         ImGui.SameLine();
         ImGui.TextColored(
             new Vector4(1f, 0.85f, 0.35f, 1f),
-            $"整輪進行中 {Math.Min(roundIndex + 1, roundQueue.Length)}/{roundQueue.Length} 位" +
+            (roundFlow is { } f ? $"整輪進行中 {Math.Min(f.Index + 1, f.Count)}/{f.Count} 位" : "整輪進行中") +
             $"（{DescribeCurrentRetainer()}・{DescribeRoundPhase()}，已確認取回 {roundConfirmedQuantity} 件）");
 
         if (ImGui.IsItemHovered())
