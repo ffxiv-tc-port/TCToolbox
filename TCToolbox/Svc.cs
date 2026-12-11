@@ -36,4 +36,5 @@ public sealed class Svc
     [PluginService] public static IKeyState Keys { get; private set; } = null!;
     [PluginService] public static IPartyFinderGui PartyFinder { get; private set; } = null!;
     [PluginService] public static IPlayerState PlayerState { get; private set; } = null!;
+    [PluginService] public static INotificationManager Notifications { get; private set; } = null!;
 }

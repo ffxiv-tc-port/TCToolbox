@@ -133,6 +133,7 @@ public static class ModuleNumbers
         ("RetainerEquipBest", 115),
         ("CharacterSettingsSync", 116),
         ("TradeFillGear", 117),
+        ("LoginErrorNoExit", 118),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);

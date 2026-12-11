@@ -167,6 +167,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new AutoConstantlyClick());
         Modules.Add(new AutoAntiAfk());
         Modules.Add(new AutoIgnoreLoginLock());
+        Modules.Add(new LoginErrorNoExit());
         Modules.Add(new AutoCountPlayers());
         Modules.Add(new NearbyInteractables());
         Modules.Add(new ClickToMove());
