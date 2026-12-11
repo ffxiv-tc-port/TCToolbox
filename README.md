@@ -95,7 +95,6 @@
 - **#63 戰鬥中排隊傳送**：戰鬥中排隊一個乙太之光，戰鬥結束後透過 Lifestream 自動傳送
 - **#64 共鬥 F.A.T.E. 進度總覽**：彙整各資料片共鬥 FATE 完成數與寶石庫存的唯讀視窗，附手動地圖／傳送
 - **#65 狩獵列車顯示到 Mappy**：把 Hunt Helper 的狩獵列車清單同步顯示到 Mappy 地圖標記
-- **#66 深層迷宮陷阱與寶藏顯示到 Mappy**：把 Palace Pal 標出的陷阱與埋藏寶藏同步成 Mappy 地圖標記，「已確認」與「可能有」分開畫（需要 Palace Pal 與 Mappy）
 - **#67 單人任務戰鬥第一戰自動非常簡單**：沒有難度選擇框的單人任務戰鬥第一戰，出戰時直接改成「非常簡單」
 
 ## 公會・生活
@@ -162,6 +161,6 @@
 
 ## 需要搭配的插件
 
-- 選用（哪個模組需要哪一個，寫在上面各模組的說明裡）：[Lifestream](https://github.com/ffxiv-tc-port/Lifestream)、[vnavmesh](https://github.com/ffxiv-tc-port/vnavmesh)、[AutoRetainer](https://github.com/ffxiv-tc-port/AutoRetainer)、[Allagan Tools](https://github.com/ffxiv-tc-port/InventoryTools)、[Marketbuddy](https://github.com/ffxiv-tc-port/Marketbuddy)、[Mappy](https://github.com/ffxiv-tc-port/Mappy)、[Mini-Mappingway](https://github.com/ffxiv-tc-port/MiniMappingway)、[Questionable](https://github.com/ffxiv-tc-port/Questionable)、[DailyDuty](https://github.com/ffxiv-tc-port/DailyDuty)、[AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)、[Palace Pal](https://github.com/ffxiv-tc-port/PalacePal)、[Hunt Helper](https://github.com/ffxiv-tc-port/HuntHelper)、[WondrousTailsSolver](https://github.com/ffxiv-tc-port/EzWondrousTails)、[BossModReborn](https://github.com/ffxiv-tc-port/BossmodReborn)、[TataruPraise](https://github.com/ffxiv-tc-port/TataruPraise)
+- 選用（哪個模組需要哪一個，寫在上面各模組的說明裡）：[Lifestream](https://github.com/ffxiv-tc-port/Lifestream)、[vnavmesh](https://github.com/ffxiv-tc-port/vnavmesh)、[AutoRetainer](https://github.com/ffxiv-tc-port/AutoRetainer)、[Allagan Tools](https://github.com/ffxiv-tc-port/InventoryTools)、[Marketbuddy](https://github.com/ffxiv-tc-port/Marketbuddy)、[Mappy](https://github.com/ffxiv-tc-port/Mappy)、[Mini-Mappingway](https://github.com/ffxiv-tc-port/MiniMappingway)、[Questionable](https://github.com/ffxiv-tc-port/Questionable)、[DailyDuty](https://github.com/ffxiv-tc-port/DailyDuty)、[AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)、[Hunt Helper](https://github.com/ffxiv-tc-port/HuntHelper)、[WondrousTailsSolver](https://github.com/ffxiv-tc-port/EzWondrousTails)、[BossModReborn](https://github.com/ffxiv-tc-port/BossmodReborn)、[TataruPraise](https://github.com/ffxiv-tc-port/TataruPraise)
 
 授權：MIT（見 LICENSE；參考過的第三方插件授權見 THIRD-PARTY-NOTICES.md）

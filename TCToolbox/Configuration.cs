@@ -128,7 +128,6 @@ public sealed partial class Configuration : IPluginConfiguration
     public BetterFateProgressConfig BetterFateProgress { get; set; } = new();
     public HuntTrainOnMappyConfig HuntTrainOnMappy { get; set; } = new();
     public QuestionableStepConfig QuestionableStep { get; set; } = new();
-    public PalacePalOnMappyConfig PalacePalOnMappy { get; set; } = new();
     public CustomDeliveriesOverviewConfig CustomDeliveriesOverview { get; set; } = new();
     public TriadCardRecycleConfig TriadCardRecycle { get; set; } = new();
     public MovementSpeedMultiplierConfig MovementSpeedMultiplier { get; set; } = new();

@@ -81,7 +81,7 @@ public static class ModuleNumbers
         ("QueueCombatTeleport", 63),
         ("BetterFateProgressUI", 64),
         ("HuntTrainOnMappy", 65),
-        ("PalacePalOnMappy", 66),
+        ("PalacePalOnMappy", 66), // 已移除：深層迷宮沒有遊戲地圖，標記放不上去
         ("AutoVeryEasyFirstBattle", 67),
         ("MovementSpeedMultiplier", 68),
         ("AutoFCWSDeliver", 69),

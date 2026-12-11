@@ -136,7 +136,6 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new QueueCombatTeleport());
         Modules.Add(new BetterFateProgressUI());
         Modules.Add(new HuntTrainOnMappy());
-        Modules.Add(new PalacePalOnMappy());
         Modules.Add(new AutoVeryEasyFirstBattle());
 
         // ③ 公會 · 生活
