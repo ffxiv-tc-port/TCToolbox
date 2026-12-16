@@ -35,21 +35,8 @@ internal static class MappyMarkerIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<string, bool>("Mappy.ClearSource"));
 
     /// <summary>Mappy 在不在（順便拿版本）。回 <see langword="false"/>＝沒裝或還沒註冊 IPC。</summary>
-    public static bool TryGetVersion(out int version)
-    {
-        version = 0;
-
-        try
-        {
-            version = GetVersionGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(MappyMarkerIpc), "Mappy.GetVersion", ex);
-            return false;
-        }
-    }
+    public static bool TryGetVersion(out int version) =>
+        IpcFailure.TryInvoke(GetVersionGate, nameof(MappyMarkerIpc), "Mappy.GetVersion", out version);
 
     /// <summary>放一個標記。回 0＝被 Mappy 拒絕或 IPC 打不通（兩者都不是例外狀況）。</summary>
     public static uint AddMarker(string source, uint mapId, Vector2 mapCoordinates, uint iconId, string tooltip)

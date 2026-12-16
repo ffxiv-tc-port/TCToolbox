@@ -27,21 +27,8 @@ internal static class WondrousTailsSolverIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<int, double[]>("WondrousTailsSolver.GetLineChances"));
 
     /// <summary>WondrousTailsSolver 在不在（順便拿版本）。回 <see langword="false"/>＝沒裝或還沒註冊 IPC。</summary>
-    public static bool TryGetVersion(out int version)
-    {
-        version = 0;
-
-        try
-        {
-            version = ApiVersionGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(WondrousTailsSolverIpc), "WondrousTailsSolver.ApiVersion", ex);
-            return false;
-        }
-    }
+    public static bool TryGetVersion(out int version) =>
+        IpcFailure.TryInvoke(ApiVersionGate, nameof(WondrousTailsSolverIpc), "WondrousTailsSolver.ApiVersion", out version);
 
     /// <summary>
     /// 查一個 16 bit 盤面（bit i＝第 i 格已貼印花）的 1／2／3 條線機率（<b>0~1 的比例</b>）。

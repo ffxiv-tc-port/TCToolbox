@@ -53,21 +53,8 @@ internal static class GatherBuddyMapIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<int>($"{Prefix}.GetActiveAutoGatherItemCount"));
 
     /// <summary>GatherBuddy Reborn 在不在（順便拿版本）。<see langword="false"/>＝沒裝、沒載入或還沒註冊。</summary>
-    public static bool TryGetVersion(out int version)
-    {
-        version = 0;
-
-        try
-        {
-            version = VersionGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(GatherBuddyMapIpc), Prefix + ".Version", ex);
-            return false;
-        }
-    }
+    public static bool TryGetVersion(out int version) =>
+        IpcFailure.TryInvoke(VersionGate, nameof(GatherBuddyMapIpc), Prefix + ".Version", out version);
 
     /// <summary>對方找得到採集點的寶物地圖道具 id（等級高的在前）。<see langword="false"/>＝問不到。</summary>
     public static bool TryGetGatherableMaps(out List<uint> itemIds)
@@ -105,21 +92,8 @@ internal static class GatherBuddyMapIpc
     /// <summary>
     /// 替使用者按下「交給 GBR 採一張」。<see langword="false"/>＝呼叫本身失敗，<paramref name="code"/> 沒有意義。
     /// </summary>
-    public static bool TryGatherTreasureMap(uint itemId, out int code)
-    {
-        code = MapUnavailable;
-
-        try
-        {
-            code = GatherMapGate.Value.InvokeFunc(itemId);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(GatherBuddyMapIpc), Prefix + ".GatherTreasureMap", ex);
-            return false;
-        }
-    }
+    public static bool TryGatherTreasureMap(uint itemId, out int code) =>
+        IpcFailure.TryInvoke(GatherMapGate, itemId, nameof(GatherBuddyMapIpc), Prefix + ".GatherTreasureMap", out code);
 
     /// <summary><see cref="TryGatherTreasureMap"/> 回傳碼的中文說明（記錄與畫面共用）。</summary>
     public static string DescribeCode(int code) => code switch

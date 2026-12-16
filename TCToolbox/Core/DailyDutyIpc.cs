@@ -64,21 +64,8 @@ internal static class DailyDutyIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<bool>("DailyDuty.CancelTravel"));
 
     /// <summary>DailyDuty 在不在（順便拿版本）。<see langword="false"/>＝沒裝、沒載入或還沒註冊。</summary>
-    public static bool TryGetVersion(out int version)
-    {
-        version = 0;
-
-        try
-        {
-            version = ApiVersionGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(DailyDutyIpc), "DailyDuty.StatusApiVersion", ex);
-            return false;
-        }
-    }
+    public static bool TryGetVersion(out int version) =>
+        IpcFailure.TryInvoke(ApiVersionGate, nameof(DailyDutyIpc), "DailyDuty.StatusApiVersion", out version);
 
     /// <summary>DailyDuty 裡有啟用、狀態是「未完成」的任務內部名稱。<see langword="false"/>＝問不到。</summary>
     public static bool TryGetIncompleteModules(out List<string> names) =>
@@ -139,21 +126,8 @@ internal static class DailyDutyIpc
     /// <summary>
     /// 替使用者按下某個任務的「帶我去」。<see langword="false"/>＝呼叫本身失敗，<paramref name="code"/> 沒有意義。
     /// </summary>
-    public static bool TryTravelToModule(string moduleName, out int code)
-    {
-        code = TravelUnavailable;
-
-        try
-        {
-            code = TravelToModuleGate.Value.InvokeFunc(moduleName);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(DailyDutyIpc), "DailyDuty.TravelToModule", ex);
-            return false;
-        }
-    }
+    public static bool TryTravelToModule(string moduleName, out int code) =>
+        IpcFailure.TryInvoke(TravelToModuleGate, moduleName, nameof(DailyDutyIpc), "DailyDuty.TravelToModule", out code);
 
     /// <summary>
     /// 取消 DailyDuty 目前的行程與還沒執行的出發請求。<see langword="false"/>＝呼叫本身失敗。

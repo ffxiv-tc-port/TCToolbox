@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Ipc.Exceptions;
 
 namespace TCToolbox.Core;
@@ -15,6 +16,40 @@ internal static class IpcFailure
     /// 一起吞掉。提供端擲出的東西一律被 CallGate 的 <c>DynamicInvoke</c> 包成 <see cref="TargetInvocationException"/>。
     /// </remarks>
     public static bool Is(Exception ex) => ex is IpcError or TargetInvocationException or InvalidCastException;
+
+    /// <summary>呼叫無參數的 IPC 函式。任何例外都吞掉並交給 <see cref="Report"/>，<paramref name="value"/> 留在 <see langword="default"/>、回 <see langword="false"/>。</summary>
+    public static bool TryInvoke<TRet>(Lazy<ICallGateSubscriber<TRet>> gate, string source, string endpoint, out TRet value)
+    {
+        value = default!;
+
+        try
+        {
+            value = gate.Value.InvokeFunc();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Report(source, endpoint, ex);
+            return false;
+        }
+    }
+
+    /// <summary>同 <see cref="TryInvoke{TRet}"/>，給一個參數的 IPC 函式。</summary>
+    public static bool TryInvoke<T1, TRet>(Lazy<ICallGateSubscriber<T1, TRet>> gate, T1 arg, string source, string endpoint, out TRet value)
+    {
+        value = default!;
+
+        try
+        {
+            value = gate.Value.InvokeFunc(arg);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Report(source, endpoint, ex);
+            return false;
+        }
+    }
 
     /// <summary>對方沒裝／還沒註冊（<see cref="IpcError"/>）是正常狀態，不記；其餘同 <see cref="LogUnexpected"/>。</summary>
     public static void Report(string source, string endpoint, Exception ex)

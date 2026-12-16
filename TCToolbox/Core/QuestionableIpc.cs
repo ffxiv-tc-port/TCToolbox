@@ -50,21 +50,8 @@ internal static class QuestionableIpc
 
     /// <summary>Questionable 在不在，以及它正不正在跑。</summary>
     /// <returns><see langword="false"/>＝沒裝或還沒註冊 IPC（<paramref name="running"/> 為 false）。</returns>
-    public static bool TryIsRunning(out bool running)
-    {
-        running = false;
-
-        try
-        {
-            running = IsRunningGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(QuestionableIpc), "Questionable.IsRunning", ex);
-            return false;
-        }
-    }
+    public static bool TryIsRunning(out bool running) =>
+        IpcFailure.TryInvoke(IsRunningGate, nameof(QuestionableIpc), "Questionable.IsRunning", out running);
 
     /// <summary>
     /// 取目前這一步。<b>只能在框架執行緒上呼叫</b>。

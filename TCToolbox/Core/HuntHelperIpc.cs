@@ -67,21 +67,8 @@ internal static class HuntHelperIpc
         new(() => Svc.PluginInterface.GetIpcSubscriber<object, bool>("HH.channel.MarkSeen"));
 
     /// <summary>Hunt Helper 在不在（順便拿版本）。回 <see langword="false"/>＝沒裝或還沒註冊 IPC。</summary>
-    public static bool TryGetVersion(out uint version)
-    {
-        version = 0;
-
-        try
-        {
-            version = GetVersionGate.Value.InvokeFunc();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            IpcFailure.Report(nameof(HuntHelperIpc), "HH.GetVersion", ex);
-            return false;
-        }
-    }
+    public static bool TryGetVersion(out uint version) =>
+        IpcFailure.TryInvoke(GetVersionGate, nameof(HuntHelperIpc), "HH.GetVersion", out version);
 
     /// <summary>
     /// 取目前的狩獵列車清單。<b>只能在框架執行緒上呼叫</b>。
