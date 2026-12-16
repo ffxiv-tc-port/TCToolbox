@@ -18,4 +18,13 @@ internal static unsafe class GameEnemyCheck
     internal static bool IsEnemy(IBattleNpc npc) =>
         Available &&
         ActionManager.ClassifyTarget((CSCharacter*)npc.Address) == ActionManager.TargetCategory.Enemy;
+
+    /// <summary>同 <see cref="IsEnemy"/> 但交出遊戲給的類別，給診斷用；函式解不到＝false。</summary>
+    internal static bool TryClassify(IBattleNpc npc, out ActionManager.TargetCategory category)
+    {
+        category = default;
+        if (!Available) return false;
+        category = ActionManager.ClassifyTarget((CSCharacter*)npc.Address);
+        return true;
+    }
 }

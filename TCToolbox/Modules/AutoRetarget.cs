@@ -100,6 +100,9 @@ public sealed class AutoRetarget : TcModule
 
     private readonly BmrForbiddenTargetGate forbiddenGate = new();
 
+    private readonly RetargetStallTracker stallTracker = new();
+    private readonly LogTally stallTally = new(3_600_000);
+
     // 只記錄、不影響選擇：副本裡自動選中「還沒進戰鬥」的敵人時記一行，每個目標每次進區最多一次，另每小時彙總。
     private readonly HashSet<uint> idleTargetsLogged = [];
     private uint idleLogTerritory;
@@ -162,6 +165,7 @@ public sealed class AutoRetarget : TcModule
             forlornDisplayName = $"{forlorn}／{maiden}";
 
         settleGate.Reset();
+        stallTracker.Reset();
         if (!CanClassify)
             Svc.Log.Information("[AutoRetarget] 找不到遊戲的敵我判斷函式（ActionManager.ClassifyTarget）：PvP 以外不自動選中目標");
 
@@ -188,23 +192,34 @@ public sealed class AutoRetarget : TcModule
         var settled = settleGate.Observe(IsBusy(), Environment.TickCount64);
         if (!Throttle.Pass("AutoRetarget-Poll", Math.Max(100, Config.PollIntervalMs))) return;
 
-        if (dutyPickTally.TryFlush(Environment.TickCount64, out var tallyLine))
+        var now = Environment.TickCount64;
+        if (dutyPickTally.TryFlush(now, out var tallyLine))
             Svc.Log.Information($"[AutoRetarget] 副本中自動選中目標（每小時彙總，只記錄）：{tallyLine}");
+        if (stallTally.TryFlush(now, out var stallLine))
+            Svc.Log.Information($"[AutoRetarget] 戰鬥中沒有目標滿 1 秒、未逐筆記錄的空窗（每小時彙總，只記錄）：{stallLine}");
 
+        var forbidden = default(BmrForbiddenTargetGate.Snapshot);
+        var forbiddenRead = false;
+        var gate = Tick(settled, ref forbidden, ref forbiddenRead);
+        ObserveStall(now, gate, forbidden, forbiddenRead);
+    }
+
+    /// <returns>這一拍停在哪裡；每個 return 各對應一個 <see cref="RetargetGate"/>，新增早退要一起加。</returns>
+    private RetargetGate Tick(bool settled, ref BmrForbiddenTargetGate.Snapshot forbidden, ref bool forbiddenRead)
+    {
         var localPlayer = Svc.Objects.LocalPlayer;
-        if (localPlayer == null || localPlayer.IsDead) return;
+        if (localPlayer == null) return RetargetGate.NoPlayer;
+        if (localPlayer.IsDead) return RetargetGate.SelfDead;
 
         // 迷失者分支也在這一關之後：任何選目標都要等忙碌旗標熄滅滿 1 秒。
-        if (!settled) return;
+        if (!settled) return RetargetGate.NotSettled;
 
         var inCombat = Svc.Condition[ConditionFlag.InCombat];
         yieldGate.NoteCombat(inCombat);
         forbiddenGate.NoteCombat(inCombat);
-        if (Config.OnlyInCombat && !inCombat) return;
+        if (Config.OnlyInCombat && !inCombat) return RetargetGate.OnlyInCombat;
 
         var current = Svc.Targets.Target;
-        var forbidden = default(BmrForbiddenTargetGate.Snapshot);
-        var forbiddenRead = false;
 
         // 迷失者優先：即使已經有目標也搶過去
         if (Config.PrioritizeForlorn)
@@ -217,29 +232,148 @@ public sealed class AutoRetarget : TcModule
                     Svc.Targets.Target = forlorn;
                     NoteDutyPick(forlorn, localPlayer.Position, inCombat);
                     NotePvpPick(forlorn, localPlayer.Position, current == null ? "原本沒有目標" : "迷失者優先搶過去");
+                    return RetargetGate.ForlornPicked;
                 }
 
-                return;
+                return RetargetGate.ForlornHeld;
             }
         }
 
-        if (current != null && current.IsTargetable) return;
+        if (current != null && current.IsTargetable) return RetargetGate.TargetHeld;
 
         // 冒險者小隊小怪路段 AutoDuty 要先下號令讓坦克接手再選目標；搶先選＝玩家先出手被圍。
         if (yieldGate.ShouldYield(Environment.TickCount64, QueryAutoDutyOwned, out var yieldLog))
         {
             if (yieldLog != null) Svc.Log.Information($"[AutoRetarget] {yieldLog}");
-            return;
+            return RetargetGate.AutoDutyYield;
         }
         if (yieldLog != null) Svc.Log.Information($"[AutoRetarget] {yieldLog}（{lastQueryError ?? "?"}）");
 
         var next = FindNearest(localPlayer.Position, onlyForlorn: false, ref forbidden, ref forbiddenRead);
-        if (next != null)
+        if (next == null) return RetargetGate.NoCandidate;
+
+        Svc.Targets.Target = next;
+        NoteDutyPick(next, localPlayer.Position, inCombat);
+        NotePvpPick(next, localPlayer.Position, current == null ? "原本沒有目標" : "原本的目標不能選中");
+        return RetargetGate.Picked;
+    }
+
+    /// <summary>倒地或 0 HP 的戰鬥角色不算活的目標；<paramref name="target"/> 只在本幀用。</summary>
+    private static bool IsLiveTarget(IGameObject? target) =>
+        target != null && target.IsTargetable &&
+        !(target is IBattleChara chara && (chara.IsDead || chara.CurrentHp == 0));
+
+    /// <summary>診斷：戰鬥中沒有活的目標卻一直沒選中時記原因。只記錄，不改選擇；平常的拍不配置、不枚舉物件表。</summary>
+    private void ObserveStall(long now, RetargetGate gate, BmrForbiddenTargetGate.Snapshot forbidden, bool forbiddenRead)
+    {
+        var noLiveTarget = false;
+        if (gate is not (RetargetGate.NoPlayer or RetargetGate.SelfDead) && !RetargetStallTracker.IsPick(gate) &&
+            Svc.Condition[ConditionFlag.InCombat])
         {
-            Svc.Targets.Target = next;
-            NoteDutyPick(next, localPlayer.Position, inCombat);
-            NotePvpPick(next, localPlayer.Position, current == null ? "原本沒有目標" : "原本的目標不能選中");
+            var target = Svc.Targets.Target;
+            noLiveTarget = !IsLiveTarget(target);
+            if (noLiveTarget && gate == RetargetGate.TargetHeld) gate = RetargetGate.DeadTargetHeld;
         }
+
+        var step = stallTracker.Observe(now, (uint)Svc.ClientState.TerritoryType, noLiveTarget, gate);
+        switch (step)
+        {
+            case RetargetStallTracker.Step.WantStart:
+                LogStallStart(now, gate, forbidden, forbiddenRead);
+                break;
+            case RetargetStallTracker.Step.End:
+                Svc.Log.Information(
+                    $"[AutoRetarget] 上述空窗結束：共 {stallTracker.LastGapMs / 1000.0:F1} 秒；各拍停在 {stallTracker.DescribeTicks()}");
+                break;
+            case RetargetStallTracker.Step.EndNothingNearby:
+                stallTally.Add("水平範圍內沒有敵人", now);
+                break;
+            case RetargetStallTracker.Step.EndOverCap:
+                stallTally.Add("本區已記滿、未逐筆記", now);
+                break;
+        }
+    }
+
+    private void LogStallStart(long now, RetargetGate gate, BmrForbiddenTargetGate.Snapshot forbidden, bool forbiddenRead)
+    {
+        var localPlayer = Svc.Objects.LocalPlayer;
+        if (localPlayer == null)
+        {
+            stallTracker.Defer(now);
+            return;
+        }
+
+        var origin = localPlayer.Position;
+        var max = Config.MaxDistance;
+        var maxSq = max * max;
+        var isPvp = Svc.ClientState.IsPvP;
+        var tally = default(RetargetCandidateTally);
+        IBattleNpc? nearest = null;
+        var nearestFacts = default(RetargetCandidateFacts);
+        var nearestHoriz = float.MaxValue;
+        var nearestCategory = "?";
+
+        foreach (var obj in Svc.Objects)
+        {
+            if (obj.ObjectKind != ObjectKind.BattleNpc || obj is not IBattleNpc npc) continue;
+            if (npc.BattleNpcKind != BattleNpcSubKind.Enemy) continue;
+            if (npc.IsDead || npc.CurrentHp == 0) continue;
+            var dx = npc.Position.X - origin.X;
+            var dz = npc.Position.Z - origin.Z;
+            var horizSq = dx * dx + dz * dz;
+            if (horizSq > maxSq) continue;
+
+            var targetable = npc.IsTargetable;
+            bool? gameEnemy = null;
+            var category = "?";
+            // 只問可選取的：與選擇路徑一樣，不對不可選取的物件呼叫遊戲函式。
+            if (targetable && GameEnemyCheck.TryClassify(npc, out var cat))
+            {
+                gameEnemy = cat == FFXIVClientStructs.FFXIV.Client.Game.ActionManager.TargetCategory.Enemy;
+                category = cat.ToString();
+            }
+            bool? isForbidden = forbiddenRead ? forbidden.IsForbidden(npc.EntityId, out _) : null;
+            var facts = new RetargetCandidateFacts(
+                targetable,
+                Vector3.DistanceSquared(origin, npc.Position) <= maxSq,
+                npc.StatusFlags.HasFlag(StatusFlags.Hostile),
+                npc.NameId is ForlornMaidenNameId or ForlornNameId,
+                gameEnemy,
+                isForbidden);
+            tally.Add(facts, isPvp);
+
+            if (horizSq < nearestHoriz)
+            {
+                nearestHoriz = horizSq;
+                nearest = npc;
+                nearestFacts = facts;
+                nearestCategory = category;
+            }
+        }
+
+        if (tally.Total == 0)
+        {
+            stallTracker.Defer(now);
+            return;
+        }
+
+        stallTracker.MarkLogged();
+        var gateDetail = gate switch
+        {
+            RetargetGate.NotSettled => IsBusy() ? "（旗標此刻亮著）" : "（旗標已熄滅、未滿 1 秒）",
+            RetargetGate.DeadTargetHeld when Svc.Targets.Target is IBattleChara t =>
+                $"（目標 {t.Name.TextValue}，倒地 {t.IsDead}、HP {t.CurrentHp}）",
+            _ => string.Empty,
+        };
+        var classify = GameEnemyCheck.Available ? $"遊戲判為敵人 {tally.GameEnemy}/{tally.Asked}" : "遊戲判敵人函式解不到（?）";
+        var bmr = forbiddenRead ? $"BMR 不要打 {tally.Forbidden}" : "BMR 不要打清單這拍沒讀（前面的條件已全部排除）";
+        Svc.Log.Information(
+            $"[AutoRetarget] 戰鬥中沒有目標已 {stallTracker.LastGapMs / 1000.0:F1} 秒仍未自動選中（只記錄）：" +
+            $"這拍停在「{RetargetStallTracker.Label(gate)}」{gateDetail}；" +
+            $"水平 {max:F0} 米內活著的敵方戰鬥 NPC {tally.Total} 隻：不可選取 {tally.Untargetable}、" +
+            $"含高低差超出 {max:F0} 米 {tally.OutOfRange3D}、Hostile 旗標沒亮 {tally.NotHostile}、{classify}、{bmr}、" +
+            $"全部條件通過 {tally.Passing}；最近一隻 {nearest?.Name.TextValue}（{MathF.Sqrt(nearestHoriz):F1} 米，" +
+            $"可選取 {nearestFacts.Targetable}、Hostile {nearestFacts.Hostile}、遊戲類別 {nearestCategory}）");
     }
 
     /// <summary>診斷：PvP 區域裡本模組選中了什麼。只記錄，不改選擇。<paramref name="target"/> 只在本幀用。</summary>
