@@ -411,76 +411,14 @@ public sealed class CustomDeliveriesOverview : TcModule
                 "取消這格的話會全部畫出來，交不了的在提示文字裡會註明。");
         }
 
-        if (!IsEnabled && Throttle.Pass($"TCToolbox.{InternalName}.MappyUiProbe", 2_000))
-            mappy.Status = MappyMarkerIpc.TryGetVersion(out _) ? MappyBridge.State.Unknown : MappyBridge.State.Missing;
+        mappy.DrawConfigStatus(IsEnabled, $"TCToolbox.{InternalName}.MappyUiProbe", "老主顧");
 
-        switch (mappy.Status)
+        GameIcons.DrawIconIdSetting("地圖圖示編號", Config.MappyIconId, DefaultMappyIconId, value =>
         {
-            case MappyBridge.State.Missing:
-                ImGui.TextDisabled("Mappy 未載入——標記沒有地方可以放。");
-                break;
-
-            case MappyBridge.State.VersionTooOld:
-                ImGui.TextDisabled("Mappy 回報的 IPC 版本過舊，同步已停下來。");
-                break;
-
-            case MappyBridge.State.Ok:
-                ImGui.TextDisabled($"目前放上 {mappy.LastPlaced} 個老主顧。");
-                if (ImGui.IsItemHovered())
-                {
-                    TcUi.Tooltip(
-                        $"座標換算不出來：{mappy.LastSkippedNoCoords} 個\n" +
-                        $"被 Mappy 拒絕：{mappy.LastRejected} 個\n" +
-                        $"標記來源：{MarkerSource}（可在 Mappy 的設定裡單獨關掉）");
-                }
-
-                break;
-
-            default:
-                ImGui.TextDisabled(IsEnabled ? "尚未完成第一次同步。" : "Mappy 在，啟用模組後開始同步。");
-                break;
-        }
-
-        DrawMappyIconSetting();
-    }
-
-    /// <summary>
-    /// 圖示編號設定。
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ 做成可設定的理由：圖示的<b>存在</b>可以離線驗證，<b>長什麼樣子</b>不行。
-    /// </remarks>
-    private void DrawMappyIconSetting()
-    {
-        var current = Config.MappyIconId is 0 ? DefaultMappyIconId : Config.MappyIconId;
-
-        GameIcons.DrawIconPreview(current);
-
-        ImGui.SetNextItemWidth(UiScale.Px(120f));
-        var value = (int)current;
-        if (ImGui.InputInt("地圖圖示編號", ref value))
-        {
-            // 🔴 清空／輸入 0 一律寫回哨兵 0（理由同 AetherCurrentTracker：寫具體常數＝烙死編號）。
-            Config.MappyIconId = value <= 0 ? 0u : (uint)value;
+            Config.MappyIconId = value;
             Plugin.Instance.Config.Save();
             mappy.LastSignature = string.Empty;
-        }
-
-        ImGui.SameLine();
-        if (ImGui.SmallButton($"預設（目前 {DefaultMappyIconId}）"))
-        {
-            Config.MappyIconId = 0;
-            Plugin.Instance.Config.Save();
-            mappy.LastSignature = string.Empty;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            TcUi.Tooltip(
-                $"寫回「跟隨內建預設值」（目前是 {DefaultMappyIconId}"
-                + "＝遊戲 MapSymbol 表裡「老主顧交易」那一列的圖示）。\n"
-                + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");
-        }
+        }, "＝遊戲 MapSymbol 表裡「老主顧交易」那一列的圖示");
     }
 
     private void DrawWindow()

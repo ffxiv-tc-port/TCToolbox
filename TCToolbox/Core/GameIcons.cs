@@ -131,11 +131,12 @@ public static class GameIcons
     /// <param name="current">目前的設定值（<b>哨兵 0＝跟隨內建預設值</b>）。</param>
     /// <param name="defaultValue">內建預設值。</param>
     /// <param name="apply">寫回設定（傳 0 代表「跟隨內建預設值」）。</param>
+    /// <param name="defaultNote">「預設」鈕說明裡接在預設編號後面、括號內的補充（例：「＝某某圖示」）。</param>
     /// <remarks>
     /// 🔴 <b>清空／輸入 0 一律寫回哨兵 0，不要寫具體常數。</b>寫具體常數等於把編號烙死：
     /// 日後修正內建預設值時，對<b>所有既有使用者靜默無效</b>，哨兵機制形同虛設。
     /// </remarks>
-    public static void DrawIconIdSetting(string label, uint current, uint defaultValue, Action<uint> apply)
+    public static void DrawIconIdSetting(string label, uint current, uint defaultValue, Action<uint> apply, string defaultNote = "")
     {
         using var id = ImRaii.PushId(label);
 
@@ -155,7 +156,7 @@ public static class GameIcons
         if (ImGui.IsItemHovered())
         {
             TcUi.Tooltip(
-                $"寫回「跟隨內建預設值」（目前是 {defaultValue}）。" + Environment.NewLine
+                $"寫回「跟隨內建預設值」（目前是 {defaultValue}{defaultNote}）。" + Environment.NewLine
                 + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");
         }
     }

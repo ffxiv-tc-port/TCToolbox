@@ -1106,79 +1106,13 @@ public sealed unsafe class AetherCurrentTracker : TcModule
 
         using var indent = ImRaii.PushIndent();
 
-        if (!IsEnabled && Throttle.Pass($"TCToolbox.{InternalName}.MappyUiProbe", 2_000))
-            mappy.Status = MappyMarkerIpc.TryGetVersion(out _) ? MappyBridge.State.Unknown : MappyBridge.State.Missing;
+        mappy.DrawConfigStatus(IsEnabled, $"TCToolbox.{InternalName}.MappyUiProbe", "未共鳴的風脈泉");
 
-        switch (mappy.Status)
+        GameIcons.DrawIconIdSetting("地圖圖示編號", Config.MappyIconId, DefaultMappyIconId, value =>
         {
-            case MappyBridge.State.Missing:
-                ImGui.TextDisabled("Mappy 未載入——標記沒有地方可以放。");
-                break;
-
-            case MappyBridge.State.VersionTooOld:
-                ImGui.TextDisabled("Mappy 回報的 IPC 版本過舊，同步已停下來。");
-                break;
-
-            case MappyBridge.State.Ok:
-                ImGui.TextDisabled($"目前放上 {mappy.LastPlaced} 個未共鳴的風脈泉。");
-                if (ImGui.IsItemHovered())
-                {
-                    TcUi.Tooltip(
-                        $"座標換算不出來：{mappy.LastSkippedNoCoords} 個\n" +
-                        $"被 Mappy 拒絕：{mappy.LastRejected} 個\n" +
-                        $"標記來源：{MarkerSource}（可在 Mappy 的設定裡單獨關掉）");
-                }
-
-                break;
-
-            default:
-                ImGui.TextDisabled(IsEnabled ? "尚未完成第一次同步。" : "Mappy 在，啟用模組後開始同步。");
-                break;
-        }
-
-        DrawMappyIconSetting();
-    }
-
-    /// <summary>
-    /// 圖示編號設定。
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ 做成可設定的理由與 <see cref="HuntTrainOnMappy"/> 相同：圖示的<b>存在</b>可以離線驗證，
-    /// <b>長什麼樣子</b>不行。所以把它畫出來讓使用者自己看，不對就自己換。
-    /// </remarks>
-    private void DrawMappyIconSetting()
-    {
-        var current = Config.MappyIconId is 0 ? DefaultMappyIconId : Config.MappyIconId;
-
-        GameIcons.DrawIconPreview(current);
-
-        ImGui.SetNextItemWidth(UiScale.Px(120f));
-
-        // 輸入框顯示的是「實際會用的編號」（哨兵 0 時顯示內建預設值），不要讓使用者看到一個 0。
-        var value = (int)current;
-        if (ImGui.InputInt("地圖圖示編號", ref value))
-        {
-            // 🔴 清空／輸入 0 一律寫回哨兵 0，不要寫具體常數：寫具體常數＝把編號烙死，
-            //    日後修正 DefaultMappyIconId 對這個人靜默無效。
-            Config.MappyIconId = value <= 0 ? 0u : (uint)value;
+            Config.MappyIconId = value;
             Plugin.Instance.Config.Save();
             mappy.LastSignature = string.Empty;
-        }
-
-        ImGui.SameLine();
-        if (ImGui.SmallButton($"預設（目前 {DefaultMappyIconId}）"))
-        {
-            Config.MappyIconId = 0;
-            Plugin.Instance.Config.Save();
-            mappy.LastSignature = string.Empty;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            TcUi.Tooltip(
-                $"寫回「跟隨內建預設值」（目前是 {DefaultMappyIconId}"
-                + "＝Mappy 畫「已經在視野內的風脈泉」時用的同一顆圖示）。\n"
-                + "跟隨的意思是：日後內建預設值若有修正，你會自動吃到。");
-        }
+        }, "＝Mappy 畫「已經在視野內的風脈泉」時用的同一顆圖示");
     }
 }

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Dalamud.Bindings.ImGui;
+using TcUiKit;
 
 namespace TCToolbox.Core;
 
@@ -34,7 +36,14 @@ internal sealed class MappyBridge
 
     private readonly MappyMarkerPublisher publisher;
 
-    public MappyBridge(string source) => publisher = new MappyMarkerPublisher(source);
+    /// <summary>標記來源（Mappy 端可依此單獨關掉）。</summary>
+    private readonly string source;
+
+    public MappyBridge(string source)
+    {
+        this.source = source;
+        publisher = new MappyMarkerPublisher(source);
+    }
 
     /// <summary>重複使用的緩衝區，免得每次同步都配一個新的 List。</summary>
     public readonly List<MappyMarkerPublisher.Marker> Pending = [];
@@ -164,5 +173,41 @@ internal sealed class MappyBridge
         hasMarkers = publisher.Placed > 0;
         Status = State.Ok;
         return true;
+    }
+
+    /// <summary>設定畫面上的 Mappy 狀態列。</summary>
+    /// <param name="moduleEnabled">模組沒啟用時同步沒在跑、<see cref="Status"/> 是死的，這裡節流地自己探一次。</param>
+    /// <param name="placedNoun">「目前放上 N 個＿＿」的名詞。</param>
+    public void DrawConfigStatus(bool moduleEnabled, string probeThrottleKey, string placedNoun)
+    {
+        if (!moduleEnabled && Throttle.Pass(probeThrottleKey, 2_000))
+            Status = MappyMarkerIpc.TryGetVersion(out _) ? State.Unknown : State.Missing;
+
+        switch (Status)
+        {
+            case State.Missing:
+                ImGui.TextDisabled("Mappy 未載入——標記沒有地方可以放。");
+                break;
+
+            case State.VersionTooOld:
+                ImGui.TextDisabled("Mappy 回報的 IPC 版本過舊，同步已停下來。");
+                break;
+
+            case State.Ok:
+                ImGui.TextDisabled($"目前放上 {LastPlaced} 個{placedNoun}。");
+                if (ImGui.IsItemHovered())
+                {
+                    TcUi.Tooltip(
+                        $"座標換算不出來：{LastSkippedNoCoords} 個\n" +
+                        $"被 Mappy 拒絕：{LastRejected} 個\n" +
+                        $"標記來源：{source}（可在 Mappy 的設定裡單獨關掉）");
+                }
+
+                break;
+
+            default:
+                ImGui.TextDisabled(moduleEnabled ? "尚未完成第一次同步。" : "Mappy 在，啟用模組後開始同步。");
+                break;
+        }
     }
 }
