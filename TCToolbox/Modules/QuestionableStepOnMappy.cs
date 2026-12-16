@@ -456,26 +456,8 @@ public sealed class QuestionableStepOnMappy : TcModule
     private static readonly Dictionary<uint, string> ZoneNameCache = [];
 
     /// <summary>區域名稱；查不到回空字串（<b>不回一個看起來正常的假名字</b>）。</summary>
-    private static string ZoneName(uint territoryId)
-    {
-        if (territoryId == 0) return string.Empty;
-        if (ZoneNameCache.TryGetValue(territoryId, out var cached)) return cached;
-
-        var name = string.Empty;
-        try
-        {
-            name = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()
-                      .GetRowOrDefault(territoryId)?.PlaceName.ValueNullable?.Name.ExtractText()
-                   ?? string.Empty;
-        }
-        catch (Exception ex)
-        {
-            Svc.Log.Warning(ex, $"[{nameof(QuestionableStepOnMappy)}] 查 territory {territoryId} 的名稱失敗");
-        }
-
-        ZoneNameCache[territoryId] = name;
-        return name;
-    }
+    private static string ZoneName(uint territoryId) =>
+        TerritoryNames.GetCached(ZoneNameCache, territoryId, nameof(QuestionableStepOnMappy));
 
     /// <summary>
     /// 把 Questionable 的 <c>EInteractionType</c> 英文列舉名翻成中文。

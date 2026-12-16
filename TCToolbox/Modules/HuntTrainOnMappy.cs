@@ -851,25 +851,6 @@ public sealed class HuntTrainOnMappy : TcModule
     /// <remarks>📌 每幀每列都會問一次，所以查到的結果快取起來。</remarks>
     private static readonly Dictionary<uint, string> ZoneNameCache = [];
 
-    private static string ZoneName(uint territoryId)
-    {
-        if (territoryId == 0) return string.Empty;
-        if (ZoneNameCache.TryGetValue(territoryId, out var cached)) return cached;
-
-        var name = string.Empty;
-        try
-        {
-            name = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()
-                      .GetRowOrDefault(territoryId)?.PlaceName.ValueNullable?.Name.ExtractText()
-                   ?? string.Empty;
-        }
-        catch (Exception ex)
-        {
-            // 🔴 這支在 ImGui 的 Draw 路徑上，擲例外的代價是整個模組的設定區被錯誤面板取代。
-            Svc.Log.Warning(ex, $"[HuntTrainOnMappy] 查 territory {territoryId} 的名稱失敗");
-        }
-
-        ZoneNameCache[territoryId] = name;
-        return name;
-    }
+    private static string ZoneName(uint territoryId) =>
+        TerritoryNames.GetCached(ZoneNameCache, territoryId, nameof(HuntTrainOnMappy));
 }
