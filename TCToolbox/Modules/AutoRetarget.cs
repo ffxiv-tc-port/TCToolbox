@@ -148,8 +148,11 @@ public sealed class AutoRetarget : TcModule
 
     private BmrForbiddenTargetGate.Snapshot ReadForbidden()
     {
-        if (!Config.SkipBmrForbidden)
-            return default;
+        return Config.SkipBmrForbidden ? ReadForbiddenNow() : default;
+    }
+
+    private BmrForbiddenTargetGate.Snapshot ReadForbiddenNow()
+    {
         var snapshot = forbiddenGate.Read(Environment.TickCount64, FetchBmrForbidden, out var log);
         if (log != null) Svc.Log.Information($"[AutoRetarget] {log}");
         return snapshot;
@@ -239,7 +242,10 @@ public sealed class AutoRetarget : TcModule
             }
         }
 
-        if (current != null && current.IsTargetable) return RetargetGate.TargetHeld;
+        if (current != null && current.IsTargetable)
+            return TrySwapOffForbidden(current, localPlayer.Position, inCombat, ref forbidden, ref forbiddenRead)
+                ? RetargetGate.ForbiddenSwapped
+                : RetargetGate.TargetHeld;
 
         // 冒險者小隊小怪路段 AutoDuty 要先下號令讓坦克接手再選目標；搶先選＝玩家先出手被圍。
         if (yieldGate.ShouldYield(Environment.TickCount64, QueryAutoDutyOwned, out var yieldLog))
@@ -256,6 +262,50 @@ public sealed class AutoRetarget : TcModule
         NoteDutyPick(next, localPlayer.Position, inCombat);
         NotePvpPick(next, localPlayer.Position, current == null ? "原本沒有目標" : "原本的目標不能選中");
         return RetargetGate.Picked;
+    }
+
+    private const long SwapLogIntervalMs = 10_000;
+    private long lastSwapLogMs = ElapsedGate.Never;
+    private int swapsSinceLog;
+
+    /// <summary>
+    /// 目前目標被 BMR 標成不要打（≤ -4）時改選範圍內最近的其他敵人。讀不到清單、AutoDuty 讓位中、
+    /// 或沒有別的敵人可換＝維持原目標。<paramref name="current"/> 只在本幀用。
+    /// </summary>
+    private bool TrySwapOffForbidden(IGameObject current, Vector3 origin, bool inCombat,
+        ref BmrForbiddenTargetGate.Snapshot forbidden, ref bool forbiddenRead)
+    {
+        if (!Config.SwapOffBmrForbidden || !inCombat || current is not IBattleNpc held) return false;
+
+        forbidden = ReadForbiddenNow();
+        forbiddenRead = true;
+        if (!forbidden.IsForbidden(held.EntityId, out var priority)) return false;
+        // 讓位時只看，不記「讓開」的 log：那行屬於沒有目標的路徑。
+        if (yieldGate.ShouldYield(Environment.TickCount64, QueryAutoDutyOwned, out _)) return false;
+
+        var next = FindNearest(origin, onlyForlorn: false, ref forbidden, ref forbiddenRead);
+        var now = Environment.TickCount64;
+        if (next != null)
+        {
+            Svc.Targets.Target = next;
+            swapsSinceLog++;
+        }
+
+        if (!ElapsedGate.Due(now, lastSwapLogMs, SwapLogIntervalMs)) return next != null;
+        lastSwapLogMs = now;
+        var heldDesc = $"{held.Name.TextValue}（{held.EntityId:X8}，優先度 {priority}）";
+        if (next == null)
+        {
+            Svc.Log.Information($"[AutoRetarget] 目前目標 {heldDesc} 被 Bossmod Reborn 標成不要打，但範圍內沒有別的敵人可換：維持原目標");
+        }
+        else
+        {
+            Svc.Log.Information(
+                $"[AutoRetarget] 目前目標 {heldDesc} 被 Bossmod Reborn 標成不要打：改選 {next.Name.TextValue}" +
+                $"（{Vector3.Distance(origin, next.Position):F1} 米；含這次距上一行共換了 {swapsSinceLog} 次）");
+            swapsSinceLog = 0;
+        }
+        return next != null;
     }
 
     /// <summary>倒地或 0 HP 的戰鬥角色不算活的目標；<paramref name="target"/> 只在本幀用。</summary>
@@ -524,7 +574,15 @@ public sealed class AutoRetarget : TcModule
         }
         if (ImGui.IsItemHovered())
             TcUi.Tooltip("只跳過 BMR 標成「打了可能滅團」（優先度 -4 以下）的敵人；還沒跟隊伍開打的怪照選。\nBMR 沒載入或版本太舊時照舊選最近的敵人。");
-        if (Config.SkipBmrForbidden && forbiddenGate.LastFailure is { } failure)
+        var swapForbidden = Config.SwapOffBmrForbidden;
+        if (ImGui.Checkbox("目前目標被 Bossmod Reborn 標成「不要打」時改選別的敵人", ref swapForbidden))
+        {
+            Config.SwapOffBmrForbidden = swapForbidden;
+            Plugin.Instance.Config.Save();
+        }
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip("戰鬥中已選著的敵人被 BMR 標成「打了可能滅團」（優先度 -4 以下）時，改選範圍內最近的其他敵人（手動選的目標也會換）。\n範圍內沒有別的敵人、BMR 沒載入或讀不到清單時維持原目標。");
+        if ((Config.SkipBmrForbidden || Config.SwapOffBmrForbidden) && forbiddenGate.LastFailure is { } failure)
         {
             ImGui.SameLine();
             if (TcUi.Status(TcTone.Unknown, "? 目前讀不到，不過濾"))

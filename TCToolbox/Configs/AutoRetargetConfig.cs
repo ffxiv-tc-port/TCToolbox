@@ -16,4 +16,7 @@ public sealed class AutoRetargetConfig
 
     /// <summary>跳過 Bossmod Reborn 標成「不要打」（優先度 ≤ -4）的敵人；BMR 不在＝照舊不過濾。</summary>
     public bool SkipBmrForbidden = true;
+
+    /// <summary>戰鬥中目前目標被 BMR 標成「不要打」時改選其他敵人（含手動選的）；讀不到清單或沒有別的敵人＝不換。</summary>
+    public bool SwapOffBmrForbidden;
 }
