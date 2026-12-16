@@ -133,6 +133,22 @@ internal static class ExternalNav
         }
     }
 
+    /// <summary>該乙太之光是否已解鎖（在玩家的傳送清單裡），順便回傳其 SubIndex。</summary>
+    public static bool IsAetheryteUnlocked(uint aetheryteId, out byte subIndex)
+    {
+        foreach (var entry in Svc.AetheryteList)
+        {
+            if (entry.AetheryteId == aetheryteId)
+            {
+                subIndex = entry.SubIndex;
+                return true;
+            }
+        }
+
+        subIndex = 0;
+        return false;
+    }
+
     /// <summary>
     /// vnavmesh 這個外掛在不在（<b>與導航網格就緒與否無關</b>）。
     /// </summary>

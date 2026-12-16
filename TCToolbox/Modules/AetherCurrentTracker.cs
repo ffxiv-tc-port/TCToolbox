@@ -830,7 +830,7 @@ public sealed unsafe class AetherCurrentTracker : TcModule
         var any = false;
         foreach (var (id, name) in candidates)
         {
-            if (!IsAetheryteUnlocked(id, out var subIndex)) continue;
+            if (!ExternalNav.IsAetheryteUnlocked(id, out var subIndex)) continue;
 
             any = true;
             var label = vnavReady
@@ -922,21 +922,6 @@ public sealed unsafe class AetherCurrentTracker : TcModule
 
         agent->SetFlagMapMarker(point.Territory, point.Map, point.Position);
         agent->OpenMap(point.Map, point.Territory, $"風脈泉 #{point.IndexInZone}");
-    }
-
-    private static bool IsAetheryteUnlocked(uint aetheryteId, out byte subIndex)
-    {
-        foreach (var entry in Svc.AetheryteList)
-        {
-            if (entry.AetheryteId == aetheryteId)
-            {
-                subIndex = entry.SubIndex;
-                return true;
-            }
-        }
-
-        subIndex = 0;
-        return false;
     }
 
     /// <summary>

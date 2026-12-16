@@ -590,7 +590,7 @@ public sealed class CustomDeliveriesOverview : TcModule
             label = "導航過去（該區找不到可傳送的乙太之光）";
             enabled = false;
         }
-        else if (!IsAetheryteUnlocked(loc.AetheryteId, out _))
+        else if (!ExternalNav.IsAetheryteUnlocked(loc.AetheryteId, out _))
         {
             label = "導航過去（尚未解鎖該區乙太之光）";
             enabled = false;
@@ -634,7 +634,7 @@ public sealed class CustomDeliveriesOverview : TcModule
             return;
         }
 
-        if (!IsAetheryteUnlocked(loc.AetheryteId, out var subIndex))
+        if (!ExternalNav.IsAetheryteUnlocked(loc.AetheryteId, out var subIndex))
         {
             Svc.Chat.Print("[TC Toolbox] 尚未解鎖該區的乙太之光，無法傳送。");
             return;
@@ -716,21 +716,5 @@ public sealed class CustomDeliveriesOverview : TcModule
 
         var current = Svc.Objects.LocalPlayer?.Position;
         return current is { } pos && Vector3.Distance(pos, navStartPos) > ManualMoveCancelDistance;
-    }
-
-    /// <summary>該乙太之光是否已解鎖（在玩家的傳送清單裡），順便回傳其 SubIndex。</summary>
-    private static bool IsAetheryteUnlocked(uint aetheryteId, out byte subIndex)
-    {
-        foreach (var entry in Svc.AetheryteList)
-        {
-            if (entry.AetheryteId == aetheryteId)
-            {
-                subIndex = entry.SubIndex;
-                return true;
-            }
-        }
-
-        subIndex = 0;
-        return false;
     }
 }
