@@ -727,8 +727,23 @@ public sealed class MainWindow : Window
     private const string ConfigTagTooltip = "這個模組有設定，點一下展開／收起。";
 
     /// <summary>列尾的「［設定］」小標籤（樣式同 <see cref="DrawTabTag"/>）；回傳這一幀有沒有被點。只切換展開，不跳頁。</summary>
-    /// <remarks>每個已啟用模組每幀都畫一次，所以直接推彈顏色、不用 <c>ImRaii</c>（它是 class，每次配置）。</remarks>
     private static bool DrawConfigTag()
+    {
+        var clicked = DrawTagButton(ConfigTagLabel);
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            TcUi.Tooltip(ConfigTagTooltip);
+
+        return clicked;
+    }
+
+    /// <summary>同一行接著畫一個看起來像標籤的小按鈕（樣式由 <see cref="DrawConfigTag"/> 與 <see cref="DrawTabTag"/> 共用）；回傳這一幀有沒有被點。</summary>
+    /// <remarks>
+    /// 每個已啟用模組每幀都畫一次，所以直接推彈顏色、不用 <c>ImRaii</c>（它是 class，每次配置）。
+    /// ⚠️ <see cref="ImGuiCol.Button"/> 推成全透明是為了讓它看起來像標籤而不是按鈕——
+    /// 但滑過與按下的底色<b>要留著</b>，不然使用者不會知道它能點。
+    /// </remarks>
+    private static bool DrawTagButton(string label)
     {
         ImGui.SameLine();
 
@@ -739,15 +754,12 @@ public sealed class MainWindow : Window
         ImGui.PushStyleColor(ImGuiCol.Text, TagTextColor);
         try
         {
-            clicked = ImGui.SmallButton(ConfigTagLabel);
+            clicked = ImGui.SmallButton(label);
         }
         finally
         {
             ImGui.PopStyleColor(4);
         }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            TcUi.Tooltip(ConfigTagTooltip);
 
         return clicked;
     }
@@ -851,27 +863,9 @@ public sealed class MainWindow : Window
 
     /// <summary>畫一個可以點的灰色小標籤；點下去就要求跳到 <paramref name="targetTabId"/> 那一頁。</summary>
     /// <param name="buttonLabel">現成的按鈕字：<c>［顯示名］###tag-</c>＋<paramref name="targetTabId"/>。</param>
-    /// <remarks>
-    /// ⚠️ <see cref="ImGuiCol.Button"/> 推成全透明是為了讓它看起來像標籤而不是按鈕——
-    /// 但滑過與按下的底色<b>要留著</b>，不然使用者不會知道它能點。
-    /// </remarks>
     private void DrawTabTag(string buttonLabel, string targetTabId, string tooltip)
     {
-        ImGui.SameLine();
-
-        bool clicked;
-        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, TagHoverColor);
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, TagActiveColor);
-        ImGui.PushStyleColor(ImGuiCol.Text, TagTextColor);
-        try
-        {
-            clicked = ImGui.SmallButton(buttonLabel);
-        }
-        finally
-        {
-            ImGui.PopStyleColor(4);
-        }
+        var clicked = DrawTagButton(buttonLabel);
 
         if (ImGui.IsItemHovered())
             TcUi.Tooltip(tooltip);
