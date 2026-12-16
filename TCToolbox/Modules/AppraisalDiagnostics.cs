@@ -69,7 +69,7 @@ public sealed unsafe class AppraisalDiagnostics : TcModule
         lastRefresh.Clear();
         suppressedRefresh.Clear();
 
-        var version = ReadGameVersion();
+        var version = GameVersionFile.Read(logSource: null);
         rawAgentAllowed = version == RawAgentVerifiedVersion;
         Svc.Log.Debug(rawAgentAllowed
             ? $"{Tag} 已啟用（遊戲版本 {version}，會附 agent 原始欄位）。"
@@ -316,27 +316,5 @@ public sealed unsafe class AppraisalDiagnostics : TcModule
         return target == null
             ? "無"
             : $"{target.Name.TextValue}（BaseId={target.BaseId}，{target.ObjectKind}）";
-    }
-
-    /// <summary>讀遊戲目錄的 <c>ffxivgame.ver</c>；讀不到回 null。</summary>
-    private static string? ReadGameVersion()
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(Environment.ProcessPath);
-            if (string.IsNullOrEmpty(dir)) return null;
-
-            var path = Path.Combine(dir, "ffxivgame.ver");
-            if (!File.Exists(path)) return null;
-
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            var version = reader.ReadToEnd().Trim();
-            return version.Length == 0 ? null : version;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
     }
 }

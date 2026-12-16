@@ -124,7 +124,7 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
     /// <summary>比對執行期 RVA 與這一版的離線基準；沒有這一版的基準時照實說，不叫使用者回報。</summary>
     private static string DescribeChestBaseline(long rva)
     {
-        var gameVersion = ReadGameVersion();
+        var gameVersion = GameVersionFile.Read(nameof(AutoInventoryTransfer));
         if (gameVersion == null)
             return "讀不到遊戲版本，沒有離線基準可比";
 
@@ -133,29 +133,6 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
 
         return $"遊戲版本 {gameVersion} 的離線基準 0x{expected:X}、" +
                (rva == expected ? "相符" : "**不相符，請回報**");
-    }
-
-    /// <summary>讀遊戲目錄的 <c>ffxivgame.ver</c>；讀不到回 null。</summary>
-    private static string? ReadGameVersion()
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(Environment.ProcessPath);
-            if (string.IsNullOrEmpty(dir)) return null;
-
-            var path = Path.Combine(dir, "ffxivgame.ver");
-            if (!File.Exists(path)) return null;
-
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            var version = reader.ReadToEnd().Trim();
-            return version.Length == 0 ? null : version;
-        }
-        catch (Exception ex)
-        {
-            Svc.Log.Information($"[AutoInventoryTransfer] 讀取 ffxivgame.ver 失敗：{ex.GetType().Name} {ex.Message}");
-            return null;
-        }
     }
 
     /// <summary>
