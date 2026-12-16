@@ -135,10 +135,8 @@ public sealed partial class WorldTravelPanel : TcModule
 
     private bool pendingAbort;
 
-    /// <summary>目前被「按第一次」武裝起來的按鈕；空字串＝沒有。</summary>
-    private string confirmKey = string.Empty;
-
-    private long confirmUntil;
+    /// <summary>目前被「按第一次」武裝起來的按鈕。</summary>
+    private readonly TwoPressConfirm confirm = new(ConfirmWindowMs);
 
     private string lastActionText = string.Empty;
     private bool lastActionOk;
@@ -275,8 +273,7 @@ public sealed partial class WorldTravelPanel : TcModule
         pendingAbort = false;
         ResetPriceState();
         ResetShoppingState();
-        confirmKey = string.Empty;
-        confirmUntil = 0;
+        confirm.Disarm();
         lastActionText = string.Empty;
         lastActionOk = false;
         polledOnce = false;
@@ -979,7 +976,7 @@ public sealed partial class WorldTravelPanel : TcModule
     private bool TravelButton(string key, string label, string tooltip, float width, bool extraBlocked = false)
     {
         var now = Environment.TickCount64;
-        var armed = confirmKey == key && now < confirmUntil;
+        var armed = confirm.IsArmed(key, now);
         var blocked = someoneIsMoving || extraBlocked;
 
         bool clicked;
@@ -1010,13 +1007,11 @@ public sealed partial class WorldTravelPanel : TcModule
 
         if (armed)
         {
-            confirmKey = string.Empty;
-            confirmUntil = 0;
+            confirm.Disarm();
             return true;
         }
 
-        confirmKey = key;
-        confirmUntil = now + ConfirmWindowMs;
+        confirm.Arm(key, now);
         return false;
     }
 }

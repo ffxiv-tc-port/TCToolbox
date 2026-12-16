@@ -221,10 +221,8 @@ public sealed class CraftShoppingList : TcModule
     /// <summary>下一幀要送出中止。</summary>
     private bool pendingAbort;
 
-    /// <summary>目前被「按第一次」武裝起來的按鈕；空字串＝沒有。</summary>
-    private string confirmKey = string.Empty;
-
-    private long confirmUntil;
+    /// <summary>目前被「按第一次」武裝起來的按鈕。</summary>
+    private readonly TwoPressConfirm confirm = new(ConfirmWindowMs);
 
     private string lastActionText = string.Empty;
 
@@ -390,8 +388,7 @@ public sealed class CraftShoppingList : TcModule
         pendingRefresh = false;
         pendingNavItemId = 0;
         pendingAbort = false;
-        confirmKey = string.Empty;
-        confirmUntil = 0;
+        confirm.Disarm();
         lastActionText = string.Empty;
         lastActionOk = false;
         polledOnce = false;
@@ -1619,7 +1616,7 @@ public sealed class CraftShoppingList : TcModule
         var canGo = best != null && best.HasLocation && best.TerritoryTypeId != 0
                     && lifestreamAvailable && !someoneIsMoving;
 
-        var armed = IsArmed(NavKey(row.ItemId));
+        var armed = confirm.IsArmed(NavKey(row.ItemId));
         var label = armed ? "確定前往" : "前往";
 
         using (ImRaii.Disabled(!canGo))
@@ -1692,25 +1689,15 @@ public sealed class CraftShoppingList : TcModule
             return;
         }
 
-        if (IsArmed(key))
+        if (confirm.IsArmed(key))
         {
-            confirmKey = string.Empty;
-            confirmUntil = 0;
+            confirm.Disarm();
             pendingNavItemId = row.ItemId;
             return;
         }
 
-        confirmKey = key;
-        confirmUntil = Environment.TickCount64 + ConfirmWindowMs;
+        confirm.Arm(key);
     }
 
     private static string NavKey(uint itemId) => $"go-{itemId}";
-
-    /// <summary>這一顆按鈕現在是「按第一次、等確認」的狀態嗎。</summary>
-    /// <remarks>
-    /// 📌 武裝狀態有五秒有效期，過了自動解除 —— 誤觸之後不會留一顆隨時會出發的按鈕在那裡。
-    /// </remarks>
-    private bool IsArmed(string key) =>
-        string.Equals(confirmKey, key, StringComparison.Ordinal)
-        && Environment.TickCount64 < confirmUntil;
 }

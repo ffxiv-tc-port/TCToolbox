@@ -152,10 +152,8 @@ public sealed class DailyDutyTodo : TcModule
     private long lastMapListTick;
     private bool mapListKnown;
 
-    /// <summary>被「按第一次」武裝起來的那一項（內部名稱；空字串＝沒有）。</summary>
-    private string confirmKey = string.Empty;
-
-    private long confirmUntil;
+    /// <summary>被「按第一次」武裝起來的那一項（key＝內部名稱）。</summary>
+    private readonly TwoPressConfirm confirm = new(ConfirmWindowMs);
 
     private string lastActionText = string.Empty;
     private string lastActionDetail = string.Empty;
@@ -273,8 +271,7 @@ public sealed class DailyDutyTodo : TcModule
         mapChoices.Clear();
         lastMapListTick = 0;
         mapListKnown = false;
-        confirmKey = string.Empty;
-        confirmUntil = 0;
+        confirm.Disarm();
         lastActionText = string.Empty;
         lastActionDetail = string.Empty;
         lastActionOk = false;
@@ -1063,7 +1060,7 @@ public sealed class DailyDutyTodo : TcModule
         if (!entry.CanTravel) return;
 
         var blocked = travelRunning || someoneElseMoving || pendingTravel.Length != 0 || pendingMapGather != 0;
-        var armed = !blocked && IsArmed(entry.Name);
+        var armed = !blocked && confirm.IsArmed(entry.Name);
 
         ImGui.SameLine();
         using (ImRaii.Disabled(blocked))
@@ -1084,7 +1081,7 @@ public sealed class DailyDutyTodo : TcModule
         var chosen = Config.TreasureMapItemId;
         var reason = MapGatherBlockReason(chosen);
         var blocked = reason.Length != 0;
-        var armed = !blocked && IsArmed(MapConfirmKey);
+        var armed = !blocked && confirm.IsArmed(MapConfirmKey);
 
         ImGui.SameLine();
         using (ImRaii.Disabled(blocked))
@@ -1125,16 +1122,14 @@ public sealed class DailyDutyTodo : TcModule
 
     private void OnMapGatherButton(uint itemId)
     {
-        if (!Config.ConfirmTravel || IsArmed(MapConfirmKey))
+        if (!Config.ConfirmTravel || confirm.IsArmed(MapConfirmKey))
         {
-            confirmKey = string.Empty;
-            confirmUntil = 0;
+            confirm.Disarm();
             pendingMapGather = itemId;
             return;
         }
 
-        confirmKey = MapConfirmKey;
-        confirmUntil = Environment.TickCount64 + ConfirmWindowMs;
+        confirm.Arm(MapConfirmKey);
     }
 
     /// <summary>設定區的地圖選單；選項是 GBR 回報找得到採集點的那些。</summary>
@@ -1198,20 +1193,15 @@ public sealed class DailyDutyTodo : TcModule
     /// <summary>「帶我去」按下：依設定直接送出，或先武裝、五秒內再按一次才送。</summary>
     private void OnTravelButton(string name)
     {
-        if (!Config.ConfirmTravel || IsArmed(name))
+        if (!Config.ConfirmTravel || confirm.IsArmed(name))
         {
-            confirmKey = string.Empty;
-            confirmUntil = 0;
+            confirm.Disarm();
             pendingTravel = name;
             return;
         }
 
-        confirmKey = name;
-        confirmUntil = Environment.TickCount64 + ConfirmWindowMs;
+        confirm.Arm(name);
     }
-
-    private bool IsArmed(string name) =>
-        string.Equals(confirmKey, name, StringComparison.Ordinal) && Environment.TickCount64 < confirmUntil;
 
     private static void DrawFooter()
     {
