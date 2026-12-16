@@ -19,10 +19,6 @@ public static unsafe class RetainerGear
 
     private static readonly string[] ConfirmAddons = ["SelectYesno", "SelectOk"];
 
-    /// <summary>玩家背包四頁。</summary>
-    public static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
     /// <summary>可以拿來給僱員穿的兵裝庫（不含腰帶與靈魂水晶）。</summary>
     public static readonly InventoryType[] ArmoryForRetainer =
     [
@@ -41,13 +37,6 @@ public static unsafe class RetainerGear
         InventoryType.ArmoryBody, InventoryType.ArmoryHands, InventoryType.ArmoryLegs,
         InventoryType.ArmoryFeets, InventoryType.ArmoryEar, InventoryType.ArmoryNeck,
         InventoryType.ArmoryWrist, InventoryType.ArmoryRings, InventoryType.ArmorySoulCrystal,
-    ];
-
-    public static readonly InventoryType[] RetainerPages =
-    [
-        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
-        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
-        InventoryType.RetainerPage7,
     ];
 
     public static bool IsHq(InventoryItem* item) => (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
@@ -96,7 +85,7 @@ public static unsafe class RetainerGear
     public static int CountEmptyBagSlots()
     {
         var count = 0;
-        foreach (var bag in PlayerBags)
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!TryGetContainer(bag, out var container)) continue;
             for (var i = 0; i < container->Size; i++)

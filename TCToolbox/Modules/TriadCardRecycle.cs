@@ -93,17 +93,6 @@ public sealed unsafe class TriadCardRecycle : TcModule
     /// <summary>等確認框那一步的名字。逾時處理要靠它分辨「是這一步逾時」。</summary>
     private const string WaitConfirmStep = "等待遊戲跳出回收確認框";
 
-    /// <summary>只掃主背包四袋。</summary>
-    private static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
-    /// <summary>鞍袋四格。只用來數「還有幾張放在這裡」，不會去動它。</summary>
-    private static readonly InventoryType[] SaddleBags =
-    [
-        InventoryType.SaddleBag1, InventoryType.SaddleBag2,
-        InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
-    ];
-
     #endregion
 
     #region 狀態
@@ -388,7 +377,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         var verified = album == AlbumState.Verified;
         var bits = CsUIState.Instance()->UnlockedTripleTriadCardsBitArray;
 
-        foreach (var bag in PlayerBags)
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 
@@ -438,7 +427,7 @@ public sealed unsafe class TriadCardRecycle : TcModule
         var total = 0;
         var anyLoaded = false;
 
-        foreach (var bag in SaddleBags)
+        foreach (var bag in InventoryScan.SaddleBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 

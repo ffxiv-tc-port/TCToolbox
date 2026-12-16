@@ -45,20 +45,6 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
     public override bool HasConfigUI => true;
 
-    /// <summary>僱員的七個道具頁。順序就是取回的順序。</summary>
-    private static readonly InventoryType[] RetainerPages =
-    [
-        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
-        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
-        InventoryType.RetainerPage7,
-    ];
-
-    private static readonly InventoryType[] PlayerBags =
-    [
-        InventoryType.Inventory1, InventoryType.Inventory2,
-        InventoryType.Inventory3, InventoryType.Inventory4,
-    ];
-
     /// <summary>僱員道具欄的兩個 addon 名（大視窗／小視窗）。</summary>
     private static readonly string[] RetainerInventoryAddons = ["InventoryRetainer", "InventoryRetainerLarge"];
 
@@ -407,7 +393,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         var total = 0;
 
-        foreach (var type in RetainerPages)
+        foreach (var type in InventoryScan.RetainerPages)
         {
             var container = TryGetReadableContainer(manager, type);
             if (container == null) return -1;
@@ -449,7 +435,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         var manager = InventoryManager.Instance();
 
-        var types = new List<InventoryType>(RetainerPages);
+        // 頁的順序就是取回的順序。
+        var types = new List<InventoryType>(InventoryScan.RetainerPages);
         if (includeCrystals) types.Add(InventoryType.RetainerCrystals);
 
         var seen = new HashSet<uint>();
@@ -486,7 +473,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         var manager = InventoryManager.Instance();
 
         var free = 0;
-        foreach (var type in PlayerBags)
+        foreach (var type in InventoryScan.PlayerBags)
         {
             var container = TryGetReadableContainer(manager, type);
             if (container == null) continue;

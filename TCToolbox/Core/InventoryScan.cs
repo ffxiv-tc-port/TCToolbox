@@ -12,6 +12,27 @@ namespace TCToolbox.Core;
 /// </remarks>
 internal static unsafe class InventoryScan
 {
+    // 契約：順序固定（有呼叫端依這個順序走訪、取回或找空格）；陣列共用，呼叫端不可改寫內容。
+
+    /// <summary>玩家背包四頁（不含水晶頁）。</summary>
+    public static readonly InventoryType[] PlayerBags =
+        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
+
+    /// <summary>陸行鳥鞍囊四頁（含豪華鞍囊；沒訂閱的人後兩頁不會載入）。</summary>
+    public static readonly InventoryType[] SaddleBags =
+    [
+        InventoryType.SaddleBag1, InventoryType.SaddleBag2,
+        InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
+    ];
+
+    /// <summary>僱員的七個道具頁（不含僱員的水晶／貨幣／裝備欄／市場）。</summary>
+    public static readonly InventoryType[] RetainerPages =
+    [
+        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
+        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
+        InventoryType.RetainerPage7,
+    ];
+
     /// <summary>容器存在、已載入、格位陣列已配置才回 <see langword="true"/>。</summary>
     public static bool TryGet(InventoryManager* manager, InventoryType type, out InventoryContainer* container)
         => TryGetCore(manager, type, requireLoaded: true, out container);

@@ -51,10 +51,6 @@ public sealed unsafe class DiscardList : TcModule
     private static readonly string[] InventoryAddonNames =
         ["InventoryExpansion", "InventoryLarge", "Inventory"];
 
-    /// <summary>只掃這四袋主背包，其他容器一律不碰。</summary>
-    private static readonly InventoryType[] ScannedBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
     private DiscardListConfig Config => Plugin.Instance.Config.DiscardList;
 
     private readonly TaskQueue queue = new() { DefaultTimeoutMs = 15_000 };
@@ -133,7 +129,8 @@ public sealed unsafe class DiscardList : TcModule
 
         var manager = InventoryManager.Instance();
 
-        foreach (var bag in ScannedBags)
+        // 只掃這四袋主背包，其他容器一律不碰。
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 

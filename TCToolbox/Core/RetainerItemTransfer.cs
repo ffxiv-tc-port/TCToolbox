@@ -29,18 +29,6 @@ public static unsafe class RetainerItemTransfer
     private static RetainerItemCommandDelegate? command;
     private static bool scanAttempted;
 
-    /// <summary>玩家背包四頁。</summary>
-    public static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
-    /// <summary>僱員的道具頁（僱員的水晶／貨幣不在此列，本工具只搬一般道具）。</summary>
-    public static readonly InventoryType[] RetainerBags =
-    [
-        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
-        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
-        InventoryType.RetainerPage7,
-    ];
-
     /// <summary>特徵碼是否解析成功（只掃一次，之後回快取）。</summary>
     public static bool IsAvailable => TryResolve();
 

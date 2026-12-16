@@ -435,12 +435,12 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         // 🔴 僱員方向優先走遊戲自己的道具命令（見 RetainerItemCommandDelegate 的說明）。
         // 這條路徑由遊戲決定落點，所以不需要我們自己挑目的地格。
-        var sourceIsRetainer = Array.IndexOf(RetainerPages, source) >= 0;
+        var sourceIsRetainer = Array.IndexOf(InventoryScan.RetainerPages, source) >= 0;
         var retainerWindowOpen = GetAgentRetainerItemCommandModule() != 0
             && (Svc.GameGui.GetAddonByName("InventoryRetainer", 1).Address != nint.Zero
                 || Svc.GameGui.GetAddonByName("InventoryRetainerLarge", 1).Address != nint.Zero);
 
-        if (sourceIsRetainer || (retainerWindowOpen && Array.IndexOf(PlayerBags, source) >= 0))
+        if (sourceIsRetainer || (retainerWindowOpen && Array.IndexOf(InventoryScan.PlayerBags, source) >= 0))
         {
             TransferViaRetainerCommand(agent, source, slot, displayName, sourceIsRetainer);
             return;
@@ -448,10 +448,10 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         // 🔴 鞍袋方向走右鍵選單（見 TryFireContextMenuEntry）——實機驗證過會動的那條。
         // ⚠️ 不要改成 MoveItemSlot：即使帶了 a6: true 也**沒有實機證據**，先測再說。
-        var sourceIsSaddleBag = Array.IndexOf(SaddleBags, source) >= 0;
+        var sourceIsSaddleBag = Array.IndexOf(InventoryScan.SaddleBags, source) >= 0;
         var saddleBagWindowOpen = Svc.GameGui.GetAddonByName("InventoryBuddy", 1).Address != nint.Zero;
 
-        if (sourceIsSaddleBag || (saddleBagWindowOpen && Array.IndexOf(PlayerBags, source) >= 0))
+        if (sourceIsSaddleBag || (saddleBagWindowOpen && Array.IndexOf(InventoryScan.PlayerBags, source) >= 0))
         {
             if (AtkUnitBase.MemberFunctionPointers.FireCallback == null)
             {
@@ -477,7 +477,7 @@ public sealed unsafe partial class AutoInventoryTransfer
         //    而**那個選單裡有「丟棄」**，差 1 就是點到隔壁那項。
         var sourceIsChest = Array.IndexOf(FreeCompanyPages, source) >= 0;
         if (sourceIsChest
-            || (Array.IndexOf(PlayerBags, source) >= 0 && UiHelper.IsAddonReady("FreeCompanyChest")))
+            || (Array.IndexOf(InventoryScan.PlayerBags, source) >= 0 && UiHelper.IsAddonReady("FreeCompanyChest")))
         {
             TransferViaChest(agent, source, slot, baseItemId, displayName, sourceIsChest);
             return;

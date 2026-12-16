@@ -43,16 +43,6 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
     /// <summary>「放入陸行鳥鞍囊」在 <c>Addon</c> 表的列號。</summary>
     private const uint AddonRowDepositToSaddlebag = 881;
 
-    private static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
-    /// <summary>四個鞍囊分頁。沒訂閱豪華鞍囊的人後兩個容器不會載入，會自動被跳過。</summary>
-    private static readonly InventoryType[] SaddleBags =
-    [
-        InventoryType.SaddleBag1, InventoryType.SaddleBag2,
-        InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
-    ];
-
     /// <summary>一次執行最多寄放幾件（失控保險絲，不是業務規則）。</summary>
     private const int MaxItemsPerRun = 140;
 
@@ -167,7 +157,7 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
     {
         var keys = new HashSet<(uint, bool)>();
 
-        foreach (var bag in SaddleBags)
+        foreach (var bag in InventoryScan.SaddleBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 
@@ -198,7 +188,7 @@ public sealed unsafe class SaddlebagEntrustDuplicates : TcModule
         var saddleKeys = BuildSaddlebagKeys(manager);
         if (saddleKeys.Count == 0) return result;
 
-        foreach (var bag in PlayerBags)
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 

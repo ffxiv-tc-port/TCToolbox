@@ -40,26 +40,6 @@ public sealed unsafe class QuickSplitStacks : TcModule
     /// <summary>遊戲拆分數量輸入框的 addon 名。</summary>
     private const string InputNumericAddon = "InputNumeric";
 
-    private static readonly InventoryType[] PlayerBags =
-    [
-        InventoryType.Inventory1, InventoryType.Inventory2,
-        InventoryType.Inventory3, InventoryType.Inventory4,
-    ];
-
-    /// <summary>陸行鳥鞍囊（含贈禮版）。</summary>
-    private static readonly InventoryType[] SaddleBags =
-    [
-        InventoryType.SaddleBag1, InventoryType.SaddleBag2,
-        InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
-    ];
-
-    private static readonly InventoryType[] RetainerBags =
-    [
-        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
-        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
-        InventoryType.RetainerPage7,
-    ];
-
     /// <summary>使用者按了「快速拆分」之後、還沒填完數字的那一格。</summary>
     /// <remarks>
     /// 🔴 <b>存的是容器＋格號＋道具 ID，不是原生指標。</b>從按下選單到按下確定之間隔了好幾幀，
@@ -422,9 +402,9 @@ public sealed unsafe class QuickSplitStacks : TcModule
     /// </remarks>
     private static InventoryType[]? FamilyOf(InventoryType type)
     {
-        if (Array.IndexOf(PlayerBags, type) >= 0) return PlayerBags;
-        if (Array.IndexOf(SaddleBags, type) >= 0) return SaddleBags;
-        if (Array.IndexOf(RetainerBags, type) >= 0) return RetainerBags;
+        if (Array.IndexOf(InventoryScan.PlayerBags, type) >= 0) return InventoryScan.PlayerBags;
+        if (Array.IndexOf(InventoryScan.SaddleBags, type) >= 0) return InventoryScan.SaddleBags;
+        if (Array.IndexOf(InventoryScan.RetainerPages, type) >= 0) return InventoryScan.RetainerPages;
         return null;
     }
 

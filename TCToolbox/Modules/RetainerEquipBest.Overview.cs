@@ -195,8 +195,8 @@ public sealed unsafe partial class RetainerEquipBest
     {
         var now = DateTime.UtcNow;
         var summoned = RetainerGear.TryGetSummonedRetainer(out var retainerId, out var objectId);
-        var loaded = RetainerGear.TryGetEquipContainer(out _) && AllLoaded(RetainerGear.RetainerPages);
-        var bagCount = loaded ? CountOccupied(RetainerGear.RetainerPages) : 0;
+        var loaded = RetainerGear.TryGetEquipContainer(out _) && AllLoaded(InventoryScan.RetainerPages);
+        var bagCount = loaded ? CountOccupied(InventoryScan.RetainerPages) : 0;
         var expected = summoned && TryGetRetainer(retainerId, out var listed) ? listed.ItemCount : -1;
         var observation = new RetainerSnapshotGate.Observation(
             summoned, retainerId, objectId, loaded, loaded ? Fingerprint() : 0, bagCount, expected);

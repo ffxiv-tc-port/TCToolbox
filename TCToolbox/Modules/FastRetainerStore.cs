@@ -112,8 +112,8 @@ public sealed unsafe class FastRetainerStore : TcModule
             var isCollectable = targetItem.IsCollectable;
 
             // 目的地容器裡真的能放才提供（有同款可疊、或有空位）。避免加了選項按下去卻沒空間。
-            var sourceBags = toRetainer ? RetainerItemTransfer.PlayerBags : RetainerItemTransfer.RetainerBags;
-            var targetBags = toRetainer ? RetainerItemTransfer.RetainerBags : RetainerItemTransfer.PlayerBags;
+            var sourceBags = toRetainer ? InventoryScan.PlayerBags : InventoryScan.RetainerPages;
+            var targetBags = toRetainer ? InventoryScan.RetainerPages : InventoryScan.PlayerBags;
 
             var matchingSource = CountMatching(sourceBags, baseId, isHq, isCollectable);
             if (matchingSource == 0) return;
@@ -225,7 +225,7 @@ public sealed unsafe class FastRetainerStore : TcModule
     {
         if (running || queue.IsBusy) return;
 
-        var sourceBags = toRetainer ? RetainerItemTransfer.PlayerBags : RetainerItemTransfer.RetainerBags;
+        var sourceBags = toRetainer ? InventoryScan.PlayerBags : InventoryScan.RetainerPages;
         var slots = SnapshotMatching(sourceBags, baseId, isHq, isCollectable);
         if (slots.Count == 0)
         {

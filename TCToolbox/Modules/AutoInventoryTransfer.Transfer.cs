@@ -401,21 +401,21 @@ public sealed unsafe partial class AutoInventoryTransfer
         reason = string.Empty;
 
         // 僱員／公會儲物櫃／鞍袋／兵裝庫 → 背包
-        if (Array.IndexOf(RetainerPages, source) >= 0 ||
+        if (Array.IndexOf(InventoryScan.RetainerPages, source) >= 0 ||
             Array.IndexOf(FreeCompanyPages, source) >= 0 ||
-            Array.IndexOf(SaddleBags, source) >= 0 ||
+            Array.IndexOf(InventoryScan.SaddleBags, source) >= 0 ||
             Array.IndexOf(ArmoryContainers, source) >= 0)
         {
-            candidates.AddRange(PlayerBags);
+            candidates.AddRange(InventoryScan.PlayerBags);
             return true;
         }
 
-        if (Array.IndexOf(PlayerBags, source) < 0) return false;
+        if (Array.IndexOf(InventoryScan.PlayerBags, source) < 0) return false;
 
         // 背包 → 目前開著的那個容器
         if (UiHelper.IsAddonReady("InventoryRetainer") || UiHelper.IsAddonReady("InventoryRetainerLarge"))
         {
-            candidates.AddRange(RetainerPages);
+            candidates.AddRange(InventoryScan.RetainerPages);
             return true;
         }
 
@@ -447,7 +447,7 @@ public sealed unsafe partial class AutoInventoryTransfer
 
         if (UiHelper.IsAddonReady("InventoryBuddy"))
         {
-            candidates.AddRange(SaddleBags);
+            candidates.AddRange(InventoryScan.SaddleBags);
             return true;
         }
 

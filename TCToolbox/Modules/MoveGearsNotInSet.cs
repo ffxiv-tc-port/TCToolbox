@@ -47,11 +47,6 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
         InventoryType.ArmoryNeck, InventoryType.ArmoryWrist, InventoryType.ArmoryRings,
     ];
 
-    private static readonly InventoryType[] PlayerBags =
-    [
-        InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
-    ];
-
     private readonly TaskQueue queue = new() { DefaultTimeoutMs = 15_000 };
 
     /// <summary>本輪搬不動的道具（含 HQ 編碼），避免對同一件無限重試。</summary>
@@ -325,7 +320,7 @@ public sealed unsafe class MoveGearsNotInSet : TcModule
                     return true;
                 }
 
-                if (!InventoryScan.TryFindEmptySlot(mgr, PlayerBags, out var destination, out var destinationSlot))
+                if (!InventoryScan.TryFindEmptySlot(mgr, InventoryScan.PlayerBags, out var destination, out var destinationSlot))
                 {
                     Svc.Log.Information($"[{InternalName}] 背包已滿，中止（本輪已搬移 {movedCount} 件）。");
                     Svc.Chat.PrintError(

@@ -366,7 +366,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             }
         }
 
-        AddCandidates(side.Player, RetainerGear.PlayerBags, GearSource.Bag);
+        AddCandidates(side.Player, InventoryScan.PlayerBags, GearSource.Bag);
         AddCandidates(side.Player, RetainerGear.ArmoryForRetainer, GearSource.Armory);
 
         side.GearsetKnown = TryReadGearsets(out var reserve, out var setNames, out side.GearsetFailure);
@@ -413,10 +413,10 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             held.Add(item->ItemId);
         }
 
-        snap.BagKnown = AllLoaded(RetainerGear.RetainerPages);
+        snap.BagKnown = AllLoaded(InventoryScan.RetainerPages);
         if (snap.BagKnown)
         {
-            foreach (var page in RetainerGear.RetainerPages)
+            foreach (var page in InventoryScan.RetainerPages)
             {
                 if (!RetainerGear.TryGetContainer(page, out var container)) continue;
                 for (var i = 0; i < container->Size; i++)
@@ -1053,9 +1053,9 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
     private static string Locate(RetainerEquipBatch.ItemKey item, int slot)
     {
         if (SlotHolds(InventoryType.RetainerEquippedItems, slot, item.Id, item.Hq) == true) return "在僱員身上";
-        if (RetainerGear.TryFind(RetainerGear.PlayerBags, item.Id, item.Hq, out _, out _)) return "在你的背包裡";
+        if (RetainerGear.TryFind(InventoryScan.PlayerBags, item.Id, item.Hq, out _, out _)) return "在你的背包裡";
         if (RetainerGear.TryFind(RetainerGear.ArmoryForRetainer, item.Id, item.Hq, out _, out _)) return "在你的兵裝庫裡";
-        if (RetainerGear.TryFind(RetainerGear.RetainerPages, item.Id, item.Hq, out _, out _)) return "在僱員背包裡";
+        if (RetainerGear.TryFind(InventoryScan.RetainerPages, item.Id, item.Hq, out _, out _)) return "在僱員背包裡";
         return "找不到（可能伺服器還在處理，請稍後開背包確認）";
     }
 
@@ -1070,7 +1070,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         public IEnumerable<RetainerEquipBatch.Loc> EmptyBagSlots()
         {
             var list = new List<RetainerEquipBatch.Loc>();
-            foreach (var bag in RetainerGear.PlayerBags)
+            foreach (var bag in InventoryScan.PlayerBags)
             {
                 if (!RetainerGear.TryGetContainer(bag, out var container)) continue;
                 for (var i = 0; i < container->Size; i++)
@@ -1084,13 +1084,13 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         }
 
         public bool TryFindInBags(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
-            Find(RetainerGear.PlayerBags, item, out at);
+            Find(InventoryScan.PlayerBags, item, out at);
 
         public bool TryFindInArmory(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
             Find(RetainerGear.ArmoryForRetainer, item, out at);
 
         public bool TryFindInRetainerBag(RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at) =>
-            Find(RetainerGear.RetainerPages, item, out at);
+            Find(InventoryScan.RetainerPages, item, out at);
 
         private static bool Find(InventoryType[] types, RetainerEquipBatch.ItemKey item, out RetainerEquipBatch.Loc at)
         {
@@ -1125,11 +1125,11 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         private static string DescribeRefusal(RetainerEquipBatch.Loc from, RetainerEquipBatch.Loc to, int code)
         {
             var bags = new List<MoveItemSlotCodes.Space>();
-            foreach (var bag in RetainerGear.PlayerBags) bags.Add(new($"{bag}", FreeSlots(bag)));
+            foreach (var bag in InventoryScan.PlayerBags) bags.Add(new($"{bag}", FreeSlots(bag)));
             var mainHand = new MoveItemSlotCodes.Space("兵裝庫主手", FreeSlots(InventoryType.ArmoryMainHand));
             var offHand = new MoveItemSlotCodes.Space("兵裝庫副手", FreeSlots(InventoryType.ArmoryOffHand));
             var pages = new List<MoveItemSlotCodes.Space>();
-            foreach (var page in RetainerGear.RetainerPages) pages.Add(new($"{page}", FreeSlots(page)));
+            foreach (var page in InventoryScan.RetainerPages) pages.Add(new($"{page}", FreeSlots(page)));
 
             List<MoveItemSlotCodes.Space> groups =
                 [new("玩家背包", Total(bags)), mainHand, offHand, new("僱員背包", Total(pages))];
@@ -1177,7 +1177,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
 
     private static int CountPlayerSide(uint id, bool hq)
     {
-        var bags = RetainerGear.Count(RetainerGear.PlayerBags, id, hq);
+        var bags = RetainerGear.Count(InventoryScan.PlayerBags, id, hq);
         var armory = RetainerGear.Count(RetainerGear.ArmoryForRetainer, id, hq);
         return bags < 0 || armory < 0 ? -1 : bags + armory;
     }

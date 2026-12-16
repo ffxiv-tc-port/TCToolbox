@@ -39,15 +39,6 @@ public sealed unsafe class AutoMerge : TcModule
 
     public override bool HasConfigUI => true;
 
-    /// <summary>只處理玩家自己的四頁背包。</summary>
-    /// <remarks>
-    /// 📌 刻意不含水晶頁：水晶／魔晶石本來就是每種一格、遊戲自己保證不會分裂，沒有東西可合併。
-    /// 也不含僱員／鞍袋／公會儲物櫃——那三個容器伺服器有可能拒絕，
-    /// 需要的是 <see cref="AutoInventoryTransfer"/> 那一整套退回偵測，不是這裡的單純合併。
-    /// </remarks>
-    private static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
     /// <summary>
     /// 一次合併作業最多搬幾格。
     /// </summary>
@@ -256,7 +247,9 @@ public sealed unsafe class AutoMerge : TcModule
         // 順序穩定 → 同樣的背包狀態每次都挑到同一步，出事時可重現。
         var groupOrder = new List<(uint ItemId, bool HighQuality)>();
 
-        foreach (var bag in PlayerBags)
+        // 刻意只走玩家四頁背包：水晶頁本來就不會分裂；僱員／鞍袋／公會儲物櫃伺服器可能拒絕，
+        // 需要 AutoInventoryTransfer 那套退回偵測，不是這裡的單純合併。
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 

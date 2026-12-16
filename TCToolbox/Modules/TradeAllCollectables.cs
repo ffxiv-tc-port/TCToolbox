@@ -75,9 +75,6 @@ public sealed unsafe class TradeAllCollectables : TcModule
     /// <summary>上一件的工票還沒入帳、而剩餘額度又只放得下一件時，最多等多久。</summary>
     private const long PendingTimeoutMs = 5_000;
 
-    private static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
     private TradeAllCollectablesConfig Config => Plugin.Instance.Config.TradeAllCollectables;
 
     private bool running;
@@ -397,7 +394,7 @@ public sealed unsafe class TradeAllCollectables : TcModule
         ids.Clear();
         var manager = InventoryManager.Instance();
 
-        foreach (var bag in PlayerBags)
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) return false;
 
@@ -434,7 +431,7 @@ public sealed unsafe class TradeAllCollectables : TcModule
         if (manager == null) return -1;
 
         var count = 0;
-        foreach (var bag in PlayerBags)
+        foreach (var bag in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, bag, out var container)) continue;
 

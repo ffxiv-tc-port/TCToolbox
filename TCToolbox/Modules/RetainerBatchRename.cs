@@ -278,11 +278,6 @@ public sealed unsafe class RetainerBatchRename : TcModule
     /// <inheritdoc cref="RecordMaxValues"/>
     private const int RecordMaxStringLength = 64;
 
-    private static readonly InventoryType[] PlayerBags =
-    [
-        InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
-    ];
-
     /// <summary>錄製時要盯著看變化的容器。</summary>
     /// <remarks>
     /// 🔑 <b>僱員裝備欄要放在第一個</b>：使用者手動卸裝時，這裡的變化就是
@@ -1563,7 +1558,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
             if (slot < 0) return true; // 防具與飾品都空了＝這一步完成（武器與靈魂水晶刻意留著）
 
             var manager = InventoryManager.Instance();
-            if (!InventoryScan.TryFindEmptySlot(manager, PlayerBags, out var destination, out var destinationSlot))
+            if (!InventoryScan.TryFindEmptySlot(manager, InventoryScan.PlayerBags, out var destination, out var destinationSlot))
                 return AbortWith("背包已滿，無法繼續卸裝。");
 
             // ⚠️ 名稱一定要在搬移之前抓：MoveItemSlot 會同步清空來源格。
@@ -3231,7 +3226,7 @@ public sealed unsafe class RetainerBatchRename : TcModule
         source = InventoryType.Invalid;
         sourceSlot = -1;
 
-        foreach (var type in PlayerBags)
+        foreach (var type in InventoryScan.PlayerBags)
         {
             if (!InventoryScan.TryGet(manager, type, out var inventory)) continue;
 

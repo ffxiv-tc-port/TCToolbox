@@ -177,26 +177,10 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
         return agent == null ? 0 : (nint)agent + 40;
     }
 
-    private static readonly InventoryType[] PlayerBags =
-        [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
-    private static readonly InventoryType[] RetainerPages =
-    [
-        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
-        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6,
-        InventoryType.RetainerPage7,
-    ];
-
     private static readonly InventoryType[] FreeCompanyPages =
     [
         InventoryType.FreeCompanyPage1, InventoryType.FreeCompanyPage2, InventoryType.FreeCompanyPage3,
         InventoryType.FreeCompanyPage4, InventoryType.FreeCompanyPage5,
-    ];
-
-    private static readonly InventoryType[] SaddleBags =
-    [
-        InventoryType.SaddleBag1, InventoryType.SaddleBag2,
-        InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
     ];
 
     private static readonly InventoryType[] ArmoryContainers =
@@ -290,9 +274,9 @@ public sealed unsafe partial class AutoInventoryTransfer : TcModule
     /// 這個方向完全不進確認流程，伺服器退回時我們早就印了「已轉移」。
     /// </summary>
     private static bool NeedsRollbackWatch(InventoryType type)
-        => Array.IndexOf(RetainerPages, type) >= 0
+        => Array.IndexOf(InventoryScan.RetainerPages, type) >= 0
         || Array.IndexOf(FreeCompanyPages, type) >= 0
-        || Array.IndexOf(SaddleBags, type) >= 0;
+        || Array.IndexOf(InventoryScan.SaddleBags, type) >= 0;
 
     /// <summary>
     /// 右鍵轉移每條路徑都會呼叫、特徵碼可能解不出的 CS 位址；回第一個解不出的名字，全部到位回 null。
