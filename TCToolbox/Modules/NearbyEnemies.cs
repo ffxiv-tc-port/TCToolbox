@@ -53,6 +53,13 @@ public sealed class NearbyEnemies : NearbyObjectListModule
 
     /// <summary>這一輪因為遊戲判成不是敵人而沒列出的數量（給換區統計）。</summary>
     private int friendlySkipped;
+
+    /// <summary>被略過者的 DataId（去重、最多 <see cref="SkippedIdCap"/> 個），只給換區統計判斷是不是剔錯。</summary>
+    private readonly uint[] skippedIds = new uint[SkippedIdCap];
+    private int skippedIdCount;
+    private bool skippedIdsOverflow;
+    private const int SkippedIdCap = 5;
+
     private ushort statsTerritory;
     private long statsSince;
     private bool statsLogged = true;
@@ -83,6 +90,8 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         statsSeen.Clear();
         statsRepeats.Reset();
         friendlySkipped = 0;
+        skippedIdCount = 0;
+        skippedIdsOverflow = false;
         if (!GameEnemyCheck.Available)
             Svc.Log.Information($"[{InternalName}] 找不到遊戲的敵我判斷函式（ActionManager.ClassifyTarget）：只看敵對旗標，並肩作戰的友方 NPC 可能也會列出來");
 
@@ -112,7 +121,22 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         if (GameEnemyCheck.IsEnemy(npc)) return true;
 
         friendlySkipped++;
+        NoteSkippedId(npc.BaseId);
         return false;
+    }
+
+    private void NoteSkippedId(uint id)
+    {
+        if (Array.IndexOf(skippedIds, id, 0, skippedIdCount) >= 0) return;
+        if (skippedIdCount < SkippedIdCap) skippedIds[skippedIdCount++] = id;
+        else skippedIdsOverflow = true;
+    }
+
+    private string SkippedIdsText()
+    {
+        if (skippedIdCount == 0) return string.Empty;
+        var ids = string.Join("、", new ArraySegment<uint>(skippedIds, 0, skippedIdCount));
+        return $"（DataId {ids}{(skippedIdsOverflow ? " 等" : string.Empty)}）";
     }
 
     protected override void Fill(NearbyRow row, IGameObject obj, ulong localId)
@@ -148,6 +172,8 @@ public sealed class NearbyEnemies : NearbyObjectListModule
         targetingMe = count;
         MaybeLogZoneStats();
         friendlySkipped = 0;
+        skippedIdCount = 0;
+        skippedIdsOverflow = false;
     }
 
     /// <summary>
@@ -205,7 +231,7 @@ public sealed class NearbyEnemies : NearbyObjectListModule
             $"[{InternalName}] 地圖 {territory}：戰鬥 NPC {total}（敵人子類別 {enemies}，其中敵對 {hostile}、可選取 {targetable}；" +
             $"部位 {parts}；其他 {others}），清單列出 {Rows.Count}（半徑 {MaxDistance:0} 米" +
             $"{(Config.IncludeParts ? "，含部位" : string.Empty)}{(Config.IncludeNonHostile ? "，含非敵對" : string.Empty)}）" +
-            $"{(friendlySkipped > 0 ? $"，略過遊戲判為非敵人的 {friendlySkipped}" : string.Empty)}。";
+            $"{(friendlySkipped > 0 ? $"，略過遊戲判為非敵人的 {friendlySkipped}{SkippedIdsText()}" : string.Empty)}。";
 
         // 只有數字和先前完全一樣才不重寫：任何一個計數不同都是新的一行，鑑別力不變。
         if (statsSeen.Contains(line))
