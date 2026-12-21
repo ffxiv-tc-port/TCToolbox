@@ -36,7 +36,9 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         "逐部位列出「目前 → 建議」。按下「套用」才更換：所有部位先依序套用，套完就能換下一個僱員（這個視窗開著時會在背景再確認一次）；換下來的放進你的背包。" +
         "戰鬥職僱員自己背包裡品級更高的也會先拿到你的背包再穿上；採集職僱員的只提示、不自動拿出。品級 1 的時裝不拿；套裝要用到的件數預設保留給你，多出來的同款才拿。" +
         "傳喚鈴的僱員清單旁另有總覽，列出每位僱員能不能換裝（用上次選到那位僱員時記下的裝備估算）。" +
-        "某件沒換成會逐件說明、其他部位照換；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。";
+        "某件沒換成會逐件說明、其他部位照換；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。" +
+        "例外：遊戲不明原因拒絕給僱員穿脫或拿出（不是空間不足）時也整批停下，並把這批從兵裝庫拿出來、還沒穿上的放回原位。" +
+        "任務搜尋器排到副本時不開始，套用中則暫停到確認結束。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
 
@@ -88,6 +90,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
 
     private ulong runRetainerId;
     private int loggedSteps;
+    private string? announcedPause;
     private string lastRunSummary = string.Empty;
     private string lastLoggedNotice = string.Empty;
 
@@ -245,6 +248,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         if (!presenceOk) return $"無法確認僱員在場（{presenceReason}）";
         if (!CheckRunConditions(retainerId, out var why)) return why;
         if (RetainerGear.TryGetOpenConfirm(out var confirm)) return $"有確認框開著（{confirm}）";
+        if (RetainerGear.TryGetDutyPopBlock(out var dutyPop)) return dutyPop;
         if (InventoryManager.MemberFunctionPointers.MoveItemSlot == null) return "MoveItemSlot 特徵碼沒有解析出來";
         if (p.Notice.Length > 0) return p.Notice;
         if (p.UpgradeCount == 0) return "沒有可換的部位";
@@ -792,6 +796,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         AbandonSettling("開始了新的一批");
         runRetainerId = retainerId;
         loggedSteps = 0;
+        announcedPause = null;
 
         var rows = new List<RetainerEquipBatch.Row>();
         var bySlot = new SlotRow?[SlotCount];
@@ -845,6 +850,7 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
 
         var phase = b.Tick(DateTime.UtcNow);
         LogNewSteps(b);
+        AnnouncePause(b);
 
         switch (phase)
         {
@@ -859,6 +865,54 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             default:
                 return false;
         }
+    }
+
+    /// <summary>暫停開始時聊天欄說一次、Information 記開始與繼續。</summary>
+    private void AnnouncePause(RetainerEquipBatch b)
+    {
+        if (b.PausedReason == announcedPause) return;
+        if (b.PausedReason is { } reason)
+        {
+            Svc.Log.Information($"{LogPrefix} 暫停：{reason}；已套用 {b.AppliedCount}/{b.Rows.Count} 件。");
+            Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝暫停：{reason}。結束後會自動繼續；離開這位僱員就停止。");
+        }
+        else
+        {
+            Svc.Log.Information($"{LogPrefix} 繼續套用（暫停原因已消失：{announcedPause}）。");
+        }
+
+        announcedPause = b.PausedReason;
+    }
+
+    /// <summary>被拒後放回兵裝庫的結果：Information 記全部，聊天欄說一次（沒放回的逐件說在哪）。</summary>
+    private void ReportRestore(RetainerEquipBatch b)
+    {
+        if (b.RestoreTargets.Count == 0) return;
+
+        var back = new List<string>();
+        var left = new List<string>();
+        foreach (var r in b.RestoreTargets)
+        {
+            var why = "放回途中停止";
+            var returned = false;
+            foreach (var res in b.Restores)
+            {
+                if (res.Row != r) continue;
+                returned = res.Returned;
+                why = res.Why;
+            }
+
+            if (returned) back.Add($"「{r.NewName}」");
+            else left.Add($"「{r.NewName}」目前{Locate(r.New, r.Slot)}（{why}）");
+        }
+
+        Svc.Log.Information($"{LogPrefix} 放回兵裝庫：要放回 {b.RestoreTargets.Count} 件；已放回 {back.Count} 件" +
+                            $"{(back.Count > 0 ? "：" + string.Join("、", back) : string.Empty)}；沒放回 {left.Count} 件" +
+                            $"{(left.Count > 0 ? "：" + string.Join("、", left) : string.Empty)}。");
+        if (left.Count == 0)
+            Svc.Chat.Print($"[TC Toolbox] 僱員換裝：這批從兵裝庫拿出來的 {back.Count} 件已放回兵裝庫原位。");
+        else
+            Svc.Chat.PrintError($"[TC Toolbox] 僱員換裝：以下從兵裝庫拿出來的裝備沒放回兵裝庫：{string.Join("、", left)}。");
     }
 
     /// <summary>套用完：面板交還使用者，最後確認改在背景跑；已確定沒換成的這時就說，不等確認。</summary>
@@ -1022,6 +1076,8 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
                 if (r == row || r.Status is not RetainerEquipBatch.RowStatus.Failed) continue;
                 Svc.Chat.PrintError($"[TC Toolbox] ・{r.Label}「{r.NewName}」沒換成（{r.FailStep}）：{r.FailReason}。{DescribeWhereabouts(r)}");
             }
+
+            ReportRestore(batch);
         }
 
         EndRun($"已停止：{subject}（{reason}）。");
@@ -1109,6 +1165,8 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
         }
 
         public string? RunBlockReason() => CheckRunConditions(retainerId, out var why) ? null : why;
+
+        public string? PauseReason() => RetainerGear.TryGetDutyPopBlock(out var why) ? why : null;
 
         public RetainerEquipBatch.MoveOutcome Move(RetainerEquipBatch.Loc from, RetainerEquipBatch.Loc to)
         {
@@ -1344,7 +1402,8 @@ public sealed unsafe partial class RetainerEquipBest : TcModule
             HelpText.Tooltip(blocked
                 ? $"現在不能套用：{applyBlockReason}。"
                 : "照上面清單更換（兵裝庫或僱員背包來的先搬到你的背包；防具先卸到背包再穿上，武器最後直接替換）。所有部位先依序套用，套完面板就交還給你，可直接換下一個僱員；" +
-                  "這個視窗開著時會在背景等伺服器確認一次。沒換成或被退回的會在聊天欄逐件說明；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。");
+                  "這個視窗開著時會在背景等伺服器確認一次。沒換成或被退回的會在聊天欄逐件說明；套用途中出現確認框或視窗關掉就整批停下，不會自動復原。" +
+                  "遊戲不明原因拒絕給僱員穿脫或拿出時也整批停下，並把從兵裝庫拿出來、還沒穿上的放回原位；任務搜尋器排到副本時暫停。");
         }
 
         ImGui.SameLine();

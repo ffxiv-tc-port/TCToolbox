@@ -151,6 +151,23 @@ public static unsafe class RetainerGear
     }
 
     /// <summary>
+    /// 任務搜尋器排到（確認視窗開著、或已確認在等其他人）：開始前不給開始、套用中暫停。
+    /// 只在排隊中（InDutyQueue）不算：排隊時換裝實機成功過。
+    /// </summary>
+    public static bool TryGetDutyPopBlock(out string reason)
+    {
+        if (UiHelper.IsAnyAddonReady("ContentsFinderConfirm") || Svc.Condition[ConditionFlag.WaitingForDutyFinder] ||
+            Svc.Condition[ConditionFlag.WaitingForDuty])
+        {
+            reason = "任務搜尋器的副本已排到（確認視窗開著或等待其他人確認）";
+            return true;
+        }
+
+        reason = string.Empty;
+        return false;
+    }
+
+    /// <summary>
     /// 在場守衛：①裝備視窗開著且就緒 ②在傳喚鈴前 ③僱員裝備欄已載入 ④這一幀物件表裡有這位僱員 ⑤選取的僱員就是清單上那位。
     /// </summary>
     /// <param name="expectedRetainerId">擬清單時的 <c>RetainerId</c>；0＝只問「現在有沒有僱員在場」。</param>

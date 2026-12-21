@@ -9,6 +9,8 @@ namespace TCToolbox.Core;
 /// 契約：純邏輯，只透過 <see cref="IWorld"/> 讀寫、時間由呼叫端傳入；離線探針直接編這個檔，所以只能用 BCL。
 /// 同一部位的後一步依賴前一步的本機結果；某步本機結果沒出現或遊戲拒絕＝該部位剩下的步驟跳過，其他部位照做。
 /// 套用時 <see cref="IWorld.BatchStopReason"/>／<see cref="IWorld.RunBlockReason"/> 有值、或搬移被守衛擋下＝整批停，不讀回。
+/// 遊戲拒絕涉及僱員容器的搬移、且不是空間不足＝整批停：先把這批從兵裝庫拿出、還沒穿上的放回原格（<see cref="Phase.Restoring"/>），放回也被拒就停。
+/// <see cref="IWorld.PauseReason"/> 有值＝套用暫停、不搬下一步（放回不暫停：只動玩家自己的容器）。
 /// 最後確認時 <see cref="IWorld.BatchStopReason"/> 有值或呼叫端 <see cref="Abandon"/>＝<see cref="Phase.Abandoned"/>：不讀回，由呼叫端安靜收尾。
 /// 背包空格每一步當下依本機狀態挑，優先挑這一批還沒碰過的格（被退回時不會跟後面的搬移搶同一格）。
 /// </remarks>
@@ -74,6 +76,9 @@ public sealed class RetainerEquipBatch
         /// <summary>每次搬移前檢查：外部插件忙碌、探險中等。</summary>
         string? RunBlockReason();
 
+        /// <summary>每次搬移前檢查：任務搜尋器確認這類會自己過去的狀態；有值就暫停、不停批次。</summary>
+        string? PauseReason();
+
         MoveOutcome Move(Loc from, Loc to);
 
         /// <summary>玩家背包＋兵裝庫的件數；讀不到回 -1。</summary>
@@ -87,6 +92,7 @@ public sealed class RetainerEquipBatch
         Equip,
         SwapWeapon,
         RetainerBagToBag,
+        ReturnToArmory,
     }
 
     public enum RowStatus
@@ -109,6 +115,9 @@ public sealed class RetainerEquipBatch
 
         /// <summary>新裝備在僱員背包：先拿到玩家背包再穿（和 <see cref="FromArmory"/> 互斥）。</summary>
         public bool FromRetainerBag;
+
+        /// <summary>從兵裝庫搬到背包成功時的原格；沒搬過＝<see cref="Loc.None"/>。</summary>
+        public Loc ArmoryOrigin = Loc.None;
         public bool HasOld;
         public ItemKey Old;
         public string OldName = string.Empty;
@@ -133,7 +142,13 @@ public sealed class RetainerEquipBatch
 
         /// <summary>最後確認途中放棄（離開僱員、出現確認框、開始新的一批）：沒有讀回。</summary>
         Abandoned,
+
+        /// <summary>遊戲拒絕涉及僱員的搬移後，把兵裝庫拿出來的放回去；做完轉 <see cref="Stopped"/>。</summary>
+        Restoring,
     }
+
+    /// <param name="Why">沒放回的原因；放回成功為空。</param>
+    public readonly record struct RestoreResult(Row Row, bool Returned, string Why);
 
     private readonly IWorld world;
     private readonly HashSet<Loc> touched = [];
@@ -141,6 +156,8 @@ public sealed class RetainerEquipBatch
     private readonly Dictionary<ItemKey, int> delta = [];
     private readonly HashSet<ItemKey> uncertain = [];
     private readonly Dictionary<ItemKey, string> names = [];
+    private readonly List<Row> restoreTargets = [];
+    private int restoreIndex;
 
     private int rowIndex;
     private int stepIndex;
@@ -203,6 +220,15 @@ public sealed class RetainerEquipBatch
 
     public string StopDiagnostic { get; private set; } = string.Empty;
 
+    /// <summary>套用暫停中的原因（<see cref="IWorld.PauseReason"/>）；沒暫停為 null。</summary>
+    public string? PausedReason { get; private set; }
+
+    /// <summary>要放回兵裝庫的那幾件（沒進 <see cref="Phase.Restoring"/> 就是空的）。</summary>
+    public IReadOnlyList<Row> RestoreTargets => restoreTargets;
+
+    /// <summary>已有結果的放回；<see cref="RestoreTargets"/> 裡沒有結果的＝放回途中被外部停掉。</summary>
+    public List<RestoreResult> Restores { get; } = [];
+
     public int AppliedCount
     {
         get
@@ -219,6 +245,7 @@ public sealed class RetainerEquipBatch
         StepKind.RetainerBagToBag => "從僱員背包拿到你的背包",
         StepKind.Unequip => "卸下舊裝備",
         StepKind.Equip => "穿上新裝備",
+        StepKind.ReturnToArmory => "放回兵裝庫",
         _ => "替換武器",
     };
 
@@ -239,6 +266,10 @@ public sealed class RetainerEquipBatch
     {
         switch (Current)
         {
+            case Phase.Apply when PausedReason != null:
+                return $"暫停：{PausedReason}";
+            case Phase.Restoring:
+                return "把兵裝庫拿出來的裝備放回去";
             case Phase.Apply when rowIndex < Rows.Count:
                 var row = Rows[rowIndex];
                 return $"{row.Label}：{StepName(row.Steps[Math.Min(stepIndex, row.Steps.Count - 1)])}";
@@ -269,10 +300,12 @@ public sealed class RetainerEquipBatch
         if (world.BatchStopReason() is { } stop)
         {
             if (Current == Phase.Settle) return Abandon(stop, now);
+            if (Current == Phase.Restoring) return EndRestore(stop, now);
             return Stop(CurrentRow(), "套用時", stop, string.Empty, now);
         }
 
         if (Current == Phase.Apply) TickApply(now);
+        else if (Current == Phase.Restoring) TickRestore(now);
         else TickSettle(now);
         return Current;
     }
@@ -307,6 +340,9 @@ public sealed class RetainerEquipBatch
             EnterSettle(now);
             return;
         }
+
+        PausedReason = world.PauseReason();
+        if (PausedReason != null) return;
 
         Execute(Rows[rowIndex], Rows[rowIndex].Steps[stepIndex], now);
     }
@@ -343,6 +379,13 @@ public sealed class RetainerEquipBatch
                 return;
             case MoveKind.Refused:
                 Steps.Add(new StepRecord(row, kind, from, to, outcome.Code, -1));
+                // 只有空間不足的意思確定；其他碼不知道遊戲在擋什麼，接著搬只會一路被拒、把兵裝庫的東西留在背包。
+                if (kind != StepKind.ArmoryToBag && outcome.Code != MoveItemSlotCodes.NoSpace)
+                {
+                    BeginRestore(row, kind, outcome, now);
+                    return;
+                }
+
                 FailRow(row, kind, outcome.Reason);
                 nextAt = now.AddMilliseconds(StepIntervalMs);
                 return;
@@ -488,6 +531,7 @@ public sealed class RetainerEquipBatch
         switch (kind)
         {
             case StepKind.ArmoryToBag:
+                row.ArmoryOrigin = pendingFrom;
                 row.NewAt = pendingTo;
                 break;
             case StepKind.RetainerBagToBag:
@@ -542,6 +586,121 @@ public sealed class RetainerEquipBatch
         StopWhat = what;
         StopReason = reason;
         StopDiagnostic = diagnostic;
+        FinishedAt = now;
+        Current = Phase.Stopped;
+        return Current;
+    }
+
+    // ── 被拒後放回兵裝庫 ──
+
+    /// <remarks>本機結果沒出現過的（<see cref="uncertain"/>）不放：伺服器可能還在處理那一步。</remarks>
+    private void BeginRestore(Row row, StepKind kind, MoveOutcome outcome, DateTime now)
+    {
+        awaiting = false;
+        PausedReason = null;
+        StopRow = row;
+        StopWhat = StepName(kind);
+        StopReason = $"{outcome.Reason}；遊戲拒絕了涉及僱員的搬移，其餘部位不再嘗試";
+        StopDiagnostic = outcome.Diagnostic;
+        foreach (var r in Rows)
+            if (r.ArmoryOrigin != Loc.None && r.Status != RowStatus.Applied && !uncertain.Contains(r.New))
+                restoreTargets.Add(r);
+
+        Current = Phase.Restoring;
+        nextAt = now.AddMilliseconds(StepIntervalMs);
+        if (restoreTargets.Count == 0) EndRestore(string.Empty, now);
+    }
+
+    private void TickRestore(DateTime now)
+    {
+        if (awaiting)
+        {
+            PollRestore(now);
+            return;
+        }
+
+        if (now < nextAt) return;
+        if (restoreIndex >= restoreTargets.Count)
+        {
+            EndRestore(string.Empty, now);
+            return;
+        }
+
+        if (world.RunBlockReason() is { } block)
+        {
+            EndRestore(block, now);
+            return;
+        }
+
+        var row = restoreTargets[restoreIndex];
+        if (world.Holds(row.NewAt, row.New) != true)
+        {
+            if (!world.TryFindInBags(row.New, out var found))
+            {
+                SkipRestore(row, "背包裡找不到", now);
+                return;
+            }
+
+            row.NewAt = found;
+        }
+
+        if (world.Holds(row.ArmoryOrigin, ItemKey.Empty) != true)
+        {
+            SkipRestore(row, "兵裝庫原來那格已經有東西", now);
+            return;
+        }
+
+        var outcome = world.Move(row.NewAt, row.ArmoryOrigin);
+        if (outcome.Kind != MoveKind.Sent)
+        {
+            Steps.Add(new StepRecord(row, StepKind.ReturnToArmory, row.NewAt, row.ArmoryOrigin, outcome.Code, -1));
+            EndRestore(outcome.Kind == MoveKind.Refused ? $"放回也被遊戲拒絕（{outcome.Reason}）" : outcome.Reason, now);
+            return;
+        }
+
+        awaiting = true;
+        movedAt = now;
+        pendingFrom = row.NewAt;
+        pendingTo = row.ArmoryOrigin;
+        pendingCode = outcome.Code;
+        PollRestore(now);
+    }
+
+    private void PollRestore(DateTime now)
+    {
+        var row = restoreTargets[restoreIndex];
+        var elapsed = (int)(now - movedAt).TotalMilliseconds;
+        if (world.Holds(pendingTo, row.New) == true)
+        {
+            Steps.Add(new StepRecord(row, StepKind.ReturnToArmory, pendingFrom, pendingTo, pendingCode, elapsed));
+            awaiting = false;
+            row.NewAt = pendingTo;
+            Restores.Add(new RestoreResult(row, true, string.Empty));
+            restoreIndex++;
+            nextAt = now.AddMilliseconds(StepIntervalMs);
+            return;
+        }
+
+        if (elapsed < LocalLimitMs) return;
+
+        Steps.Add(new StepRecord(row, StepKind.ReturnToArmory, pendingFrom, pendingTo, pendingCode, -1));
+        EndRestore($"放回後 {LocalLimitMs / 1000} 秒內本機狀態沒有變", now);
+    }
+
+    private void SkipRestore(Row row, string why, DateTime now)
+    {
+        Restores.Add(new RestoreResult(row, false, why));
+        restoreIndex++;
+        nextAt = now;
+    }
+
+    /// <summary>剩下沒放的都記成沒放回（原因 <paramref name="why"/>），轉 <see cref="Phase.Stopped"/>。</summary>
+    private Phase EndRestore(string why, DateTime now)
+    {
+        for (; restoreIndex < restoreTargets.Count; restoreIndex++)
+            Restores.Add(new RestoreResult(restoreTargets[restoreIndex], false, why.Length > 0 ? why : "沒有放回"));
+
+        awaiting = false;
         FinishedAt = now;
         Current = Phase.Stopped;
         return Current;
