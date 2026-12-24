@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Ipc;
 using TCToolbox.Core;
 using TcUiKit;
@@ -59,6 +58,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     private readonly object gate = new();
     private readonly FrontlineObjectiveTracker tracker = new();
     private readonly FrontlineSnapshotCache rowCache = new();
+    private readonly Dictionary<(string Name, int Rank), string> rowLabels = [];
     private ICallGateSubscriber<uint, uint, uint, uint, uint, uint, object>? subscriber;
 
     private static FrontlineObjectivePanelConfig Config => Plugin.Instance.Config.FrontlineObjectivePanel;
@@ -210,7 +210,8 @@ public sealed partial class FrontlineObjectivePanel : TcModule
             lastForeign = tracker.LastForeignDirector;
             sawStart = tracker.SawMatchStart;
             measuredExpire = tracker.MeasuredOvooExpireSeconds;
-            bounds = tracker.MapBounds();
+            // 只有 EnsureViewArea 要重設範圍時才用得到；MapBounds 每次呼叫都會配置。
+            bounds = events > 0 && viewMap != map ? tracker.MapBounds() : null;
             tracker.Scores.CopyTo(scoreCopy);
             winScore = tracker.WinScore;
         }
@@ -241,9 +242,17 @@ public sealed partial class FrontlineObjectivePanel : TcModule
                     DrawMiniMap(rows, playerPos, playerRot, territory, map, winScore);
 
                 var listHeight = MathF.Max(ImGui.GetContentRegionAvail().Y, ImGui.GetTextLineHeightWithSpacing() * 4);
-                using var list = ImRaii.Child("##frontlineObjectiveList", new Vector2(0, listHeight));
-                if (list)
-                    DrawRows(rows, playerPos);
+                // 不用 ImRaii：它的結束物件是裝箱的 struct，每幀配置；EndChild 與 BeginChild 的結果無關、一律呼叫。
+                var listVisible = ImGui.BeginChild("##frontlineObjectiveList", new Vector2(0, listHeight));
+                try
+                {
+                    if (listVisible)
+                        DrawRows(rows, playerPos);
+                }
+                finally
+                {
+                    ImGui.EndChild();
+                }
             }
         }
 
@@ -301,7 +310,11 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         if (map == FrontlineMap.OnsalHakair)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled(measuredExpire is { } m ? $"失效 {m:0.0} 秒（實測）" : "失效約 30 秒（未實測）");
+            // 分兩支呼叫：三元運算式會先把插值組成 string；直接傳給 ImGui 才走它的免配置插值。
+            if (measuredExpire is { } m)
+                ImGui.TextDisabled($"失效 {m:0.0} 秒（實測）");
+            else
+                ImGui.TextDisabled("失效約 30 秒（未實測）");
             UiHelperTooltip("敖包占領後多久失效，資料裡沒有；先用觀察值 30 秒，本場量到一次「占領→失效」就改用實測值。");
         }
         else if (map == FrontlineMap.Secure)
@@ -326,9 +339,9 @@ public sealed partial class FrontlineObjectivePanel : TcModule
     private void DrawRows(List<FrontlineObjectiveView> rows, Vector2? playerPos)
     {
         var idle = 0;
-        using (var table = ImRaii.Table("##frontlineObjectives", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
+        if (ImGui.BeginTable("##frontlineObjectives", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
         {
-            if (table)
+            try
             {
                 ImGui.TableSetupColumn("目標", ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableSetupColumn("狀態");
@@ -347,6 +360,10 @@ public sealed partial class FrontlineObjectivePanel : TcModule
                     DrawRow(v, playerPos);
                 }
             }
+            finally
+            {
+                ImGui.EndTable();
+            }
         }
 
         if (idle > 0)
@@ -359,9 +376,9 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         ImGui.TableNextRow();
 
         ImGui.TableNextColumn();
-        var rank = v.Rank >= 0 ? $"［{FrontlineObjectiveTracker.RankName(v.Rank)}］" : string.Empty;
-        ImGui.TextColored(v.Phase == FrontlineObjectivePhase.Unknown ? UnknownColor : WithAlpha(Vector4.One, v.Confirmed ? 1f : PossibleAlpha), v.Name + rank);
-        UiHelperTooltip(v.Detail + (v.Estimated ? "\n倒數是推估值。" : string.Empty));
+        ImGui.TextColored(v.Phase == FrontlineObjectivePhase.Unknown ? UnknownColor : WithAlpha(Vector4.One, v.Confirmed ? 1f : PossibleAlpha), RowLabel(v));
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            TcUi.Tooltip(v.Estimated ? v.Detail + "\n倒數是推估值。" : v.Detail);
 
         ImGui.TableNextColumn();
         ImGui.TextColored(color, v.Status);
@@ -374,9 +391,23 @@ public sealed partial class FrontlineObjectivePanel : TcModule
         }
         else if (v.Fraction is { } f)
         {
-            var overlay = v.SecondsLeft is { } s ? (v.Estimated ? $"約 {s:0} 秒" : $"{s:0} 秒") : $"{f * 100:0}%";
-            using var c = ImRaii.PushColor(ImGuiCol.PlotHistogram, color);
-            ImGui.ProgressBar(Math.Clamp(f, 0f, 1f), new Vector2(barWidth, 0), overlay);
+            // 進度文字直接交給 ImGui 的插值（不先組成 string）；顏色不經 ImRaii.PushColor（每次 new 一個物件）。
+            var fraction = Math.Clamp(f, 0f, 1f);
+            var size = new Vector2(barWidth, 0);
+            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, color);
+            try
+            {
+                if (v.SecondsLeft is not { } s)
+                    ImGui.ProgressBar(fraction, size, $"{f * 100:0}%");
+                else if (v.Estimated)
+                    ImGui.ProgressBar(fraction, size, $"約 {s:0} 秒");
+                else
+                    ImGui.ProgressBar(fraction, size, $"{s:0} 秒");
+            }
+            finally
+            {
+                ImGui.PopStyleColor();
+            }
         }
         else if (v.SecondsLeft is { } s)
         {
@@ -400,6 +431,20 @@ public sealed partial class FrontlineObjectivePanel : TcModule
             ImGui.TextColored(UnknownColor, "?");
             UiHelperTooltip(v.Position == null ? "這個目標的座標還沒驗過，不顯示距離。" : "讀不到自己的位置。");
         }
+    }
+
+    /// <summary>列上的「名稱［等級］」；同一組名稱與等級只組一次字串（每場換區時清空）。</summary>
+    private string RowLabel(FrontlineObjectiveView v)
+    {
+        if (v.Rank < 0)
+            return v.Name;
+        if (!rowLabels.TryGetValue((v.Name, v.Rank), out var label))
+        {
+            label = v.Name + $"［{FrontlineObjectiveTracker.RankName(v.Rank)}］";
+            rowLabels[(v.Name, v.Rank)] = label;
+        }
+
+        return label;
     }
 
     /// <summary>在目前游標處畫一個北朝上的方向箭頭（世界 X＝右、Z＝下，與遊戲地圖同向）。</summary>

@@ -5,7 +5,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Config;
-using Dalamud.Interface.Utility.Raii;
 using TCToolbox.Core;
 using BattalionRow = Lumina.Excel.Sheets.Battalion;
 using CSCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
@@ -56,6 +55,11 @@ public sealed partial class FrontlineObjectivePanel
     private bool battalionTableTried;
     private bool loggedGrowth;
 
+    /// <summary>圖例三隊的文字只由「我方」與領先位元組決定；兩者沒變就沿用。</summary>
+    private readonly string[] legendLabels = new string[3];
+    private int legendSelfTeam = int.MinValue;
+    private int legendLeaderMask = int.MinValue;
+
     /// <summary>第一次畫圖起多久快照仍一直是 0 人就寫一行「不該發生」。</summary>
     private const double EmptySnapshotAlarmSeconds = 120;
 
@@ -105,6 +109,7 @@ public sealed partial class FrontlineObjectivePanel
         startedSeenAt = -1;
         loggedSummary = false;
         loggedGrowth = false;
+        rowLabels.Clear();
     }
 
     /// <summary>只在框架執行緒呼叫；物件表的包裝當場讀完就丟，不留到下一幀。</summary>
@@ -279,7 +284,8 @@ public sealed partial class FrontlineObjectivePanel
     /// <summary>圖例：「霧：雙蛇黨 12・不滅隊 9」，各段用該隊顏色；整段當一個項目給 tooltip。</summary>
     private void DrawFogLegend()
     {
-        using (ImRaii.Group())
+        ImGui.BeginGroup();
+        try
         {
             if (fog.EnemyCount == 0)
             {
@@ -296,6 +302,10 @@ public sealed partial class FrontlineObjectivePanel
                     ImGui.TextColored(FogChannelColor(c), part);
                 }
             }
+        }
+        finally
+        {
+            ImGui.EndGroup();
         }
 
         UiHelperTooltip("霧照陣營顏色（和玩家點同色）標出敵人聚集的地方，人越多越濃；兩隊交戰的地方顏色混在一起。\n"
@@ -320,7 +330,10 @@ public sealed partial class FrontlineObjectivePanel
     {
         var fogOn = Config.ShowEnemyFog;
         var showPlayers = Config.ShowPlayers;
-        using (ImRaii.Disabled(!showPlayers))
+        var disabled = !showPlayers;
+        if (disabled)
+            ImGui.BeginDisabled();
+        try
         {
             if (ImGui.Checkbox("敵人密度霧", ref fogOn))
             {
@@ -328,6 +341,11 @@ public sealed partial class FrontlineObjectivePanel
                 Plugin.Instance.Config.Save();
                 playersTakenAt = ElapsedGate.Never;
             }
+        }
+        finally
+        {
+            if (disabled)
+                ImGui.EndDisabled();
         }
 
         UiHelperTooltip(showPlayers
@@ -507,12 +525,22 @@ public sealed partial class FrontlineObjectivePanel
             return;
         }
 
+        if (legendSelfTeam != selfTeam || legendLeaderMask != leaderMask)
+        {
+            legendSelfTeam = selfTeam;
+            legendLeaderMask = leaderMask;
+            for (var t = 0; t < 3; t++)
+            {
+                var mark = (t == selfTeam ? "（我方）" : string.Empty) + ((leaderMask & (1 << t)) != 0 ? "▲" : string.Empty);
+                legendLabels[t] = FrontlineObjectiveTracker.TeamName(t) + mark;
+            }
+        }
+
         for (var t = 0; t < 3; t++)
         {
             if (t > 0)
                 ImGui.SameLine();
-            var mark = (t == selfTeam ? "（我方）" : string.Empty) + ((leaderMask & (1 << t)) != 0 ? "▲" : string.Empty);
-            ImGui.TextColored(TeamColors[t], FrontlineObjectiveTracker.TeamName(t) + mark);
+            ImGui.TextColored(TeamColors[t], legendLabels[t]);
         }
 
         UiHelperTooltip("▲＝分數領先；領先的敵隊玩家點畫得稍大。白色箭頭是自己。\n只畫得到遊戲有載入的玩家（太遠的不會出現）；倒下的不畫。");
@@ -534,7 +562,12 @@ public sealed partial class FrontlineObjectivePanel
         if (players.Count == 0)
             return;
         loggedSummary = true;
+        WriteSummary(territory, map, battalionBase, selfTeam, leaderMask, winScore, now, started);
+    }
 
+    // 與 MaybeLogSummary 分開：這裡的 lambda 捕獲參數，閉包在方法一進入就配置，留在每幀都會進的方法裡就是每幀一個物件。
+    private void WriteSummary(uint territory, FrontlineMap map, int? battalionBase, int selfTeam, int leaderMask, int winScore, double now, bool started)
+    {
         var counts = new int[4];
         int tableHostile = 0, tableFriendly = 0, tableUnknown = 0, flagOnHostile = 0, flagOnFriendly = 0;
         var byBattalion = new SortedDictionary<byte, int>();

@@ -774,8 +774,10 @@ public sealed class AutoCountPlayers : TcModule
                 ImGui.TableSetupColumn("距離", ImGuiTableColumnFlags.WidthFixed, UiScale.Px(56f));
                 ImGui.TableHeadersRow();
 
-                foreach (var p in players.ToArray())
+                // 不複製清單：只有框架執行緒的輪詢會改 players，繪製也在框架執行緒，迴圈內沒有路徑會改它。
+                for (var i = 0; i < players.Count; i++)
                 {
+                    var p = players[i];
                     if (!string.IsNullOrWhiteSpace(search) &&
                         !p.Name.Contains(search, System.StringComparison.OrdinalIgnoreCase)) continue;
 
