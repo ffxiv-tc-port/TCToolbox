@@ -217,6 +217,7 @@ public sealed class Plugin : IDalamudPlugin
 
         LogModuleState();
         ModuleNumbers.Validate(Modules);
+        ModuleDomains.Validate(Modules);
 
         // 跨外掛熱鍵撞鍵偵測：唯讀掃描別的外掛的設定檔，結果畫在主視窗頂端。
         HotkeyConflictProbe.EnsureWatching();

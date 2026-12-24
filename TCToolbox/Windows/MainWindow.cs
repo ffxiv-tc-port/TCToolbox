@@ -32,6 +32,7 @@ public sealed class MainWindow : Window
         DrawHotkeyConflicts();
         if (PluginConfigBackup.BannerText is { } backupBanner) ImGui.TextColored(NoticeWarnColor, backupBanner);
         DrawToolbar();
+        DrawDomainBar();
         ImGui.Separator();
         ImGui.Spacing();
 
@@ -193,11 +194,7 @@ public sealed class MainWindow : Window
 
         if (DrawSearchResults(RowFilter.Favorites)) return;
 
-        foreach (var module in plugin.Modules)
-        {
-            if (!plugin.IsFavorite(module)) continue;
-            DrawModuleRow(module);
-        }
+        DrawModuleList(RowFilter.Favorites);
     }
 
     /// <summary>
@@ -240,27 +237,8 @@ public sealed class MainWindow : Window
 
         if (DrawSearchResults(RowFilter.Active, showLocation: true)) return;
 
-        var drawn = 0;
-
-        foreach (var category in ModuleCategoryInfo.DisplayOrder)
-        {
-            foreach (var module in plugin.Modules)
-            {
-                if (!module.IsEnabled || module.Category != category) continue;
-                DrawModuleRow(module, true);
-                drawn++;
-            }
-        }
-
-        // 🔴 收尾這一輪撿的是「分類沒被列進 DisplayOrder」的模組。
-        //    不撿的話它們會從這一頁上<b>靜默消失</b>——而那正是最該被看見的一種模組。
-        if (drawn >= count) return;
-
-        foreach (var module in plugin.Modules)
-        {
-            if (!module.IsEnabled || IsOnACategoryTab(module.Category)) continue;
-            DrawModuleRow(module, true);
-        }
+        // 單趟走訪整份排序清單：分類不在 DisplayOrder 裡的模組也照樣列出（不會從這頁消失）。
+        DrawModuleList(RowFilter.Active, showLocation: true);
     }
 
     /// <summary>這個分類有沒有自己的分頁（＝有沒有被列進 <see cref="ModuleCategoryInfo.DisplayOrder"/>）。</summary>
@@ -303,11 +281,7 @@ public sealed class MainWindow : Window
 
         if (DrawSearchResults(RowFilter.Manual)) return;
 
-        foreach (var module in plugin.Modules)
-        {
-            if (!module.IsManualTrigger) continue;
-            DrawModuleRow(module);
-        }
+        DrawModuleList(RowFilter.Manual);
     }
 
     /// <summary>畫一個分類分頁。</summary>
@@ -336,11 +310,7 @@ public sealed class MainWindow : Window
 
         if (DrawSearchResults(RowFilter.Category, category)) return;
 
-        foreach (var module in plugin.Modules)
-        {
-            if (module.Category != category) continue;
-            DrawModuleRow(module);
-        }
+        DrawModuleList(RowFilter.Category, category);
     }
 
     /// <summary>
@@ -363,8 +333,7 @@ public sealed class MainWindow : Window
 
         if (DrawSearchResults(RowFilter.All)) return;
 
-        foreach (var module in plugin.Modules)
-            DrawModuleRow(module);
+        DrawModuleList(RowFilter.All);
     }
 
     /// <summary>分頁自己的篩選條件；搜尋結果先照符合順序排，再套用這個條件。</summary>
@@ -377,14 +346,161 @@ public sealed class MainWindow : Window
         Manual,
     }
 
-    private bool PassesFilter(TcModule module, RowFilter filter, ModuleCategory category) => filter switch
+    private bool PassesFilter(TcModule module, RowFilter filter, ModuleCategory category) =>
+        (domainFilter is not { } wanted || ModuleDomains.Get(module.InternalName) == wanted)
+        && filter switch
+        {
+            RowFilter.Favorites => plugin.IsFavorite(module),
+            RowFilter.Active => module.IsEnabled,
+            RowFilter.Category => module.Category == category,
+            RowFilter.Manual => module.IsManualTrigger,
+            _ => true,
+        };
+
+    /// <summary>領域篩選；<see langword="null"/>＝不篩。只存記憶體、不寫設定檔（篩選存檔會讓人下次開窗以為模組不見了）。</summary>
+    private ModuleDomain? domainFilter;
+
+    // 依「領域順序 → 固定編號 → InternalName」排好的全部模組；模組清單在執行期不變，建一次。
+    // 領域順序與標題字串一併快取，每幀只讀現成的陣列。
+    private TcModule[]? sortedModules;
+    private int[] sortedDomainIndex = [];
+    private ModuleDomain[] chipDomains = [];
+    private string[] chipLabels = [];
+    private string[] chipVisible = [];
+    private string[] headerLabels = [];
+    private const string AllDomainsLabel = "全部領域##tct-dom-all";
+
+    private void EnsureSorted()
     {
-        RowFilter.Favorites => plugin.IsFavorite(module),
-        RowFilter.Active => module.IsEnabled,
-        RowFilter.Category => module.Category == category,
-        RowFilter.Manual => module.IsManualTrigger,
-        _ => true,
-    };
+        var modules = plugin.Modules;
+        if (sortedModules != null && sortedModules.Length == modules.Count) return;
+
+        var count = modules.Count;
+        var order = ModuleDomainInfo.DisplayOrder;
+        var perDomain = new int[order.Length + 1];
+        var keys = new (int Domain, int Number, string Name)[count];
+        var items = new TcModule[count];
+        for (var i = 0; i < count; i++)
+        {
+            items[i] = modules[i];
+            var domain = ModuleDomainInfo.OrderOf(ModuleDomains.Get(modules[i].InternalName));
+            perDomain[domain]++;
+            keys[i] = (domain, ModuleNumbers.TryGet(modules[i].InternalName, out var number) ? number : int.MaxValue, modules[i].InternalName);
+        }
+
+        Array.Sort(keys, items, Comparer<(int Domain, int Number, string Name)>.Create(static (a, b) =>
+        {
+            var byDomain = a.Domain.CompareTo(b.Domain);
+            if (byDomain != 0) return byDomain;
+            var byNumber = a.Number.CompareTo(b.Number);
+            return byNumber != 0 ? byNumber : string.CompareOrdinal(a.Name, b.Name);
+        }));
+
+        var indexes = new int[count];
+        for (var i = 0; i < count; i++) indexes[i] = keys[i].Domain;
+
+        var chips = new List<int>();
+        for (var d = 0; d < order.Length; d++)
+        {
+            if (perDomain[d] > 0) chips.Add(d);
+        }
+
+        chipDomains = new ModuleDomain[chips.Count];
+        chipLabels = new string[chips.Count];
+        chipVisible = new string[chips.Count];
+        for (var c = 0; c < chips.Count; c++)
+        {
+            chipDomains[c] = order[chips[c]];
+            chipVisible[c] = $"{ModuleDomainInfo.Title(order[chips[c]])} ({perDomain[chips[c]]})";
+            chipLabels[c] = $"{chipVisible[c]}##tct-dom-{chips[c]}";
+        }
+
+        headerLabels = new string[order.Length + 1];
+        for (var d = 0; d <= order.Length; d++)
+            headerLabels[d] = $"▍{ModuleDomainInfo.Title(d < order.Length ? order[d] : ModuleDomain.Unclassified)}";
+
+        sortedDomainIndex = indexes;
+        sortedModules = items;
+    }
+
+    private static readonly Vector4 DomainChipOnColor = new(0.26f, 0.59f, 0.98f, 0.55f);
+
+    /// <summary>搜尋列下方的領域篩選列：點一個領域只列那個領域，再點一次或點「全部領域」回到分組顯示。</summary>
+    private void DrawDomainBar()
+    {
+        EnsureSorted();
+        var style = ImGui.GetStyle();
+        var limit = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+
+        ImGui.TextDisabled("領域");
+        if (TcUi.InfoMarker(sameLine: true))
+        {
+            using var tip = TcUi.BeginTooltip();
+            ImGui.TextUnformatted("每個模組只屬於一個領域，不論它在哪個分類分頁。");
+            ImGui.TextUnformatted("沒有篩選時，每一頁都依「領域順序、領域內按固定編號」排列並標出領域名。");
+            ImGui.TextUnformatted("點一個領域＝只列那個領域的模組（搜尋也只在該領域內找）。領域篩選不會存檔。");
+        }
+
+        ImGui.SameLine();
+        if (DrawDomainChip(AllDomainsLabel, domainFilter == null)) domainFilter = null;
+
+        for (var c = 0; c < chipDomains.Length; c++)
+        {
+            var width = ImGui.CalcTextSize(chipVisible[c]).X + (style.FramePadding.X * 2);
+            var right = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X;
+            if (right + style.ItemSpacing.X + width < limit) ImGui.SameLine();
+
+            var on = domainFilter == chipDomains[c];
+            if (DrawDomainChip(chipLabels[c], on))
+                domainFilter = on ? null : chipDomains[c];
+        }
+    }
+
+    private static bool DrawDomainChip(string label, bool on)
+    {
+        if (on) ImGui.PushStyleColor(ImGuiCol.Button, DomainChipOnColor);
+        var clicked = ImGui.SmallButton(label);
+        if (on) ImGui.PopStyleColor();
+        return clicked;
+    }
+
+    /// <summary>
+    /// 照排序清單畫這一頁的模組；沒有領域篩選時在領域換組處畫一行領域名。
+    /// </summary>
+    /// <remarks>
+    /// 🔴 每個模組在清單裡只出現一次，所以「同一頁同一 id 畫兩次」不會發生；
+    /// 領域表漏填的模組歸「未分類」排在最後，不會被丟掉。
+    /// </remarks>
+    private void DrawModuleList(RowFilter filter, ModuleCategory category = default, bool showLocation = false)
+    {
+        EnsureSorted();
+        var items = sortedModules!;
+        var drawn = 0;
+        var lastDomain = -1;
+        var headers = domainFilter == null;
+        for (var i = 0; i < items.Length; i++)
+        {
+            var module = items[i];
+            if (!PassesFilter(module, filter, category)) continue;
+
+            var domain = sortedDomainIndex[i];
+            if (headers && domain != lastDomain)
+            {
+                if (drawn > 0) ImGui.Spacing();
+                ImGui.TextDisabled(headerLabels[domain]);
+                lastDomain = domain;
+            }
+
+            DrawModuleRow(module, showLocation);
+            drawn++;
+        }
+
+        if (drawn == 0 && !headers)
+        {
+            ImGui.Spacing();
+            ImGui.TextDisabled("這一頁在目前選的領域裡沒有模組（點上方的「全部領域」取消篩選）");
+        }
+    }
 
     /// <summary>有搜尋字時照符合順序畫這一頁的結果並回傳 <see langword="true"/>；沒有搜尋字回 <see langword="false"/>、什麼都不畫。</summary>
     private bool DrawSearchResults(RowFilter filter, ModuleCategory category = default, bool showLocation = false)
@@ -409,7 +525,7 @@ public sealed class MainWindow : Window
         {
             ImGui.Spacing();
             // 分開兩個呼叫：插值字串直接交給 ImGui 才不先組成 string（三元運算會先組）。
-            if (searchMatchCount == 0 || filter == RowFilter.All)
+            if (searchMatchCount == 0 || (filter == RowFilter.All && domainFilter == null))
                 ImGui.TextDisabled("沒有符合的項目");
             else
                 ImGui.TextDisabled($"這一頁沒有符合的項目（別的分頁有 {searchMatchCount} 項，「全部」分頁看得到）");
@@ -441,14 +557,14 @@ public sealed class MainWindow : Window
         var spacing = style.ItemSpacing.X;
         ImGui.SetNextItemWidth(Math.Max(UiScale.Px(120f), avail - clearWidth - summaryWidth - showAllWidth - (spacing * 4)));
 
-        if (ImGui.InputTextWithHint("##tctsearch", "搜尋編號、模組名稱、說明或分類", searchBuffer))
+        if (ImGui.InputTextWithHint("##tctsearch", "搜尋編號、模組名稱、說明、分類或領域", searchBuffer))
             ApplySearch(ReadSearchBuffer());
 
         if (ImGui.IsItemHovered())
         {
             TcUi.Tooltip(
                 "打編號（例 12 或 #12）直接找到那個模組，排在最前面；後面接文字比對的結果。\n"
-                + "文字比對模組的中文名稱、英文名稱、分類與說明（英文不分大小寫）。\n"
+                + "文字比對模組的中文名稱、英文名稱、分類、領域與說明（英文不分大小寫）。\n"
                 + "每個分頁都套用同一個搜尋字，只列出這一頁裡符合的模組。\n"
                 + "模組設定裡的個別選項不在搜尋範圍內：找到模組後展開它的「設定」。\n"
                 + "搜尋字只留在這次開著的期間，不會存檔。");
@@ -580,6 +696,7 @@ public sealed class MainWindow : Window
             module.GetType().Name,
             ModuleCategoryInfo.Title(module.Category),
             ModuleCategoryInfo.Id(module.Category),
+            ModuleDomainInfo.Title(ModuleDomains.Get(module.InternalName)),
             module.Description,
         };
         parts.AddRange(ModuleAliases.Get(module.InternalName));
