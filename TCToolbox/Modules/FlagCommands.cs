@@ -360,7 +360,13 @@ public sealed unsafe class FlagCommands : TcModule
 
         // 旗標只有 X／Z，高度要問 vnavmesh：從很高的地方往下找地板（做法同 vnavmesh 自己）。
         var probe = new Vector3(flag.WorldX, FloorProbeHeight, flag.WorldZ);
-        if (!ExternalNav.TryFindPointOnFloor(probe, allowUnlandable: false, FloorProbeHalfExtent, out var destination))
+        Vector3? floor = ExternalNav.TryFindPointOnFloor(probe, allowUnlandable: false, FloorProbeHalfExtent, out var onFloor)
+            ? onFloor
+            : null;
+        // 飛行路線到得了屋頂、斷崖上方，照舊用正下方的地板；只有地面路線才改挑走得到的落點。
+        if (!ExternalNav.WillFly(Config.AllowFly) && Svc.Objects.LocalPlayer is { } player)
+            floor = ResolveGroundFlagDestination(probe, floor, player.Position);
+        if (floor is not { } destination)
         {
             Svc.Chat.PrintError("[TC Toolbox] 旗標的位置下面找不到可以站的地板，無法導航。");
             return;
@@ -397,6 +403,39 @@ public sealed unsafe class FlagCommands : TcModule
             $"（區域 {flag.TerritoryId}）飛行={Config.AllowFly}");
 
         Svc.Chat.Print($"[TC Toolbox] 前往地圖旗標（{NavStop.Command} 可停下）。");
+    }
+
+    /// <summary>地面 /gotoflag 在旗標附近找走得到的落點的半徑（公尺；同 /vnav moveflag）。</summary>
+    private const float GroundReachRadius = 50f;
+
+    /// <summary>上次「附近找不到走得到的點」提示的旗標；同一個旗標只提示一次。</summary>
+    private (float X, float Z)? lastNoReachNoticeFlag;
+
+    private Vector3? ResolveGroundFlagDestination(Vector3 probe, Vector3? floor, Vector3 from)
+    {
+        var result = ExternalNav.ResolveGroundDestination(probe, floor, from, GroundReachRadius, out var kind);
+        switch (kind)
+        {
+            // 索引還在建時提供端回的就是正下方的地板，那不算換落點。
+            case ExternalNav.GroundDestinationKind.ReachableNear
+                when result is { } near && (floor is not { } same || Vector3.Distance(same, near) > 0.5f):
+                Svc.Log.Information(
+                    $"[{InternalName}] 旗標正下方的落點 {(floor is { } f ? f.ToString("F1") : "（沒有）")} 從目前位置走不到，"
+                    + $"改走到 {near:F1}（離旗標水平 {Vector2.Distance(new(near.X, near.Z), new(probe.X, probe.Z)):F1} 米）");
+                break;
+            case ExternalNav.GroundDestinationKind.FloorFallback:
+                Svc.Log.Information(
+                    $"[{InternalName}] 旗標 {GroundReachRadius:F0} 米內找不到從目前位置走得到的落點，退回旗標正下方的落點 {floor.GetValueOrDefault():F1}");
+                if (lastNoReachNoticeFlag != (probe.X, probe.Z))
+                {
+                    lastNoReachNoticeFlag = (probe.X, probe.Z);
+                    Svc.Chat.Print(
+                        $"[TC Toolbox] 旗標 {GroundReachRadius:F0} 米內找不到從目前位置走得到的地點，改走向旗標正下方，可能走不到。");
+                }
+                break;
+        }
+
+        return result;
     }
 
     public override void DrawConfig()

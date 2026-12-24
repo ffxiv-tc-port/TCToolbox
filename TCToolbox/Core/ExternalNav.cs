@@ -75,6 +75,19 @@ internal static class ExternalNav
     private static readonly Lazy<ICallGateSubscriber<Vector3, bool, float, Vector3?>> VnavPointOnFloor =
         new(() => Svc.PluginInterface.GetIpcSubscriber<Vector3, bool, float, Vector3?>("vnavmesh.Query.Mesh.PointOnFloor"));
 
+    // 連通查詢：型別逐字照 vnavmesh IPCProvider（同一版加入；舊版沒有＝IpcNotReadyError）。
+    // IsConnected 回 1 走得到、0 走不到、-1 不知道；ReachablePointNear 的 null＝半徑內沒有走得到的點。
+    private static readonly Lazy<ICallGateSubscriber<Vector3, Vector3, float, float, int>> VnavIsConnected =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<Vector3, Vector3, float, float, int>("vnavmesh.Query.Mesh.IsConnected"));
+
+    private static readonly Lazy<ICallGateSubscriber<Vector3, Vector3, float, Vector3?>> VnavReachablePointNear =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<Vector3, Vector3, float, Vector3?>("vnavmesh.Query.Mesh.ReachablePointNear"));
+
+    private const long ReachQueryRetryMs = 60_000;
+    // 擲 IpcError 後到這個 TickCount64 前不再問連通端點；中途更新 vnavmesh 不必重開遊戲。
+    private static long reachQueryRetryAt;
+    private static bool reachQueryFallbackLogged;
+
     // 📌 AutoDuty 與 BossMod 的「正在導航」旗標：
     //    AutoDuty/IPC/IPCProvider.cs 的 [EzIPC] public bool IsNavigating()（前綴取自 InternalName，即 AutoDuty），
     //    BossmodReborn/BossMod/Framework/IPCProvider.cs 的 Register("AI.IsNavigating", ...)（那支 Register 實作是 "BossMod." + name）。
@@ -380,6 +393,74 @@ internal static class ExternalNav
             return false;
         }
     }
+
+    /// <summary>連通查詢（<see cref="ResolveGroundDestination"/>）的結果。</summary>
+    public enum GroundDestinationKind
+    {
+        /// <summary>舊落點從目前位置走得到，照舊走去那裡。</summary>
+        FloorReachable,
+        /// <summary>舊落點走不到或沒有，改走附近走得到的點。</summary>
+        ReachableNear,
+        /// <summary>半徑內找不到走得到的點，退回舊落點（可能走不到）。</summary>
+        FloorFallback,
+        /// <summary>vnavmesh 沒有連通端點（舊版／沒裝）、或不知道走不走得到：照舊用舊落點。</summary>
+        FloorUnchecked,
+    }
+
+    /// <summary>
+    /// 地面走向一個只有 XZ 的位置時挑落點，規則同 vnavmesh 的 /vnav moveflag：
+    /// 正下方的舊落點（<see cref="TryFindPointOnFloor"/> 的結果，由呼叫端傳入）從 <paramref name="from"/> 走得到就用它；
+    /// 走不到或沒有才在 <paramref name="radiusXZ"/> 內找走得到的點；都沒有就回舊落點。只在框架執行緒呼叫。
+    /// </summary>
+    /// <param name="probe">XZ＝目標、Y＝探測高度（同 <see cref="TryFindPointOnFloor"/>）。</param>
+    /// <returns>落點；<see langword="null"/>＝舊落點沒有、附近也找不到。</returns>
+    public static Vector3? ResolveGroundDestination(
+        Vector3 probe, Vector3? floor, Vector3 from, float radiusXZ, out GroundDestinationKind kind)
+    {
+        kind = GroundDestinationKind.FloorUnchecked;
+        if (Environment.TickCount64 < reachQueryRetryAt)
+            return floor;
+
+        try
+        {
+            if (floor is { } f && VnavIsConnected.Value.InvokeFunc(from, f, 5f, 5f) == 1)
+            {
+                kind = GroundDestinationKind.FloorReachable;
+                return floor;
+            }
+
+            // 連通索引還在建或起點吸附不到時，提供端照回 PointOnFloor 的結果，等同舊落點。
+            if (VnavReachablePointNear.Value.InvokeFunc(probe, from, radiusXZ) is { } near)
+            {
+                kind = GroundDestinationKind.ReachableNear;
+                return near;
+            }
+
+            if (floor != null)
+                kind = GroundDestinationKind.FloorFallback;
+            return floor;
+        }
+        catch (IpcError ex)
+        {
+            reachQueryRetryAt = Environment.TickCount64 + ReachQueryRetryMs;
+            if (!reachQueryFallbackLogged)
+            {
+                reachQueryFallbackLogged = true;
+                Svc.Log.Information(
+                    $"[ExternalNav] vnavmesh 沒有連通查詢端點（沒裝、版本較舊，或型別不符：{ex.GetType().Name}），"
+                    + "地面落點照舊用旗標正下方的地板；之後每分鐘重探一次");
+            }
+            return floor;
+        }
+        catch (TargetInvocationException ex)
+        {
+            LogNavProviderFault(ex, "vnavmesh.Query.Mesh.ReachablePointNear");
+            return floor;
+        }
+    }
+
+    /// <summary>這次導航實際會不會飛（<paramref name="fly"/> 且此刻飛得起來；同 <see cref="TryMoveTo"/> 的降級判斷）。</summary>
+    public static bool WillFly(bool fly) => fly && CanFly();
 
     /// <summary>
     /// vnavmesh 的端點實作自己擲了例外——當成「沒有開始移動」，並寫一行給使用者看的說明。
