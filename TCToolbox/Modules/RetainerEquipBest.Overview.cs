@@ -7,6 +7,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using TCToolbox.Core;
 using static TCToolbox.Core.RetainerGearRules;
 using TcUiKit;
@@ -31,6 +32,10 @@ public sealed unsafe partial class RetainerEquipBest
     private readonly RetainerSnapshotGate gate = new();
     private readonly RetainerSnapshotRound round = new();
     private Dictionary<ulong, RetainerGearSnapshot> snapshots = [];
+
+    /// <summary>每次換掉或增減 <see cref="snapshots"/> 的內容就加一（快照物件記下後不再改）。</summary>
+    private int snapshotsVersion;
+
     private ulong snapshotsCid;
     private string snapshotsPath = string.Empty;
     private Task<Dictionary<ulong, RetainerGearSnapshot>>? loadTask;
@@ -43,6 +48,9 @@ public sealed unsafe partial class RetainerEquipBest
     private string overviewHeader = string.Empty;
     private string overviewBlock = string.Empty;
     private bool overviewExpanded = true;
+
+    /// <summary>上次重算總覽時的 <see cref="OverviewInputs"/>；<see langword="null"/>＝下次一定重算。</summary>
+    private ulong? overviewInputs;
 
     private bool overviewFaultLogged;
 
@@ -94,7 +102,15 @@ public sealed unsafe partial class RetainerEquipBest
 
         if (atBell && UiHelper.IsAddonReady(RetainerListAddon))
         {
-            if (Throttle.Pass("RetainerEquipBest-Overview", 1_000)) RebuildOverview();
+            if (Throttle.Pass("RetainerEquipBest-Overview", 1_000))
+            {
+                var inputs = OverviewInputs();
+                if (inputs != overviewInputs)
+                {
+                    RebuildOverview();
+                    overviewInputs = inputs;
+                }
+            }
         }
         else if (overviewRows.Count > 0 || overviewBlock.Length > 0)
         {
@@ -110,6 +126,7 @@ public sealed unsafe partial class RetainerEquipBest
         FlushSave();
         gate.Reset();
         snapshots = [];
+        snapshotsVersion++;
         snapshotsCid = 0;
         snapshotsPath = string.Empty;
         loadTask = null;
@@ -121,6 +138,7 @@ public sealed unsafe partial class RetainerEquipBest
         overviewRows.Clear();
         overviewHeader = string.Empty;
         overviewBlock = string.Empty;
+        overviewInputs = null;
     }
 
     // ──────────────────────────── 快照 ────────────────────────────
@@ -130,6 +148,7 @@ public sealed unsafe partial class RetainerEquipBest
         LogSnapshotRound(atBell: false);
         FlushSave();
         snapshots = [];
+        snapshotsVersion++;
         snapshotsDirty = false;
         pendingTakes.Clear();
         gate.Reset();
@@ -152,6 +171,7 @@ public sealed unsafe partial class RetainerEquipBest
         if (task.IsCompletedSuccessfully)
         {
             foreach (var (id, snap) in task.Result) snapshots.TryAdd(id, snap);
+            snapshotsVersion++;
         }
         else
         {
@@ -164,12 +184,15 @@ public sealed unsafe partial class RetainerEquipBest
         if (!snapshotsDirty || snapshotsPath.Length == 0 || loadTask != null || DateTime.UtcNow < nextSaveAt) return;
         if (saveTask is { IsCompleted: false }) return;
 
-        var path = snapshotsPath;
         var bytes = RetainerGearSnapshotStore.Serialize(snapshots.Values);
         snapshotsDirty = false;
         nextSaveAt = DateTime.UtcNow.AddMilliseconds(SnapshotSaveIntervalMs);
-        saveTask = Task.Run(() => RetainerGearSnapshotStore.Write(path, bytes));
+        saveTask = StartWrite(snapshotsPath, bytes);
     }
+
+    // 每幀都會呼叫 MaybeSave：lambda 捕獲的區域變數放在這裡，閉包才不會在它的早退路徑上配置。
+    private static Task StartWrite(string path, byte[] bytes) =>
+        Task.Run(() => RetainerGearSnapshotStore.Write(path, bytes));
 
     /// <summary>角色切換或停用時：沒寫出去的當場寫（檔很小，只發生一次）。</summary>
     private void FlushSave()
@@ -225,6 +248,7 @@ public sealed unsafe partial class RetainerEquipBest
         }
 
         snapshots[retainerId] = snap;
+        snapshotsVersion++;
         snapshotsDirty = true;
         var label = RetainerLabel(retainer.ClassJob, retainer.Level);
         round.Add(retainerId,
@@ -301,6 +325,89 @@ public sealed unsafe partial class RetainerEquipBest
     }
 
     // ──────────────────────────── 總覽 ────────────────────────────
+
+    /// <summary>
+    /// <see cref="RebuildOverview"/> 讀到的全部輸入的 FNV-1a 雜湊：和上次重算時相同＝重算結果也相同，沿用上次的列。
+    /// </summary>
+    /// <remarks>
+    /// 契約：重算讀到的每一樣都要混進來（設定、讀檔中與否、<see cref="snapshotsVersion"/>、僱員清單與顯示順序、
+    /// 玩家持有的容器、套裝）；漏一樣＝那一樣變了總覽不會跟著更新。多混不影響正確性，只會多重算。
+    /// </remarks>
+    private ulong OverviewInputs()
+    {
+        var h = 14695981039346656037UL;
+        Mix(ref h, Config.IncludeGearsetItems ? 1UL : 0UL);
+        Mix(ref h, loadTask != null ? 1UL : 0UL);
+        Mix(ref h, (ulong)(uint)snapshotsVersion);
+
+        var manager = RetainerManager.Instance();
+        if (manager == null || !manager->IsReady)
+        {
+            Mix(ref h, ulong.MaxValue);
+        }
+        else
+        {
+            var list = manager->Retainers;
+            Mix(ref h, (ulong)list.Length);
+            for (var i = 0; i < list.Length; i++)
+            {
+                ref var r = ref list[i];
+                Mix(ref h, r.RetainerId);
+                Mix(ref h, r.ClassJob | ((ulong)r.Level << 8) | ((ulong)r.VentureId << 16));
+                MixBytes(ref h, r.Name);
+            }
+
+            MixBytes(ref h, manager->DisplayOrder);
+        }
+
+        foreach (var type in RetainerGear.PlayerHeldContainers)
+        {
+            if (!RetainerGear.TryGetContainer(type, out var container))
+            {
+                Mix(ref h, ulong.MaxValue);
+                continue;
+            }
+
+            Mix(ref h, (ulong)container->Size);
+            for (var i = 0; i < container->Size; i++)
+            {
+                var item = container->GetInventorySlot(i);
+                Mix(ref h, item == null ? 0xFFFF_FFFFUL : item->ItemId | ((ulong)(RetainerGear.IsHq(item) ? 1 : 0) << 32));
+            }
+        }
+
+        var gearsets = RaptureGearsetModule.Instance();
+        if (gearsets == null)
+        {
+            Mix(ref h, ulong.MaxValue);
+        }
+        else
+        {
+            var entries = gearsets->Entries;
+            Mix(ref h, (ulong)entries.Length);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                ref var entry = ref entries[i];
+                MixBytes(ref h, entry.Name);
+                var items = entry.Items;
+                for (var j = 0; j < items.Length; j++) Mix(ref h, items[j].ItemId);
+            }
+        }
+
+        return h;
+
+        static void Mix(ref ulong h, ulong v)
+        {
+            h ^= v;
+            h *= 1099511628211UL;
+        }
+
+        static void MixBytes(ref ulong h, ReadOnlySpan<byte> bytes)
+        {
+            Mix(ref h, (ulong)bytes.Length);
+            foreach (var b in bytes) Mix(ref h, b);
+        }
+    }
 
     private void RebuildOverview()
     {
