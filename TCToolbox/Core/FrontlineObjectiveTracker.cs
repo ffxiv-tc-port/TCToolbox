@@ -95,6 +95,9 @@ public sealed class FrontlineObjectiveTracker
     /// <summary>從比賽一開始就在收；判準見 <see cref="FrontlineMatchStartDetector"/>。</summary>
     public bool SawMatchStart => startDetector.Seen;
 
+    /// <summary>false＝<see cref="Snapshot"/> 不看時間（只由事件決定）：事件數沒變，重建結果就一樣。</summary>
+    public bool SnapshotUsesTime => Map != FrontlineMap.Secure;
+
     public double? MeasuredOvooExpireSeconds { get; private set; }
 
     private readonly int[] scores = [-1, -1, -1];
@@ -778,7 +781,9 @@ public sealed class FrontlineSnapshotCache
 
     public List<FrontlineObjectiveView> Get(FrontlineObjectiveTracker tracker, double now)
     {
-        if (tracker.EventCount != events || tracker.Territory != territory || now - builtAt >= RefreshSeconds || now < builtAt)
+        // 倒數要隨時間走才定時重建；不看時間的圖（周邊遺跡群）只隨事件重建。
+        if (tracker.EventCount != events || tracker.Territory != territory
+            || (tracker.SnapshotUsesTime && (now - builtAt >= RefreshSeconds || now < builtAt)))
         {
             rows = tracker.Snapshot(now);
             events = tracker.EventCount;
