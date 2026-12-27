@@ -51,8 +51,8 @@ public sealed unsafe partial class NativeShortcutDock
         var blocker = NativeShortcutRules.FlyToFlagBlocker(vnavLoaded, vnavNavReady, flagPlace);
         if (blocker == null)
         {
-            var check = NativeShortcutRules.CheckCommand(FlyToFlagCommand, VnavVerbs, IsVerbRegisteredCached, out _);
-            if (check != ShortcutCommandCheck.Ok) blocker = NativeShortcutRules.Describe(check, VnavVerbs[0]);
+            var check = NativeShortcutRules.CheckCommand(FlyToFlagCommand, VnavVerbs, isVerbRegistered ??= IsVerbRegisteredCached, out _);
+            if (check != ShortcutCommandCheck.Ok) blocker = BlockerText(check, VnavVerbs[0]);
         }
 
         if (DockButton("飛到旗標", blocker,

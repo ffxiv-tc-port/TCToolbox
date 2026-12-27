@@ -92,11 +92,14 @@ public static class NativeShortcutRules
 
         if (Encoding.UTF8.GetByteCount(trimmed) > MaxCommandBytes) return ShortcutCommandCheck.Invalid;
 
-        Split(trimmed, out var verb, out var argument);
-        if (!Contains(allowedVerbs, verb)) return ShortcutCommandCheck.NotAllowed;
+        // 與 Split 同一個切法，但不切子字串：快捷列每幀都會檢查。指令字改用白名單裡逐字相同的那一份。
+        var space = trimmed.IndexOf(' ');
+        var verbSpan = space < 0 ? trimmed.AsSpan() : trimmed.AsSpan(0, space);
+        var argument = space < 0 ? ReadOnlySpan<char>.Empty : trimmed.AsSpan(space + 1);
+        if (Find(allowedVerbs, verbSpan) is not { } verb) return ShortcutCommandCheck.NotAllowed;
 
         // 🔴 /li 空參數＝跨世界傳送：不管白名單怎麼寫都擋。
-        if (Contains(LifestreamVerbs, verb) && argument.Trim().Length == 0)
+        if (Find(LifestreamVerbs, verbSpan) != null && argument.Trim().Length == 0)
             return ShortcutCommandCheck.LifestreamWithoutArgument;
 
         if (isRegistered != null && !isRegistered(verb)) return ShortcutCommandCheck.NotRegistered;
@@ -247,13 +250,25 @@ public static class NativeShortcutRules
         _ => DockPlacement.Above,
     };
 
-    private static bool Contains(IReadOnlyCollection<string> verbs, string verb)
+    /// <summary>白名單裡與 <paramref name="verb"/> 逐字相同（區分大小寫）的那一份；沒有回 null。</summary>
+    private static string? Find(IReadOnlyCollection<string> verbs, ReadOnlySpan<char> verb)
     {
-        foreach (var v in verbs)
+        // 陣列走索引：經介面列舉每次配置一個列舉器。
+        if (verbs is string[] array)
         {
-            if (string.Equals(v, verb, StringComparison.Ordinal)) return true;
+            foreach (var v in array)
+            {
+                if (verb.SequenceEqual(v)) return v;
+            }
+
+            return null;
         }
 
-        return false;
+        foreach (var v in verbs)
+        {
+            if (verb.SequenceEqual(v)) return v;
+        }
+
+        return null;
     }
 }

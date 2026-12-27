@@ -113,6 +113,12 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
 
     private bool verbsPolled;
 
+    /// <summary>方法群組轉委派每次都配置一個物件；指令型按鈕每幀都要傳，所以只建一次。</summary>
+    private Func<string, bool>? isVerbRegistered;
+
+    /// <summary>停用原因（只由檢查結果與指令決定）；同一組沿用同一個字串，不每幀重組。</summary>
+    private readonly Dictionary<(ShortcutCommandCheck Check, string Command), string> blockerTexts = new();
+
     protected override void OnEnable()
     {
         ResetState();
@@ -224,29 +230,37 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
             cfg.Placement, anchorPos, anchorSize, lastDockSize[i], cfg.Shift, cfg.Gap, display);
 
         ImGui.SetNextWindowPos(dockPos, ImGuiCond.Always);
-        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, DimAlpha, Config.DimWhenNotHovered && !hoveredLastFrame[i]);
-
-        var began = ImGui.Begin(WindowId(window), DockFlags);
+        // 不用 ImRaii：每次都 new 一個物件；彈出與否看推入當下存的 dimmed，在 End 之後彈（與原本 using 的順序相同）。
+        var dimmed = Config.DimWhenNotHovered && !hoveredLastFrame[i];
+        if (dimmed) ImGui.PushStyleVar(ImGuiStyleVar.Alpha, DimAlpha);
         try
         {
-            if (!began) return;
-
-            lastDockSize[i] = ImGui.GetWindowSize();
-            hoveredLastFrame[i] = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
-
-            DrawButtons(window);
-
-            if (Config.ShowStopAll)
+            var began = ImGui.Begin(WindowId(window), DockFlags);
+            try
             {
-                ImGui.SameLine();
-                DrawStopAll(window);
-            }
+                if (!began) return;
 
-            AnnounceFirstShow(window, cfg, anchorPos, anchorSize, dockPos);
+                lastDockSize[i] = ImGui.GetWindowSize();
+                hoveredLastFrame[i] = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+
+                DrawButtons(window);
+
+                if (Config.ShowStopAll)
+                {
+                    ImGui.SameLine();
+                    DrawStopAll(window);
+                }
+
+                AnnounceFirstShow(window, cfg, anchorPos, anchorSize, dockPos);
+            }
+            finally
+            {
+                ImGui.End();
+            }
         }
         finally
         {
-            ImGui.End();
+            if (dimmed) ImGui.PopStyleVar();
         }
     }
 
@@ -303,28 +317,43 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
 
     private void DrawStopAll(DockWindow window)
     {
-        using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0.55f, 0.16f, 0.16f, 1f)))
-        using (ImRaii.PushColor(ImGuiCol.ButtonHovered, new Vector4(0.72f, 0.22f, 0.22f, 1f)))
+        // 不用 ImRaii.PushColor：每次都 new 一個物件。
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.55f, 0.16f, 0.16f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.72f, 0.22f, 0.22f, 1f));
+        try
         {
             if (ImGui.Button("全停"))
                 Press(window, "全停", DockAction.StopAll);
+        }
+        finally
+        {
+            ImGui.PopStyleColor(2);
         }
 
         if (ImGui.IsItemHovered()) TcUi.Tooltip(StopAllTooltip);
     }
 
     /// <summary>畫一顆停用時也看得到原因的按鈕；回傳「這一幀被按下而且可以按」。</summary>
-    private static bool DockButton(string label, string? blocker, string tooltip)
+    /// <param name="command">非 null＝說明後面接「（送出 指令）」；滑鼠移上時才組字串。</param>
+    private static bool DockButton(string label, string? blocker, string tooltip, string? command = null)
     {
         bool clicked;
-        using (ImRaii.Disabled(blocker != null))
+        // 不用 ImRaii.Disabled：停用時每次配置一個結束物件；EndDisabled 與否看推入當下存的 disabled。
+        var disabled = blocker != null;
+        if (disabled) ImGui.BeginDisabled();
+        try
         {
             clicked = ImGui.Button(label);
+        }
+        finally
+        {
+            if (disabled) ImGui.EndDisabled();
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            var text = blocker == null ? tooltip : $"{tooltip}\n現在不能按：{blocker}";
+            var text = command == null ? tooltip : $"{tooltip}\n（送出 {command.Trim()}）";
+            if (blocker != null) text = $"{text}\n現在不能按：{blocker}";
             if (text.Length > 0) TcUi.Tooltip(text);
         }
 
@@ -334,18 +363,28 @@ public sealed unsafe partial class NativeShortcutDock : TcModule
     /// <summary>指令型按鈕：指令不合格或沒有插件註冊時停用並寫出原因。</summary>
     private void CommandButton(DockWindow window, string label, string command, string[] allowedVerbs, string tooltip)
     {
-        var check = NativeShortcutRules.CheckCommand(command, allowedVerbs, IsVerbRegisteredCached, out var normalized);
-        NativeShortcutRules.Split(command.Trim(), out var verb, out _);
+        var check = NativeShortcutRules.CheckCommand(command, allowedVerbs, isVerbRegistered ??= IsVerbRegisteredCached, out var normalized);
 
         string? blocker = check switch
         {
             ShortcutCommandCheck.Ok => null,
             ShortcutCommandCheck.NotRegistered when !verbsPolled => "正在確認插件有沒有載入…",
-            _ => NativeShortcutRules.Describe(check, verb),
+            _ => BlockerText(check, command),
         };
 
-        if (DockButton(label, blocker, $"{tooltip}\n（送出 {command.Trim()}）"))
+        if (DockButton(label, blocker, tooltip, command))
             Press(window, label, DockAction.Command, normalized, allowedVerbs);
+    }
+
+    /// <summary><see cref="NativeShortcutRules.Describe"/>（指令字取自 <paramref name="command"/> 去掉前後空白後的第一段），同一組只組一次。</summary>
+    private string BlockerText(ShortcutCommandCheck check, string command)
+    {
+        if (blockerTexts.TryGetValue((check, command), out var text))
+            return text;
+        NativeShortcutRules.Split(command.Trim(), out var verb, out _);
+        text = NativeShortcutRules.Describe(check, verb);
+        blockerTexts[(check, command)] = text;
+        return text;
     }
 
     private bool IsVerbRegisteredCached(string verb) => registeredVerbs.Contains(verb);
