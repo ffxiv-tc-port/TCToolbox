@@ -1765,7 +1765,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     }
 
     /// <summary>目前開著的僱員編號；讀不到回 0。只在 framework tick 上叫，同一幀抄完純量。</summary>
-    private static ulong ReadOpenRetainerId()
+    internal static ulong ReadOpenRetainerId()
     {
         try
         {
@@ -1904,7 +1904,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <c>MemoryMarshal.CreateReadOnlySpanFromNullTerminated</c>，欄位<b>剛好塞滿沒有結尾 0</b>
     /// 時會一路往後掃。這裡做<b>有界</b>讀取，找不到 0 就整段當名字用。
     /// </remarks>
-    private static string ReadRetainerName(ref RetainerManager.Retainer retainer)
+    internal static string ReadRetainerName(ref RetainerManager.Retainer retainer)
     {
         var span = retainer.Name;
         var length = span.IndexOf((byte)0);

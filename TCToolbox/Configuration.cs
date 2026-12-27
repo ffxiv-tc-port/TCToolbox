@@ -116,6 +116,7 @@ public sealed partial class Configuration : IPluginConfiguration
     public RouletteRoleBonusNoticeConfig RouletteRoleBonusNotice { get; set; } = new();
     public FastRetainerStoreConfig FastRetainerStore { get; set; } = new();
     public RetainerBatchRetrieveConfig RetainerBatchRetrieve { get; set; } = new();
+    public RetainerStackConsolidateConfig RetainerStackConsolidate { get; set; } = new();
     public FleetControlWatchConfig FleetControlWatch { get; set; } = new();
     public FastGrandCompanyExchangeConfig FastGrandCompanyExchange { get; set; } = new();
     public AutoShopPurchaseConfig AutoShopPurchase { get; set; } = new();
