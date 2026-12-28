@@ -164,4 +164,4 @@
 
 - 選用（哪個模組需要哪一個，寫在上面各模組的說明裡）：[Lifestream](https://github.com/ffxiv-tc-port/Lifestream)、[vnavmesh](https://github.com/ffxiv-tc-port/vnavmesh)、[AutoRetainer](https://github.com/ffxiv-tc-port/AutoRetainer)、[Allagan Tools](https://github.com/ffxiv-tc-port/InventoryTools)、[Marketbuddy](https://github.com/ffxiv-tc-port/Marketbuddy)、[Mappy](https://github.com/ffxiv-tc-port/Mappy)、[Mini-Mappingway](https://github.com/ffxiv-tc-port/MiniMappingway)、[Questionable](https://github.com/ffxiv-tc-port/Questionable)、[DailyDuty](https://github.com/ffxiv-tc-port/DailyDuty)、[AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)、[Hunt Helper](https://github.com/ffxiv-tc-port/HuntHelper)、[WondrousTailsSolver](https://github.com/ffxiv-tc-port/EzWondrousTails)、[BossModReborn](https://github.com/ffxiv-tc-port/BossmodReborn)、[TataruPraise](https://github.com/ffxiv-tc-port/TataruPraise)
 
-授權：MIT（見 LICENSE；參考過的第三方插件授權見 THIRD-PARTY-NOTICES.md）
+授權：AGPL-3.0（見 LICENSE；參考或部分移植的第三方插件授權見 THIRD-PARTY-NOTICES.md）
