@@ -135,6 +135,7 @@ public static class ModuleNumbers
         ("TradeFillGear", 117),
         ("LoginErrorNoExit", 118),
         ("RetainerStackConsolidate", 119),
+        ("RegistrableItemUse", 120),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);

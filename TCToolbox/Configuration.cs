@@ -103,6 +103,7 @@ public sealed partial class Configuration : IPluginConfiguration
     public LoginCommandsConfig LoginCommands { get; set; } = new();
     public DutyAnnounceConfig DutyAnnounce { get; set; } = new();
     public LetterCollectAllConfig LetterCollectAll { get; set; } = new();
+    public RegistrableItemUseConfig RegistrableItemUse { get; set; } = new();
     public RetainerBatchRenameConfig RetainerBatchRename { get; set; } = new();
     public AutoCrafterGathererManualConfig CrafterGathererManual { get; set; } = new();
     public QuickSplitStacksConfig QuickSplitStacks { get; set; } = new();

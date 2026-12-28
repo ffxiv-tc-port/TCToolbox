@@ -73,6 +73,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new CurrencyCapAlert());
         Modules.Add(new OpenAllCoffers());
         Modules.Add(new LetterCollectAll());
+        Modules.Add(new RegistrableItemUse());
         Modules.Add(new AutoMateriaRetrieveAll());
         Modules.Add(new AutoMaterialize());
         Modules.Add(new RepairAllContainers());
