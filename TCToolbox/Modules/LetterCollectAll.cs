@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
@@ -27,6 +28,8 @@ namespace TCToolbox.Modules;
 /// 底排三顆按鈕是節點 30／31／32（由左到右），而<b>最右邊那顆是刪除</b>——認錯一格的代價是把信連同附件刪掉。
 /// 所以按下去之前一定要先讀那顆按鈕上的字，跟遊戲自己的 <c>Addon</c> 第 430 列
 /// （台服＝「領取全部」）比對，對不上就整輪拒絕執行並把三顆按鈕的實際文字寫進記錄。
+/// 「全部標已讀」走同一套介面事件（選取→開啟→等遊戲把已讀旗標寫上→關閉），不按任何按鈕、不呼叫信件函式；
+/// 設計參考 Nexaii/Mogmail（AGPL-3.0），上游改呼叫自掃特徵碼的 RequestLetterDetail，這裡刻意不走那條。
 /// </remarks>
 public sealed unsafe class LetterCollectAll : TcModule
 {
@@ -35,7 +38,8 @@ public sealed unsafe class LetterCollectAll : TcModule
 
     public override string Description =>
         "信箱（莫古力信件）開著時，按一下就依序把所有信件的附件與 Gil 收下來。" +
-        "只收取，永遠不刪信；每收一封都重新讀一次清單，收不動就停下來。";
+        "只收取，永遠不刪信；每收一封都重新讀一次清單，收不動就停下來。" +
+        "另有「全部標已讀」：逐封打開未讀信件再關上。";
 
     public override ModuleCategory Category => ModuleCategory.Inventory;
 
@@ -61,6 +65,20 @@ public sealed unsafe class LetterCollectAll : TcModule
 
     /// <summary>「領取全部」在 <c>Addon</c> 表的列號（台服＝「領取全部」）。</summary>
     private const uint TakeAllLabelRow = 430;
+
+    /// <summary>信件「已讀」旗標在 <c>InfoProxyLetter.Letter</c> 內的位移。</summary>
+    /// <remarks>
+    /// CS 的 <c>Letter.Read</c>（0x78）在台服不是已讀旗標：遊戲收到信件內文時寫 1 的是這一格，
+    /// 同時把 <c>NumNewLetters</c> 減一（台服 7.3 反組譯）。
+    /// </remarks>
+    private const int LetterReadFlagOffset = 0x84;
+
+    private enum RunKind { None, Collect, MarkRead }
+
+    /// <summary>佇列目前跑的是哪一種；確認框只在「收取」時處理。</summary>
+    private RunKind runKind;
+
+    private int markedLetters;
 
     private readonly TaskQueue queue = new() { DefaultTimeoutMs = 15_000 };
 
@@ -104,7 +122,9 @@ public sealed unsafe class LetterCollectAll : TcModule
 
         var step = queue.CurrentStep;
         queue.Abort();
-        lastResult = $"已由全艦隊急停停止，已收取 {collectedLetters} 封";
+        lastResult = runKind == RunKind.MarkRead
+            ? $"已由全艦隊急停停止，已標已讀 {markedLetters} 封"
+            : $"已由全艦隊急停停止，已收取 {collectedLetters} 封";
         return $"{DisplayName}（中止於「{step}」）";
     }
 
@@ -123,7 +143,7 @@ public sealed unsafe class LetterCollectAll : TcModule
 
     private void OnUpdate(IFramework framework)
     {
-        if (queue.IsBusy && Config.AutoConfirm) confirmLease.Renew();
+        if (queue.IsBusy && runKind == RunKind.Collect && Config.AutoConfirm) confirmLease.Renew();
 
         queue.Tick();
     }
@@ -139,6 +159,9 @@ public sealed unsafe class LetterCollectAll : TcModule
     private void OnSelectYesno(AddonEvent type, AddonArgs args)
     {
         if (!queue.IsBusy) return;
+
+        // 標已讀只開信不收取，途中出現的確認框不是本模組叫出來的，一律不碰。
+        if (runKind != RunKind.Collect) return;
         if (!UiHelper.IsAddonReady(LetterListAddon)) return;
         if (!UiHelper.IsAddonReady(LetterViewerAddon)) return;
 
@@ -231,6 +254,48 @@ public sealed unsafe class LetterCollectAll : TcModule
         return (letters.Count, items, gil);
     }
 
+    /// <summary>一封未讀的信（<see cref="Timestamp"/> 用來在索引之外再認一次是不是同一封）。</summary>
+    private readonly record struct UnreadLetter(int Index, int Timestamp, string Sender);
+
+    /// <summary>目前未讀的信件；同 <see cref="ReadPendingLetters"/>，每次重取、只當這一幀的快照。</summary>
+    private static List<UnreadLetter> ReadUnreadLetters()
+    {
+        var result = new List<UnreadLetter>();
+
+        var proxy = InfoProxyLetter.Instance();
+        if (proxy == null) return result;
+
+        var letters = proxy->Letters;
+        for (var i = 0; i < letters.Length; i++)
+        {
+            ref var letter = ref letters[i];
+            if (letter.Timestamp == 0) continue;
+            if (IsRead(ref letter)) continue;
+
+            result.Add(new UnreadLetter(i, letter.Timestamp, letter.SenderString));
+        }
+
+        return result;
+    }
+
+    private static bool IsRead(ref InfoProxyLetter.Letter letter) =>
+        *((byte*)Unsafe.AsPointer(ref letter) + LetterReadFlagOffset) != 0;
+
+    /// <summary>這一封現在是不是已讀；索引上已經換成別封（時間戳對不上）回 <see langword="null"/>。</summary>
+    private static bool? IsLetterRead(int index, int timestamp)
+    {
+        var proxy = InfoProxyLetter.Instance();
+        if (proxy == null) return null;
+
+        var letters = proxy->Letters;
+        if (index < 0 || index >= letters.Length) return null;
+
+        ref var letter = ref letters[index];
+        if (letter.Timestamp != timestamp) return null;
+
+        return IsRead(ref letter);
+    }
+
     #endregion
 
     #region 收取流程
@@ -262,6 +327,7 @@ public sealed unsafe class LetterCollectAll : TcModule
         }
 
         collectedLetters = 0;
+        runKind = RunKind.Collect;
 
         // 上限＝信件數再加幾輪的餘裕。有「沒有進展就停」當主要防線，這條只是最後的保險絲，
         // 免得任何預料外的狀況把它變成無限迴圈。
@@ -320,13 +386,14 @@ public sealed unsafe class LetterCollectAll : TcModule
         });
     }
 
-    private void EnqueueLetter(PendingLetter target, (int Letters, int Items, long Gil) before)
+    /// <summary>①選取第 <paramref name="index"/> 封 →②開啟 →等信件視窗就緒。收取與標已讀共用。</summary>
+    private void EnqueueOpenLetter(int index)
     {
         // ① 選取這一封（事件編號 0）。
         //    ⚠️ 索引來自我們剛剛才讀的 InfoProxyLetter，值域與遊戲自己會傳的完全一樣。
-        queue.Enqueue($"選取第 {target.Index + 1} 封", () =>
+        queue.Enqueue($"選取第 {index + 1} 封", () =>
         {
-            UiHelper.SendAgentEvent(AgentId.LetterList, 0, 0, target.Index, 0, 1);
+            UiHelper.SendAgentEvent(AgentId.LetterList, 0, 0, index, 0, 1);
         });
 
         queue.EnqueueDelay(Config.StepIntervalMs);
@@ -339,6 +406,22 @@ public sealed unsafe class LetterCollectAll : TcModule
         });
 
         queue.EnqueueWait("等待信件視窗", () => UiHelper.IsAddonReady(LetterViewerAddon), 8_000);
+    }
+
+    /// <summary>關掉信件視窗，回到清單（視窗已經不在就什麼都不做）。</summary>
+    private static void CloseLetterViewer()
+    {
+        var addon = UiHelper.GetAddon(LetterViewerAddon);
+        if (UiHelper.IsReady(addon))
+        {
+            addon->Close(true);
+            UiHelper.SendAgentEvent(AgentId.LetterView, 0, -1);
+        }
+    }
+
+    private void EnqueueLetter(PendingLetter target, (int Letters, int Items, long Gil) before)
+    {
+        EnqueueOpenLetter(target.Index);
 
         queue.EnqueueDelay(Config.StepIntervalMs);
 
@@ -384,13 +467,7 @@ public sealed unsafe class LetterCollectAll : TcModule
         // ⑤ 關掉信件視窗，回到清單。
         queue.Enqueue("關閉信件視窗", () =>
         {
-            var addon = UiHelper.GetAddon(LetterViewerAddon);
-            if (UiHelper.IsReady(addon))
-            {
-                addon->Close(true);
-                UiHelper.SendAgentEvent(AgentId.LetterView, 0, -1);
-            }
-
+            CloseLetterViewer();
             collectedLetters++;
         });
 
@@ -439,18 +516,119 @@ public sealed unsafe class LetterCollectAll : TcModule
 
     #endregion
 
+    #region 標已讀流程
+
+    private void StartMarkAllRead()
+    {
+        if (queue.IsBusy) return;
+
+        if (!UiHelper.IsAddonReady(LetterListAddon))
+        {
+            lastResult = "信箱沒有開著";
+            return;
+        }
+
+        var unread = ReadUnreadLetters();
+        if (unread.Count == 0)
+        {
+            lastResult = "沒有未讀信件";
+            return;
+        }
+
+        markedLetters = 0;
+        runKind = RunKind.MarkRead;
+        roundsLeft = unread.Count + 5;
+        lastResult = string.Empty;
+
+        Svc.Log.Information($"[{InternalName}] 使用者手動開始全部標已讀：未讀 {unread.Count} 封。");
+
+        EnqueueMarkRound();
+    }
+
+    /// <summary>排一輪「打開當下第一封未讀信再關上」；同收取，一輪一封、每輪重讀。</summary>
+    private void EnqueueMarkRound()
+    {
+        queue.Enqueue("檢查未讀信件", () =>
+        {
+            if (roundsLeft-- <= 0)
+            {
+                lastResult = $"到達輪數上限，已標已讀 {markedLetters} 封";
+                Svc.Log.Information($"[{InternalName}] 標已讀到達輪數上限，停止。已標 {markedLetters} 封。");
+                return null;
+            }
+
+            if (!UiHelper.IsAddonReady(LetterListAddon))
+            {
+                lastResult = $"信箱已關閉，已標已讀 {markedLetters} 封";
+                Svc.Log.Information($"[{InternalName}] 信箱已關閉，停止標已讀。已標 {markedLetters} 封。");
+                return null;
+            }
+
+            var unread = ReadUnreadLetters();
+            if (unread.Count == 0)
+            {
+                lastResult = $"完成，共標已讀 {markedLetters} 封";
+                Svc.Log.Information($"[{InternalName}] 全部標已讀完畢，共 {markedLetters} 封。");
+
+                if (Config.NotifyOnFinish)
+                    Svc.Chat.Print($"[TC Toolbox] 信箱全部標已讀完畢，共 {markedLetters} 封。");
+
+                return queue.Finish();
+            }
+
+            EnqueueMarkLetter(unread[0], unread.Count);
+            return true;
+        });
+    }
+
+    private void EnqueueMarkLetter(UnreadLetter target, int unreadBefore)
+    {
+        EnqueueOpenLetter(target.Index);
+
+        // 遊戲收到信件內文才寫已讀旗標；等未讀數真的變少，不用固定延遲。
+        queue.EnqueueWait("等待標成已讀", () => ReadUnreadLetters().Count < unreadBefore, 8_000);
+
+        queue.EnqueueDelay(Config.StepIntervalMs);
+
+        queue.Enqueue("關閉信件視窗", () =>
+        {
+            CloseLetterViewer();
+            markedLetters++;
+
+            // 索引與遊戲清單的對應是推定的：第一封、或標到的不是選定那封時，寫下來供回報。
+            var targetRead = IsLetterRead(target.Index, target.Timestamp);
+            if (markedLetters == 1 || targetRead != true)
+            {
+                var sender = string.IsNullOrWhiteSpace(target.Sender) ? "?" : target.Sender;
+                Svc.Log.Information(
+                    $"[{InternalName}] 標已讀第 {markedLetters} 封：選定第 {target.Index + 1} 封（寄件人 {sender}），" +
+                    $"選定那封現在{(targetRead switch { true => "已讀", false => "仍未讀（標到的是別封）", null => "已不在原位" })}。");
+            }
+        });
+
+        queue.EnqueueDelay(Config.StepIntervalMs);
+
+        // 「等待標成已讀」沒等到會逾時中止整條佇列，走到這裡就是有進展。
+        queue.Enqueue("下一封", EnqueueMarkRound);
+    }
+
+    #endregion
+
     public override void DrawConfig()
     {
         HelpText.Fold(
-            "先在遊戲裡打開信箱，再按下面的按鈕。只收取附件與 Gil，永遠不會刪信。");
+            "先在遊戲裡打開信箱，再按下面的按鈕。只收取附件與 Gil，永遠不會刪信。" +
+            "「全部標已讀」會逐封打開未讀信件再關上（不收取附件），效果和你自己一封一封點開相同。");
 
         ImGui.Spacing();
 
         var listOpen = UiHelper.IsAddonReady(LetterListAddon);
         List<PendingLetter> pending;
+        var unreadCount = 0;
         try
         {
             pending = listOpen ? ReadPendingLetters() : [];
+            unreadCount = listOpen ? ReadUnreadLetters().Count : 0;
         }
         catch (Exception ex)
         {
@@ -490,6 +668,9 @@ public sealed unsafe class LetterCollectAll : TcModule
             }
         }
 
+        if (listOpen)
+            ImGui.TextUnformatted($"未讀 {unreadCount} 封");
+
         ImGui.Spacing();
 
         var busy = queue.IsBusy;
@@ -500,13 +681,24 @@ public sealed unsafe class LetterCollectAll : TcModule
         }
 
         ImGui.SameLine();
+        using (ImRaii.Disabled(busy || !listOpen || unreadCount == 0))
+        {
+            if (ImGui.Button("全部標已讀"))
+                StartMarkAllRead();
+        }
+
+        ImGui.SameLine();
         using (ImRaii.Disabled(!busy))
         {
             if (ImGui.Button("停止"))
             {
                 queue.Abort();
-                lastResult = $"已手動停止，已收取 {collectedLetters} 封";
-                Svc.Log.Information($"[{InternalName}] 使用者手動停止，已收取 {collectedLetters} 封。");
+                lastResult = runKind == RunKind.MarkRead
+                    ? $"已手動停止，已標已讀 {markedLetters} 封"
+                    : $"已手動停止，已收取 {collectedLetters} 封";
+                Svc.Log.Information(runKind == RunKind.MarkRead
+                    ? $"[{InternalName}] 使用者手動停止標已讀，已標 {markedLetters} 封。"
+                    : $"[{InternalName}] 使用者手動停止，已收取 {collectedLetters} 封。");
             }
         }
 
