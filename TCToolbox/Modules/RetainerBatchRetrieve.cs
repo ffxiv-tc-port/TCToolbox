@@ -23,7 +23,7 @@ namespace TCToolbox.Modules;
 /// 所以每送一次就<b>盯著僱員容器裡那一款的存量有沒有真的下降</b>，只有下降了才計入「已確認」。
 /// 逾時沒下降的一律記成「未確認」並跳過那一款，<b>絕不</b>混進成功數字裡。
 /// </remarks>
-public sealed unsafe class RetainerBatchRetrieve : TcModule
+public sealed unsafe partial class RetainerBatchRetrieve : TcModule
 {
     public override string InternalName => "RetainerBatchRetrieve";
 
@@ -217,6 +217,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         running = false;
         pipeline = null;
+        quota = null;
+        quotaWorld = null;
+        quotaTargets = null;
         runReadQty = null;
         runFire = null;
         runRetainerId = 0;
@@ -339,6 +342,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (retainerId != runRetainerId)
         {
             FinishRun("僱員已切換，已停止（清單是針對上一位僱員算的）");
+            return;
+        }
+
+        if (quota != null)
+        {
+            QuotaStep(now);
             return;
         }
 
@@ -597,7 +606,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     private bool UsesMarketable => Config.Scope == RetainerBatchRetrieveScope.MarketableOnly;
 
     /// <summary>AllaganTools 清單（含「全部」）；認不得的列舉值也落在這裡，與加新範圍之前一樣。</summary>
-    private bool UsesFilterList => !UsesCraftShortage && !UsesMarketable;
+    private bool UsesFilterList => !UsesCraftShortage && !UsesMarketable && !UsesQuota;
 
     /// <summary>目前實際生效的清單鍵／名稱；空字串＝不篩選（整批取回）。</summary>
     /// <remarks>缺料與可上市場範圍一律回空字串：那兩條路徑的白名單與這兩個設定欄位無關。</remarks>
@@ -611,6 +620,7 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     {
         if (UsesCraftShortage) return CraftShortageLabel;
         if (UsesMarketable) return "只取可上市場的道具";
+        if (UsesQuota) return QuotaLabel;
 
         var filter = EffectiveFilter();
         return filter.Length > 0 ? DescribeFilter(filter) : "全部";
@@ -690,6 +700,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             if (AutoRetainerIpc.TryGetIsBusy(out var busy) && busy)
             {
                 lastSummary = "AutoRetainer 正在跑自己的作業，等它結束再按一次。";
+                return;
+            }
+
+            if (UsesQuota)
+            {
+                StartQuotaRun();
                 return;
             }
 
@@ -839,6 +855,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
     /// <param name="readFinal">收尾前最後讀一次存量，確認還在途的那幾發；流程剛擲例外時傳 <c>false</c>。</param>
     private void FinishRun(string reason, bool readFinal = true)
     {
+        if (quota != null)
+        {
+            FinishQuotaRun(reason, readFinal);
+            return;
+        }
+
         var now = Environment.TickCount64;
         var elapsed = runStartTick == 0 ? 0 : now - runStartTick;
         var p = pipeline;
@@ -932,7 +954,17 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
 
         HashSet<uint>? allow = null;
         var filter = EffectiveFilter();
-        if (UsesCraftShortage)
+        if (UsesQuota)
+        {
+            allow = QuotaItemIds();
+            if (allow.Count == 0)
+            {
+                previewCount = 0;
+                previewReason = "指定數量清單裡沒有還要取的道具。";
+                return;
+            }
+        }
+        else if (UsesCraftShortage)
         {
             if (craftShortage == null)
             {
@@ -1014,6 +1046,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             ? CraftShortageLabel
             : UsesMarketable
             ? MarketableLabel
+            : UsesQuota
+            ? QuotaLabel
             : useCustom
                 ? (Config.CustomFilterName.Trim().Length > 0 ? $"自訂：{Config.CustomFilterName.Trim()}" : "自訂：（還沒填名稱）")
                 : Config.FilterKey.Length == 0
@@ -1051,6 +1085,14 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
                 Throttle.Reset("RetainerBatchRetrieve-Preview");
             }
 
+            if (ImGui.Selectable(QuotaLabel, UsesQuota))
+            {
+                Config.Scope = RetainerBatchRetrieveScope.QuotaList;
+                Config.UseCustomFilterName = false;
+                Plugin.Instance.Config.Save();
+                Throttle.Reset("RetainerBatchRetrieve-Preview");
+            }
+
             foreach (var pair in filterChoices)
             {
                 if (!ImGui.Selectable(pair.Value, UsesFilterList && !useCustom && Config.FilterKey == pair.Key))
@@ -1083,6 +1125,12 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
         if (UsesMarketable)
         {
             DrawMarketableStatus();
+            return;
+        }
+
+        if (UsesQuota)
+        {
+            DrawQuotaEditor();
             return;
         }
 
@@ -1272,7 +1320,9 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             var p = pipeline;
             ImGui.TextColored(
                 new Vector4(1f, 0.85f, 0.35f, 1f),
-                p == null
+                quota is { } q
+                    ? $"進行中（已確認取回 {q.ConfirmedQuantity} 件）"
+                    : p == null
                     ? "進行中"
                     : $"進行中 {Math.Min(p.StartedItems, p.PlanCount)}/{p.PlanCount} 款" +
                       $"（已確認取回 {p.ConfirmedQuantity} 件" +
@@ -1688,7 +1738,8 @@ public sealed unsafe class RetainerBatchRetrieve : TcModule
             BellOccupied: Svc.Condition[ConditionFlag.OccupiedSummoningBell],
             RunActive: running,
             SchedulerOn: schedulerOn,
-            CapReached: UsesMarketable && roundSlotCap is { } cap && roundConfirmedSlots >= cap);
+            CapReached: (UsesMarketable && roundSlotCap is { } cap && roundConfirmedSlots >= cap) ||
+                        (UsesQuota && !QuotaHasRemaining()));
 
         Execute(flow, flow.Next(observation), now);
     }

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace TCToolbox;
 
 /// <summary>「僱員：批次取回」要拿什麼當白名單。</summary>
@@ -11,6 +13,33 @@ public enum RetainerBatchRetrieveScope
 
     /// <summary>只取可在市場布告板上架的道具，最多取到上限格數就停。</summary>
     MarketableOnly = 2,
+
+    /// <summary>照「指定數量清單」逐項取回指定品質、指定件數；只取整格不超過剩餘量的格子。</summary>
+    QuotaList = 3,
+}
+
+/// <summary>指定數量清單的品質條件。</summary>
+public enum RetainerRetrieveQuality
+{
+    /// <summary>不分品質。</summary>
+    Any = 0,
+
+    /// <summary>只取普通品。</summary>
+    NormalOnly = 1,
+
+    /// <summary>只取優質品。</summary>
+    HighOnly = 2,
+}
+
+/// <summary>指定數量清單的一項。</summary>
+public sealed class RetainerRetrieveQuotaEntry
+{
+    public uint ItemId { get; set; }
+
+    public RetainerRetrieveQuality Quality { get; set; }
+
+    /// <summary>還要取幾件；只有僱員減少量與背包增加量都對上才扣，扣到 0＝這一項取齊。</summary>
+    public int Remaining { get; set; }
 }
 
 /// <summary>「僱員：批次取回」的設定。</summary>
@@ -58,4 +87,7 @@ public sealed class RetainerBatchRetrieveConfig
 
     /// <summary>「只取可上市場」的手動上限（格）。</summary>
     public int MarketableManualCap { get; set; } = 20;
+
+    /// <summary>指定數量清單（<see cref="RetainerBatchRetrieveScope.QuotaList"/> 用）；同一款道具只會有一項。</summary>
+    public List<RetainerRetrieveQuotaEntry> Quotas { get; set; } = [];
 }
