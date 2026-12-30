@@ -138,6 +138,8 @@ public sealed partial class FrontlineObjectivePanel : TcModule
 
         UiHelperTooltip("照隊伍顏色（黑渦團紅、雙蛇黨黃、不滅隊藍）畫出其他玩家，自己是白色箭頭；位置每 0.25 秒更新一次。\n只畫得到遊戲有載入的玩家。");
         DrawFogCheckbox();
+        DrawThreatCheckbox();
+        HelpText.Fold(ThreatHelp, sameLine: true);
         DrawScaleSlider("領先敵隊放大", Config.LeaderEnemyScale, v => Config.LeaderEnemyScale = v,
             "分數領先的敵隊，玩家點放大的倍率；自己隊單獨領先時不放大。");
         DrawScaleSlider("中立目標放大", Config.NeutralObjectiveScale, v => Config.NeutralObjectiveScale = v,
@@ -182,7 +184,12 @@ public sealed partial class FrontlineObjectivePanel : TcModule
             loggedForeign = false;
             ResetMatchView();
             if (FrontlineObjectiveTracker.MapOf(territory) != FrontlineMap.None)
+            {
                 windowOpen = true;
+                // 上一場的紀錄在離場前才寫好，進下一場時重讀才算得進去。
+                if (ThreatOn)
+                    RequestThreatReload();
+            }
         }
 
         var inFrontline = FrontlineObjectiveTracker.MapOf(territory) != FrontlineMap.None;

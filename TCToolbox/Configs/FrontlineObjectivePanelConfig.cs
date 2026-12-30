@@ -16,6 +16,9 @@ public sealed class FrontlineObjectivePanelConfig
     /// <summary>俯視小圖上用霧標出敵人聚集處（越多越濃）；要有玩家位置才畫得出來。</summary>
     public bool ShowEnemyFog { get; set; } = true;
 
+    /// <summary>俯視小圖上，在前線紀錄裡常排進傷害／擊倒／協助前段的敵人點外多畫 1～3 圈。</summary>
+    public bool ShowThreatRings { get; set; }
+
     /// <summary>分數領先的敵隊玩家點的放大倍率。</summary>
     public float LeaderEnemyScale { get; set; } = 1.4f;
 

@@ -91,30 +91,7 @@ public sealed partial class PvpFrontlineRecords
 
     private static FrontlineReportSnapshot LoadReport(string dir, IReadOnlyDictionary<int, string> jobs)
     {
-        var loaded = new List<(FrontlineMatchRecord Record, string File)>();
-        var unreadable = 0;
-        string? example = null;
-
-        if (Directory.Exists(dir))
-        {
-            foreach (var path in Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories))
-            {
-                if (path.EndsWith(FrontlineRecordJson.AddonSuffix, StringComparison.OrdinalIgnoreCase)) continue;
-                if (FrontlineRecordJson.IsQuarantined(dir, path)) continue;
-                try
-                {
-                    var record = FrontlineRecordJson.Deserialize(File.ReadAllBytes(path));
-                    if (record == null) throw new InvalidDataException("內容是 null");
-                    loaded.Add((record, Path.GetFileName(path)));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
-                {
-                    unreadable++;
-                    example ??= $"{Path.GetFileName(path)}：{ex.Message}";
-                }
-            }
-        }
-
+        var loaded = FrontlineRecordJson.LoadAll(dir, out var unreadable, out var example);
         loaded.Sort((a, b) => b.Record.CapturedLocal.CompareTo(a.Record.CapturedLocal));
         var records = loaded.Select(x => x.Record).ToList();
         return new FrontlineReportSnapshot

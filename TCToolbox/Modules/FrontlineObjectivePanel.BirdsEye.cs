@@ -40,7 +40,8 @@ public sealed partial class FrontlineObjectivePanel
 
     /// <param name="Flag">CharacterData 的敵對旗標（＝Dalamud StatusFlags.Hostile 同一個位元）。</param>
     /// <param name="TableHostile">遊戲 Battalion 表判自己對他敵對；null＝表沒載入或在表外。</param>
-    private readonly record struct PlayerDot(Vector2 Pos, byte Battalion, bool Flag, bool? TableHostile);
+    /// <param name="Threat">威脅外框圈數（0＝不畫）；沒開威脅外框時一律 0。</param>
+    private readonly record struct PlayerDot(Vector2 Pos, byte Battalion, bool Flag, bool? TableHostile, byte Threat);
 
     private readonly List<PlayerDot> players = [];
     private readonly FrontlineViewArea viewArea = new();
@@ -110,6 +111,7 @@ public sealed partial class FrontlineObjectivePanel
         loggedSummary = false;
         loggedGrowth = false;
         rowLabels.Clear();
+        ResetThreatMatch();
     }
 
     /// <summary>只在框架執行緒呼叫；物件表的包裝當場讀完就丟，不留到下一幀。</summary>
@@ -151,6 +153,7 @@ public sealed partial class FrontlineObjectivePanel
         var self = ((CSCharacter*)local.Address)->CharacterData.Battalion;
         selfBattalion = self;
         var table = GetBattalionTable();
+        var threat = ThreatOn && threatTable is { Matches: > 0 } t ? t : null;
 
         foreach (var o in Svc.Objects.PlayerObjects)
         {
@@ -184,7 +187,8 @@ public sealed partial class FrontlineObjectivePanel
 
             var pos = o.Position;
             var battalion = ch->CharacterData.Battalion;
-            players.Add(new PlayerDot(new Vector2(pos.X, pos.Z), battalion, ch->IsHostile, table?.Hostile(self, battalion)));
+            var level = threat != null ? ThreatFor(o, ch, threat) : (byte)0;
+            players.Add(new PlayerDot(new Vector2(pos.X, pos.Z), battalion, ch->IsHostile, table?.Hostile(self, battalion), level));
             lastScan.Kept++;
         }
     }
@@ -324,6 +328,8 @@ public sealed partial class FrontlineObjectivePanel
 
         ImGui.SameLine();
         DrawFogCheckbox();
+        ImGui.SameLine();
+        DrawThreatCheckbox();
     }
 
     private void DrawFogCheckbox()
@@ -393,6 +399,10 @@ public sealed partial class FrontlineObjectivePanel
         loggedEmptyAlarm = true;
         Svc.Log.Information($"[{ModuleInternalName}] 鳥瞰圖：本場（{territory}）第一次畫圖後 {now - mapFirstDrawnAt:0} 秒，玩家快照一直是 0 人（不該發生：前線裡至少有自己隊的人）。累計 {totalScan.Describe()}；最近一次 {lastScan.Describe()}。");
     }
+
+    /// <summary>判得出隊伍就比隊伍；判不出時只認 Battalion 表判敵對（不用敵對旗標：台服前線對敵隊恆為 false）。</summary>
+    private static bool IsEnemyDot(in PlayerDot p, int team, int selfTeam) =>
+        team >= 0 && selfTeam >= 0 ? team != selfTeam : p.TableHostile == true;
 
     private void EnsureViewArea(FrontlineMap map, (Vector2 Min, Vector2 Max)? objectiveBounds)
     {
@@ -465,8 +475,11 @@ public sealed partial class FrontlineObjectivePanel
                     var team = FrontlineTeamRules.TeamOf(p.Battalion, battalionBase);
                     var r = dot * FrontlineTeamRules.PlayerScale(team, selfTeam, leaderMask, Config.LeaderEnemyScale);
                     var (s, _) = FrontlineTeamRules.ClampToSquare(ToScreen(p.Pos), origin, boxMax, r + 1f);
+                    var color = ImGui.GetColorU32(team >= 0 ? TeamColors[team] : UnknownColor);
                     dl.AddCircleFilled(s, r + 1f, outline);
-                    dl.AddCircleFilled(s, r, ImGui.GetColorU32(team >= 0 ? TeamColors[team] : UnknownColor));
+                    dl.AddCircleFilled(s, r, color);
+                    if (p.Threat > 0 && IsEnemyDot(p, team, selfTeam))
+                        DrawThreatRings(dl, s, r, p.Threat, color, outline);
                 }
             }
 
@@ -569,12 +582,15 @@ public sealed partial class FrontlineObjectivePanel
     private void WriteSummary(uint territory, FrontlineMap map, int? battalionBase, int selfTeam, int leaderMask, int winScore, double now, bool started)
     {
         var counts = new int[4];
+        var threatCounts = new int[FrontlineThreat.MaxLevel + 1];
         int tableHostile = 0, tableFriendly = 0, tableUnknown = 0, flagOnHostile = 0, flagOnFriendly = 0;
         var byBattalion = new SortedDictionary<byte, int>();
         foreach (var p in players)
         {
             var team = FrontlineTeamRules.TeamOf(p.Battalion, battalionBase);
             counts[team >= 0 ? team : 3]++;
+            if (IsEnemyDot(p, team, selfTeam))
+                threatCounts[Math.Min(p.Threat, FrontlineThreat.MaxLevel)]++;
             byBattalion[p.Battalion] = byBattalion.GetValueOrDefault(p.Battalion) + 1;
             switch (p.TableHostile)
             {
@@ -606,6 +622,7 @@ public sealed partial class FrontlineObjectivePanel
             + $"各隊 黑渦團 {counts[0]}・雙蛇黨 {counts[1]}・不滅隊 {counts[2]}・不明 {counts[3]}；分數 {string.Join("/", scoreCopy)}（勝利 {(winScore > 0 ? winScore.ToString() : $"{FrontlineObjectiveTracker.DefaultWinScore(map)}（預設）")}），領先 {(leaders.Count > 0 ? string.Join("、", leaders) : "無")}；"
             + $"範圍 X {viewArea.Min.X:0}～{viewArea.Max.X:0}、Z {viewArea.Min.Y:0}～{viewArea.Max.Y:0}（擴大過：{(viewArea.Grown ? "是" : "否")}）；倍率 領先敵隊 {Config.LeaderEnemyScale:0.##}、中立 {Config.NeutralObjectiveScale:0.##}；"
             + $"大國防聯軍 {gc}、前線不限國防聯軍設定 {gcFree}；敵人密度霧 {(Config.ShowEnemyFog ? $"開，算進 {fog.EnemyCount} 名敵人（黑渦團 {fog.CountOf(0)}・雙蛇黨 {fog.CountOf(1)}・不滅隊 {fog.CountOf(2)}・不明 {fog.CountOf(3)}）" : "關")}；"
+            + $"威脅外框 {(ThreatOn ? (threatTable is { } tt ? $"開（{tt.Matches} 場紀錄），附近敵人 3 圈 {threatCounts[3]}・2 圈 {threatCounts[2]}・1 圈 {threatCounts[1]}・無 {threatCounts[0]}" : "開，紀錄還沒讀好") : "關")}；"
             + $"物件表 最近一次 {lastScan.Describe()}，累計 {totalScan.Describe()}。");
     }
 }

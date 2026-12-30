@@ -312,6 +312,38 @@ public static class FrontlineRecordJson
         var slash = rel.IndexOf('/');
         return slash > 0 && string.Equals(rel[..slash], UnverifiedDir, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>紀錄根目錄在插件設定資料夾底下的名稱。</summary>
+    public const string DirName = "PvpRecords";
+
+    /// <summary>讀 <paramref name="dir"/> 底下所有進報表的紀錄（排除旁檔與隔離區）；讀不到的檔只計數、不擲。資料夾不存在＝空清單。</summary>
+    public static List<(FrontlineMatchRecord Record, string File)> LoadAll(string dir, out int unreadable, out string? example)
+    {
+        var loaded = new List<(FrontlineMatchRecord Record, string File)>();
+        unreadable = 0;
+        example = null;
+        if (!Directory.Exists(dir))
+            return loaded;
+
+        foreach (var path in Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories))
+        {
+            if (path.EndsWith(AddonSuffix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (IsQuarantined(dir, path)) continue;
+            try
+            {
+                var record = Deserialize(File.ReadAllBytes(path));
+                if (record == null) throw new InvalidDataException("內容是 null");
+                loaded.Add((record, Path.GetFileName(path)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            {
+                unreadable++;
+                example ??= $"{Path.GetFileName(path)}：{ex.Message}";
+            }
+        }
+
+        return loaded;
+    }
 }
 
 /// <summary>隊伍名稱與顏色索引（官方繁中，取自 GrandCompany 表 1..3）。</summary>

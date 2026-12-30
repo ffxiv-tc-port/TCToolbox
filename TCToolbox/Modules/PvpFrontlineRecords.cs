@@ -132,7 +132,7 @@ public sealed unsafe partial class PvpFrontlineRecords : TcModule
 
     protected override void OnEnable()
     {
-        recordsDir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "PvpRecords");
+        recordsDir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), FrontlineRecordJson.DirName);
         pluginVersion = typeof(PvpFrontlineRecords).Assembly.GetName().Version?.ToString() ?? string.Empty;
         jobAbbr = BuildJobAbbreviations();
         jobIdByAbbr = jobAbbr.Where(kv => kv.Value.Length > 0).GroupBy(kv => kv.Value)
