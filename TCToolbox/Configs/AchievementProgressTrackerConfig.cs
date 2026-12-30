@@ -43,4 +43,7 @@ public sealed class AchievementProgressTrackerConfig
 
     /// <summary>等待伺服器回應的逾時（毫秒）。逾時只是放棄這一筆，不會改動已記錄的進度。</summary>
     public int ResponseTimeoutMs { get; set; } = 8000;
+
+    /// <summary>成就瀏覽：隱藏遺產與絕版成就（只隱藏遊戲確認未完成的）。</summary>
+    public bool HideUnavailable { get; set; } = true;
 }

@@ -20,14 +20,16 @@ namespace TCToolbox.Modules;
 /// 「更新頻率（秒）」設定會定時把整份清單重問一遍，本模組沒有那個東西。
 /// 🔴 沒查過的進度一律在列上顯示灰色的 <c>?</c>，<b>不畫成 0</b>——0 是一個看起來很正常的錯答案。
 /// </remarks>
-public sealed unsafe class AchievementProgressTracker : TcModule
+public sealed unsafe partial class AchievementProgressTracker : TcModule
 {
     public override string InternalName => "AchievementProgressTracker";
     public override string DisplayName => "成就進度追蹤";
 
     public override string Description =>
         "把想盯的成就加進追蹤清單，按下重新整理時向伺服器查一次目前進度並記下來。" +
-        "一次只查一筆、只有按按鈕才查，不會自己定時輪詢。";
+        "一次只查一筆、只有按按鈕才查，不會自己定時輪詢。" +
+        "另有「瀏覽全部成就」：依大類、分類、完成狀態篩選，搜尋名稱、說明、獎勵道具與稱號，" +
+        "批次讀取結果中未完成成就的進度（可停止、繼續、重試失敗項），可隱藏遺產與絕版成就，並匯出 CSV／JSON。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
@@ -70,9 +72,36 @@ public sealed unsafe class AchievementProgressTracker : TcModule
     {
         Svc.Framework.Update -= OnUpdate;
         queue.Abort();
+        AbandonBatch("模組已關閉");
+        fileDialog?.Reset();
+        sessionProgress.Clear();
+        sessionContentId = 0;
+        completion = [];
+        completionLoaded = false;
+        completionProblem = "還沒讀取";
     }
 
-    private void OnUpdate(IFramework framework) => queue.Tick();
+    private void OnUpdate(IFramework framework)
+    {
+        queue.Tick();
+
+        try
+        {
+            TrackSession();
+
+            if (batchRunning) BatchStep();
+
+            // 只有瀏覽頁最近真的畫出來過才讀完成狀態。
+            if (catalog != null && Environment.TickCount64 - browseWantedAt < 2_000 &&
+                Throttle.Pass("AchievementProgressTracker-Completion", 2_000))
+                RefreshCompletion();
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Error(ex, $"[{InternalName}] 成就瀏覽／批次讀取擲出例外，已停止批次讀取。");
+            StopBatch("流程發生未預期的錯誤，已停止");
+        }
+    }
 
     public override ModuleNotice? RowNotice
     {
@@ -145,6 +174,8 @@ public sealed unsafe class AchievementProgressTracker : TcModule
 
     private void StoreProgress(uint achievementId, uint current, uint max)
     {
+        sessionProgress[achievementId] = new ProgressSample(current, max, DateTime.UtcNow.Ticks);
+
         foreach (var entry in Config.Tracked)
         {
             if (entry.Id != achievementId) continue;
@@ -160,12 +191,12 @@ public sealed unsafe class AchievementProgressTracker : TcModule
         }
 
         // 查詢途中被移除：不是錯誤，只是沒有地方可以寫。
-        Svc.Log.Information($"[{InternalName}] 收到 #{achievementId} 的進度，但它已不在追蹤清單裡，忽略。");
+        Svc.Log.Information($"[{InternalName}] 收到 #{achievementId} 的進度 {current}/{max}（不在追蹤清單，只記在本次登入）。");
     }
 
     private void RefreshAll()
     {
-        if (queue.IsBusy) return;
+        if (queue.IsBusy || batchRunning) return;
 
         var queued = 0;
         foreach (var entry in Config.Tracked)
@@ -221,11 +252,25 @@ public sealed unsafe class AchievementProgressTracker : TcModule
 
         HelpText.Fold("一次只查一筆、只有按按鈕才查。伺服器速率限制未知，刻意不做定時輪詢。");
 
-        DrawSearch();
-        ImGui.Separator();
-        DrawTrackedList();
-        ImGui.Separator();
-        DrawOptions();
+        if (!ImGui.BeginTabBar("##achievementTabs")) return;
+
+        if (ImGui.BeginTabItem("追蹤清單"))
+        {
+            DrawSearch();
+            ImGui.Separator();
+            DrawTrackedList();
+            ImGui.Separator();
+            DrawOptions();
+            ImGui.EndTabItem();
+        }
+
+        if (ImGui.BeginTabItem("瀏覽全部成就"))
+        {
+            DrawBrowse();
+            ImGui.EndTabItem();
+        }
+
+        ImGui.EndTabBar();
     }
 
     private void DrawSearch()
@@ -307,7 +352,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
             return;
         }
 
-        using (ImRaii.Disabled(queue.IsBusy))
+        using (ImRaii.Disabled(queue.IsBusy || batchRunning))
         {
             if (ImGui.Button("全部重新整理"))
                 RefreshAll();
@@ -348,7 +393,7 @@ public sealed unsafe class AchievementProgressTracker : TcModule
             DrawProgressCell(entry);
 
             ImGui.TableNextColumn();
-            using (ImRaii.Disabled(queue.IsBusy))
+            using (ImRaii.Disabled(queue.IsBusy || batchRunning))
             {
                 if (ImGui.Button("重新整理"))
                     EnqueueQuery(entry.Id);
