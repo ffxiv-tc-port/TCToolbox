@@ -136,6 +136,7 @@ public sealed partial class Configuration : IPluginConfiguration
     public FleetEmergencyStopConfig FleetEmergencyStop { get; set; } = new();
     public DeepDungeonChestTargetConfig DeepDungeonChestTarget { get; set; } = new();
     public DeepDungeonMovementAssistConfig DeepDungeonMovementAssist { get; set; } = new();
+    public DeepDungeonHeightOffsetConfig DeepDungeonHeightOffset { get; set; } = new();
     public NearbyOnMinimapConfig NearbyOnMinimap { get; set; } = new();
     public WorldTravelPanelConfig WorldTravel { get; set; } = new();
     public CraftShoppingListConfig CraftShoppingList { get; set; } = new();
