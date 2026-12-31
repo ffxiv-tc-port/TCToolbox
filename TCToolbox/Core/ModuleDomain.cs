@@ -200,6 +200,9 @@ public static class ModuleDomains
         ("CharacterSettingsSync", ModuleDomain.System),
         ("TradeFillGear", ModuleDomain.ShopTrade),
         ("LoginErrorNoExit", ModuleDomain.System),
+        ("RetainerStackConsolidate", ModuleDomain.Retainer),
+        ("RegistrableItemUse", ModuleDomain.BagGlamour),
+        ("DeepDungeonMovementAssist", ModuleDomain.Duty),
     ];
 
     private static readonly List<string> TableProblems = [];
