@@ -136,6 +136,7 @@ public static class ModuleNumbers
         ("LoginErrorNoExit", 118),
         ("RetainerStackConsolidate", 119),
         ("RegistrableItemUse", 120),
+        ("DeepDungeonMovementAssist", 121),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);

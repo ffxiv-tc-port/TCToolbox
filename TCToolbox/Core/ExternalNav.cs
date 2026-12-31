@@ -596,6 +596,46 @@ internal static class ExternalNav
         return ControlState.Idle;
     }
 
+    // 📌 BossmodReborn/BossMod/Framework/IPCProvider.cs：Movement.IsMoveRequested＝MovementOverride.UserMove != default
+    //    （使用者自己的移動輸入，不含 AI）；AI.NaviTargetPos 回 Vector3?（Y 恆 0，只有 XZ 有意義）。
+    private static readonly Lazy<ICallGateSubscriber<bool>> BossModMoveRequested =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<bool>("BossMod.Movement.IsMoveRequested"));
+
+    private static readonly Lazy<ICallGateSubscriber<Vector3?>> BossModNaviTargetPos =
+        new(() => Svc.PluginInterface.GetIpcSubscriber<Vector3?>("BossMod.AI.NaviTargetPos"));
+
+    /// <summary>唯讀讀 BMR 的移動意圖。任一端點打不通回 <see langword="false"/>（＝不知道，呼叫端不可動作）。</summary>
+    public static bool TryReadBossModMoveIntent(out bool aiNavigating, out bool userMoveInput, out Vector3? naviTargetXZ)
+    {
+        aiNavigating = false;
+        userMoveInput = false;
+        naviTargetXZ = null;
+        try
+        {
+            aiNavigating = BossModAiIsNavigating.Value.InvokeFunc();
+            userMoveInput = BossModMoveRequested.Value.InvokeFunc();
+            naviTargetXZ = BossModNaviTargetPos.Value.InvokeFunc();
+            return true;
+        }
+        catch (IpcError)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>vnavmesh 連通查詢：1 走得到、0 走不到、-1 不知道（含沒裝、網格或連通索引沒好）。</summary>
+    public static int QueryMeshConnected(Vector3 from, Vector3 to, float halfExtentXZ, float halfExtentY)
+    {
+        try
+        {
+            return VnavIsConnected.Value.InvokeFunc(from, to, halfExtentXZ, halfExtentY);
+        }
+        catch (IpcError)
+        {
+            return -1;
+        }
+    }
+
     /// <summary>問一個無參數的 bool 端點；打不通一律回 <see langword="false"/>。</summary>
     /// <remarks>
     /// 🔴 <c>IpcError</c> 不只是「沒註冊」：對方把端點型別改掉時擲出的是 <c>IpcTypeMismatchError</c>，

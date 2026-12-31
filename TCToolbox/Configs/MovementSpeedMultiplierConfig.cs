@@ -13,7 +13,7 @@ public sealed class MovementSpeedMultiplierConfig
     /// <summary>移動速度倍率。1.00 ＝ 原速。</summary>
     /// <remarks>
     /// 🔴 讀取端一律會夾在 <c>MovementSpeedMultiplier.MinMultiplier</c>～<c>MaxMultiplier</c>
-    /// （1.00～1.50）之間，所以就算有人手改設定檔寫了 10，實際生效的仍然是 1.50。
+    /// （1.00～3.00）之間，所以就算有人手改設定檔寫了 10，實際生效的仍然是 3.00。
     /// <b>夾限不能只做在 UI 上</b>——滑桿擋得住使用者，擋不住文字檔。
     /// </remarks>
     public float Multiplier { get; set; } = 1.0f;
@@ -49,4 +49,21 @@ public sealed class MovementSpeedMultiplierConfig
     /// <summary>隊伍成員不算「其他玩家」。</summary>
     /// <remarks>📌 預設 <c>false</c>（隊友也算）：多人副本裡隊友就是會看到你的人。</remarks>
     public bool IgnorePartyMembers { get; set; }
+
+    /// <summary>「深層迷宮（全部）」虛擬白名單項：在任何深宮地圖都生效（判定見 <c>DeepDungeonGate</c>，不寫死地圖清單）。</summary>
+    /// <remarks>
+    /// 預設關。只在目前地圖<b>不在</b> <see cref="TerritoryWhitelist"/> 時才走這條：逐張白名單的地圖照舊、不套下列深宮限制。
+    /// 走這條時倍率另夾在 <c>MovementSpeedMultiplier.DeepDungeonMaxMultiplier</c>（讀取端）。
+    /// </remarks>
+    public bool DeepDungeonAll { get; set; }
+
+    /// <summary>虛擬項的樓層區間；空＝整座都生效（使用者裁定）。</summary>
+    /// <remarks>初始式刻意留空：<c>GetPluginConfig()</c> 對集合欄位是併入，初始式放東西使用者就刪不掉。</remarks>
+    public List<DeepDungeonFloorRange> DeepDungeonFloorRanges { get; set; } = [];
+
+    /// <summary>虛擬項在首領層（每 10 層）不生效。預設開。</summary>
+    public bool DeepDungeonExcludeBossFloors { get; set; } = true;
+
+    /// <summary>虛擬項只在單人時生效（組隊或人數讀不到一律原速）。預設開。</summary>
+    public bool DeepDungeonSoloOnly { get; set; } = true;
 }

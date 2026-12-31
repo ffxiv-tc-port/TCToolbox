@@ -38,7 +38,8 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
 
     public override string Description =>
         "在你指定的地圖裡把移動速度乘上一個倍率（副本內外都算）。預設關、白名單預設是空的——" +
-        "沒加地圖就完全不會動作。白名單以外的地圖與 PvP 區域一律原速。";
+        "沒加地圖就完全不會動作。白名單以外的地圖與 PvP 區域一律原速。" +
+        "另可勾「深層迷宮（全部）」讓每座深宮都生效（倍率上限 1.50，可設樓層區間、首領層排除、限單人）。";
 
     public override ModuleCategory Category => ModuleCategory.Misc;
 
@@ -67,6 +68,9 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
     /// <b>伺服器端對位移速度的容忍門檻無法離線證明</b>，倍率開多高等於拿帳號試多少，由使用者自己拿捏。
     /// </remarks>
     public const float MaxMultiplier = 3.0f;
+
+    /// <summary>「深層迷宮（全部）」虛擬項的倍率硬上限（使用者裁定；讀取端夾，逐張白名單不受影響）。</summary>
+    public const float DeepDungeonMaxMultiplier = 1.5f;
 
     /// <summary>滑桿每一級的大小。</summary>
     private const float MultiplierStep = 0.05f;
@@ -119,6 +123,12 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
     /// <summary>這一幀倍率為什麼是這個值。framework 執行緒寫，設定畫面與指令讀。</summary>
     private volatile SpeedState speedState;
 
+    /// <summary>這一幀倍率是不是經「深層迷宮（全部）」虛擬項放行的。framework 執行緒寫，UI 讀。</summary>
+    private volatile bool viaDeepDungeon;
+
+    /// <summary>虛擬項閘門最近一次的結果（沒評估＝<see cref="DeepDungeonGateResult.Unknown"/>）。</summary>
+    private volatile DeepDungeonGateResult deepDungeonGate;
+
     // 附近玩家偵測：以下全部只在 framework 執行緒寫；存的只有計數、距離與時間，不存任何物件包裝或指標。
     private volatile int guardOthersCount;
 
@@ -159,7 +169,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
                     "找不到遊戲的移動速度倍率計算函式或本地玩家位址（多半是遊戲更新過了）。\n" +
                     "模組不會掛任何 hook，遊戲行為與關閉時完全相同。");
 
-            if (Config.TerritoryWhitelist.Count == 0)
+            if (Config.TerritoryWhitelist.Count == 0 && !Config.DeepDungeonAll)
                 return new ModuleNotice(
                     ModuleNoticeLevel.Unknown,
                     "白名單是空的，不會在任何地圖生效",
@@ -212,7 +222,8 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
 
         Svc.Log.Information(
             $"[{InternalName}] 已掛上移動速度倍率 hook @ 0x{address:X}，" +
-            $"白名單 {Config.TerritoryWhitelist.Count} 張地圖，設定倍率 {ClampedConfigMultiplier():0.00}。");
+            $"白名單 {Config.TerritoryWhitelist.Count} 張地圖，設定倍率 {ClampedConfigMultiplier():0.00}，" +
+            $"深層迷宮（全部）{(Config.DeepDungeonAll ? "開" : "關")}。");
     }
 
     private void RegisterCommand() =>
@@ -378,14 +389,33 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         var territory = local != null ? CurrentTerritoryId() : 0u;
         var whitelisted = SpeedWhitelist.Contains(Config.TerritoryWhitelist, territory);
 
-        state = SpeedGate.BeforeGuard(aboveOne, local != null, inPvP, whitelisted);
+        // 虛擬項只在逐張白名單沒命中時才評估：逐張白名單的地圖行為完全照舊。
+        var deepDungeon = DeepDungeonGateResult.Unknown;
+        if (!whitelisted && aboveOne && local != null && !inPvP && Config.DeepDungeonAll)
+            deepDungeon = DeepDungeonGate.Evaluate(DeepDungeonGate.Capture(scanOtherPlayers: false), DeepDungeonOptions());
+        var viaDd = deepDungeon == DeepDungeonGateResult.Pass;
+        deepDungeonGate = deepDungeon;
+        viaDeepDungeon = viaDd;
+
+        state = SpeedGate.BeforeGuard(aboveOne, local != null, inPvP, whitelisted || viaDd);
+        if (state == SpeedState.NotWhitelisted && deepDungeon is not (DeepDungeonGateResult.Unknown or DeepDungeonGateResult.NotInDeepDungeon))
+            state = SpeedState.DeepDungeonGated;
         if (state != SpeedState.Active) return 1f;
 
         // 放在戰鬥判斷之前：戰鬥中也要持續觀察，否則「戰鬥結束那一刻」拿到的是過期的判斷。
         var guard = Config.PauseWhenOthersNearby ? EvaluateNearbyGuard(local!, territory) : SpeedState.Active;
         state = SpeedGate.AfterGuard(guard, Config.OnlyOutOfCombat, Svc.Condition[ConditionFlag.InCombat]);
-        return state == SpeedState.Active ? configured : 1f;
+        return state == SpeedState.Active ? SpeedDeepDungeonCap.Apply(configured, viaDd) : 1f;
     }
+
+    private DeepDungeonGateOptions DeepDungeonOptions() => new(
+        ExcludeBossFloors: Config.DeepDungeonExcludeBossFloors,
+        SoloOnly: Config.DeepDungeonSoloOnly,
+        RequireIdle: false,
+        RequireOutOfCombat: false,
+        RequireNoOtherPlayers: false,
+        FloorRanges: Config.DeepDungeonFloorRanges,
+        EmptyRangesMeansAll: true);
 
     // ── 附近玩家偵測 ─────────────────────────────────────
 
@@ -593,7 +623,7 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
 
             if (!sigResolved)
                 Svc.Chat.Print("[TC Toolbox] ⚠ 特徵碼未命中，這個模組目前不會有任何作用。");
-            else if (Config.TerritoryWhitelist.Count == 0)
+            else if (Config.TerritoryWhitelist.Count == 0 && !Config.DeepDungeonAll)
                 Svc.Chat.Print("[TC Toolbox] ⚠ 白名單是空的，任何地圖都不會生效。");
 
             Svc.Chat.Print($"[TC Toolbox] 要修改請用 {Command} <倍率>，範圍 {MinMultiplier:0.00}～{MaxMultiplier:0.00}。");
@@ -695,7 +725,56 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         DrawWhitelist();
 
         ImGui.Separator();
+        DrawDeepDungeonOptions();
+
+        ImGui.Separator();
         DrawStatus();
+    }
+
+    private void DrawDeepDungeonOptions()
+    {
+        var ddAll = Config.DeepDungeonAll;
+        if (ImGui.Checkbox("深層迷宮（全部）##speedDdAll", ref ddAll))
+        {
+            Config.DeepDungeonAll = ddAll;
+            Plugin.Instance.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip("預設關。開了之後所有深層迷宮地圖都算在白名單裡（依遊戲資料判斷，新深宮不必更新清單）。\n" +
+                         $"走這條時倍率最高 {DeepDungeonMaxMultiplier:0.00}；上方逐張加入的地圖照舊，不受下列限制。");
+
+        if (!Config.DeepDungeonAll) return;
+
+        using var indent = ImRaii.PushIndent();
+        var currentId = CurrentTerritoryId();
+        if (currentId != 0 && Config.TerritoryWhitelist.Contains(currentId) &&
+            DeepDungeonGate.IntendedUseOf(currentId) == DeepDungeonGate.DeepDungeonIntendedUse)
+            ImGui.TextColored(TcUi.ToneColor(TcTone.Warning),
+                "目前這張地圖已逐張加入白名單：照逐張規則生效，下列深宮限制不套用。");
+
+        var excludeBoss = Config.DeepDungeonExcludeBossFloors;
+        if (ImGui.Checkbox("首領層排除##speedDdBoss", ref excludeBoss))
+        {
+            Config.DeepDungeonExcludeBossFloors = excludeBoss;
+            Plugin.Instance.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip("預設開：每 10 層的首領層一律原速。");
+
+        var solo = Config.DeepDungeonSoloOnly;
+        if (ImGui.Checkbox("限單人##speedDdSolo", ref solo))
+        {
+            Config.DeepDungeonSoloOnly = solo;
+            Plugin.Instance.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip("預設開：組隊（或讀不到隊伍人數）時一律原速。");
+
+        if (DeepDungeonFloorRangeUi.Draw("speedDd", Config.DeepDungeonFloorRanges, emptyMeansAll: true))
+            Plugin.Instance.Config.Save();
     }
 
     private void DrawNearbyGuardOptions()
@@ -730,13 +809,16 @@ public sealed unsafe class MovementSpeedMultiplier : TcModule
         var active = activeMultiplier;
         if (active > 1f + Epsilon)
             ImGui.TextColored(TcUi.ToneColor(TcTone.Ok),
-                $"目前生效中：{active:0.00} 倍（{DescribeCurrentMap()}）");
+                $"目前生效中：{active:0.00} 倍（{DescribeCurrentMap()}" +
+                $"{(viaDeepDungeon ? $"，經「深層迷宮（全部）」，上限 {DeepDungeonMaxMultiplier:0.00}" : string.Empty)}）");
         else
             ImGui.TextDisabled($"目前未生效（{DescribeCurrentMap()}）——原速。");
 
         var state = speedState;
         if (GuardStatusText(state) is { } guardText)
             ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), guardText);
+        else if (state == SpeedState.DeepDungeonGated)
+            ImGui.TextDisabled($"原因：深層迷宮（全部）此刻不生效——{DeepDungeonGate.Describe(deepDungeonGate)}。");
         else if (ReasonText(state) is { } reason)
             ImGui.TextDisabled(reason);
 
@@ -946,6 +1028,15 @@ internal enum SpeedState
     Confirming,
     InCombat,
     Active,
+    DeepDungeonGated,
+}
+
+/// <summary>「深層迷宮（全部）」虛擬項的倍率上限。純函式，離線可測。</summary>
+internal static class SpeedDeepDungeonCap
+{
+    /// <summary>經虛擬項放行時夾到 <see cref="MovementSpeedMultiplier.DeepDungeonMaxMultiplier"/>；逐張白名單原值不動。</summary>
+    public static float Apply(float configured, bool viaDeepDungeon) =>
+        viaDeepDungeon ? MathF.Min(configured, MovementSpeedMultiplier.DeepDungeonMaxMultiplier) : configured;
 }
 
 /// <summary>

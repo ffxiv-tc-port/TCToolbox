@@ -115,6 +115,7 @@ public sealed class Plugin : IDalamudPlugin
         Modules.Add(new NearbyEnemies());
         Modules.Add(new FrontlineObjectivePanel());
         Modules.Add(new DeepDungeonChestTarget());
+        Modules.Add(new DeepDungeonMovementAssist());
         Modules.Add(new AppraisalDiagnostics());
         Modules.Add(new AutoCheckFoodUsage());
         Modules.Add(new AutoRefocus());
