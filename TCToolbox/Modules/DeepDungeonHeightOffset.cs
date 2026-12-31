@@ -17,7 +17,7 @@ namespace TCToolbox.Modules;
 /// <summary>深層迷宮：手動高度偏移。把送往伺服器的位置更新封包裡的高度加上固定偏移，本機角色座標不變。</summary>
 /// <remarks>
 /// 本檔契約（使用者 2027-01-01 裁定的範圍）：只做手動偏移；預設關、限深層迷宮、限單人、首領層不生效。
-/// 不存檔的本次執行旗標＋開始鈕；離開深宮／登出／停用／急停即解除。hook 只在本次執行中才啟用。
+/// 不存檔的本次執行旗標＋風險勾選＋開始鈕；離開深宮／登出／停用／急停／封包座標對不上即解除。hook 只在本次執行中才啟用。
 /// 🔴 特徵碼與封包位移來自 DeepDungeonHelper 的 API 13 相容層，<b>台服客戶端尚未實測</b>；任一個解不到或有歧義就整個不動作。
 /// </remarks>
 public sealed unsafe class DeepDungeonHeightOffset : TcModule
@@ -33,6 +33,9 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     private const string FieldOpcodeSignatureAlt = "C7 44 24 ?? ?? ?? ?? ?? F7 D9";
     private const string InstanceOpcodeSignature = "C7 44 24 ?? ?? ?? ?? ?? 48 8D 54 24 ?? 48 C7 44 24 ?? ?? ?? ?? ?? 0F 11 44 24";
     private const int OpcodeDisplacement = 4;
+
+    /// <summary>只在這個遊戲版本作用；改版後封包格式可能不同，版本不符就不掃特徵碼、不建立 hook。</summary>
+    private const string SupportedGameVersion = "2026.11.05.0000.0000";
 
     private const string DdhInternalName = "DeepDungeonHelper";
     private const long ConflictCheckIntervalMs = 1_000;
@@ -75,6 +78,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
 
     // 以下只在主執行緒讀寫。
     private bool armed;
+    private bool riskAccepted; // 刻意不存檔：每次啟用模組都要重新勾選。
     private bool reportedAdjusted;
     private bool reportedRejected;
     private long nextConflictCheckMs;
@@ -86,7 +90,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         {
             if (!IsEnabled) return null;
             if (sigFailure.Length > 0)
-                return new ModuleNotice(ModuleNoticeLevel.Warning, "特徵碼對不上，沒有作用", sigFailure);
+                return new ModuleNotice(ModuleNoticeLevel.Warning, "這個版本沒有作用", sigFailure);
             return armed
                 ? new ModuleNotice(ModuleNoticeLevel.Warning, "本次執行中", status)
                 : new ModuleNotice(ModuleNoticeLevel.Unknown, "未開始（每趟要按開始）", $"指令 {Command} start。");
@@ -96,6 +100,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     protected override void OnEnable()
     {
         armed = false;
+        riskAccepted = false;
         active = null;
         status = "未開始";
         Resolve();
@@ -133,6 +138,13 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         sigFailure = string.Empty;
         try
         {
+            var gameVersion = GameVersionFile.Read(InternalName);
+            if (gameVersion != SupportedGameVersion)
+            {
+                Fail($"遊戲版本 {gameVersion ?? "讀不到"} 不是支援的 {SupportedGameVersion}");
+                return;
+            }
+
             var hits = Svc.SigScanner.ScanAllText(SendPacketSignature);
             if (hits.Length != 1)
             {
@@ -190,7 +202,10 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
                 if (PositionPacketAdjust.TryAdjust(packet, instance, current.Offset, current.PlayerPosition))
                     sawAdjusted = true;
                 else
+                {
+                    active = null; // 認錯封包的可能性：當場停手，下一幀由主執行緒解除本次執行。
                     sawRejected = true;
+                }
             }
         }
 
@@ -210,6 +225,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     {
         reason = string.Empty;
         if (armed) return true;
+        if (!riskAccepted) { reason = "請先到模組設定勾選「我了解風險」（每次啟用都要重勾）"; return false; }
         if (hook == null) { reason = sigFailure.Length > 0 ? sigFailure : "hook 沒有建立"; return false; }
         if (PositionPacketAdjust.EffectiveOffset(Config.OffsetMeters) == 0f) { reason = "偏移是 0，請先設定"; return false; }
         if (HasConflict()) { reason = "DeepDungeonHelper 已載入（或查不到），兩邊會重複偏移，請先停用它"; return false; }
@@ -277,6 +293,11 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         }
 
         ReportOnce();
+        if (sawRejected)
+        {
+            Disarm("封包座標與角色位置對不上", announce: true);
+            return;
+        }
 
         var gate = DeepDungeonGate.Evaluate(DeepDungeonGate.Capture(scanOtherPlayers: false), Options());
         var offset = PositionPacketAdjust.EffectiveOffset(Config.OffsetMeters);
@@ -384,6 +405,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         }
         else
         {
+            ImGui.Checkbox("我了解風險：可能被拉回、斷線或處分帳號##ddHeightRisk", ref riskAccepted);
             if (ImGui.Button("開始##ddHeightStart") && !TryArm(out var reason))
                 Svc.Chat.Print($"[TC Toolbox] 深層迷宮手動高度偏移：沒有開始——{reason}。");
             ImGui.SameLine();
