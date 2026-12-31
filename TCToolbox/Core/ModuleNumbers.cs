@@ -137,6 +137,7 @@ public static class ModuleNumbers
         ("RetainerStackConsolidate", 119),
         ("RegistrableItemUse", 120),
         ("DeepDungeonMovementAssist", 121),
+        ("DeepDungeonHeightOffset", 122),
     ];
 
     private static readonly Dictionary<string, int> NumberByName = new(StringComparer.Ordinal);

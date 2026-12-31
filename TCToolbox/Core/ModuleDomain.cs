@@ -203,6 +203,7 @@ public static class ModuleDomains
         ("RetainerStackConsolidate", ModuleDomain.Retainer),
         ("RegistrableItemUse", ModuleDomain.BagGlamour),
         ("DeepDungeonMovementAssist", ModuleDomain.Duty),
+        ("DeepDungeonHeightOffset", ModuleDomain.Duty),
     ];
 
     private static readonly List<string> TableProblems = [];
