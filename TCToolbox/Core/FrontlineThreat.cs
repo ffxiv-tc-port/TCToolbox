@@ -16,6 +16,9 @@ public static class FrontlineThreat
 
     public const byte MaxLevel = 3;
 
+    /// <summary>只算最近幾天（含今天）的紀錄；日界與戰績報表的「最近 N 天」同一套（<see cref="FrontlineDayFilter.Cutoff"/>）。</summary>
+    public const int WindowDays = 90;
+
     /// <summary>突出幾場、且突出場數占見過場數多少以上才給該級；由高往低比。</summary>
     private static readonly (byte Level, int MinStandouts, double MinRatio)[] Rules =
     [
@@ -39,16 +42,24 @@ public static class FrontlineThreat
     }
 
     /// <summary>自己（<see cref="FrontlineMatchRecord.SelfIndex"/>）不計；名字空白或伺服器 0 的列略過。</summary>
-    public static FrontlineThreatTable Build(IEnumerable<FrontlineMatchRecord> records, int unreadable = 0)
+    /// <param name="since">null＝全部算；否則 <see cref="FrontlineMatchRecord.CapturedLocal"/> 早於它的不算（沒有日期＝預設值，也不算）。</param>
+    public static FrontlineThreatTable Build(IEnumerable<FrontlineMatchRecord> records, int unreadable = 0, DateTimeOffset? since = null)
     {
         var stats = new Dictionary<(string Name, int World), (int Seen, int Standouts)>();
         var matches = 0;
+        var outOfWindow = 0;
         var standout = new HashSet<int>();
         var values = new List<uint>();
         foreach (var r in records)
         {
             if (r.Players.Count == 0)
                 continue;
+            if (since is { } cutoff && r.CapturedLocal < cutoff)
+            {
+                outOfWindow++;
+                continue;
+            }
+
             matches++;
             standout.Clear();
             MarkTop(r.Players, static p => p.DamageDealt, standout, values);
@@ -77,7 +88,7 @@ public static class FrontlineThreat
                 levels[key] = level;
         }
 
-        return new FrontlineThreatTable(matches, stats.Count, levels, counts) { Unreadable = unreadable };
+        return new FrontlineThreatTable(matches, stats.Count, levels, counts) { Unreadable = unreadable, OutOfWindow = outOfWindow };
     }
 
     /// <summary>把該項數值大於 0、且嚴格比它大的人少於 <see cref="TopN"/> 個的索引加進 <paramref name="into"/>。</summary>
@@ -121,6 +132,9 @@ public sealed class FrontlineThreatTable
 
     /// <summary>讀不到（壞檔）的紀錄份數；由載入端填。</summary>
     public int Unreadable { get; init; }
+
+    /// <summary>早於時間窗（或沒有日期）而沒算進來的場數。</summary>
+    public int OutOfWindow { get; init; }
 
     /// <summary>0＝沒有紀錄或不突出。</summary>
     public byte LevelOf(string name, int world) =>

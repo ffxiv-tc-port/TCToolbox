@@ -153,7 +153,7 @@ public sealed partial class FrontlineObjectivePanel
         var self = ((CSCharacter*)local.Address)->CharacterData.Battalion;
         selfBattalion = self;
         var table = GetBattalionTable();
-        var threat = ThreatOn && threatTable is { Matches: > 0 } t ? t : null;
+        var threat = ThreatOn && ThreatTable is { Matches: > 0 } t ? t : null;
 
         foreach (var o in Svc.Objects.PlayerObjects)
         {
@@ -622,7 +622,7 @@ public sealed partial class FrontlineObjectivePanel
             + $"各隊 黑渦團 {counts[0]}・雙蛇黨 {counts[1]}・不滅隊 {counts[2]}・不明 {counts[3]}；分數 {string.Join("/", scoreCopy)}（勝利 {(winScore > 0 ? winScore.ToString() : $"{FrontlineObjectiveTracker.DefaultWinScore(map)}（預設）")}），領先 {(leaders.Count > 0 ? string.Join("、", leaders) : "無")}；"
             + $"範圍 X {viewArea.Min.X:0}～{viewArea.Max.X:0}、Z {viewArea.Min.Y:0}～{viewArea.Max.Y:0}（擴大過：{(viewArea.Grown ? "是" : "否")}）；倍率 領先敵隊 {Config.LeaderEnemyScale:0.##}、中立 {Config.NeutralObjectiveScale:0.##}；"
             + $"大國防聯軍 {gc}、前線不限國防聯軍設定 {gcFree}；敵人密度霧 {(Config.ShowEnemyFog ? $"開，算進 {fog.EnemyCount} 名敵人（黑渦團 {fog.CountOf(0)}・雙蛇黨 {fog.CountOf(1)}・不滅隊 {fog.CountOf(2)}・不明 {fog.CountOf(3)}）" : "關")}；"
-            + $"威脅外框 {(ThreatOn ? (threatTable is { } tt ? $"開（{tt.Matches} 場紀錄），附近敵人 3 圈 {threatCounts[3]}・2 圈 {threatCounts[2]}・1 圈 {threatCounts[1]}・無 {threatCounts[0]}" : "開，紀錄還沒讀好") : "關")}；"
+            + $"威脅外框 {(ThreatOn ? (ThreatTable is { } tt ? $"開（近 {FrontlineThreat.WindowDays} 天 {tt.Matches} 場紀錄），附近敵人 3 圈 {threatCounts[3]}・2 圈 {threatCounts[2]}・1 圈 {threatCounts[1]}・無 {threatCounts[0]}" : "開，紀錄還沒讀好") : "關")}；"
             + $"物件表 最近一次 {lastScan.Describe()}，累計 {totalScan.Describe()}。");
     }
 }

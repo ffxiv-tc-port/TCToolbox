@@ -41,6 +41,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>樞紐對其他插件開放的端點（<c>TCToolbox.Universalis.*</c>）；恆常註冊，與模組開關無關。</summary>
     private readonly UniversalisHubIpc universalisHubIpc;
 
+    /// <summary>前線威脅等級表（前線目標面板與 <c>TCToolbox.FrontlineThreat.*</c> 端點共用）；模組啟用前建好。</summary>
+    internal FrontlineThreatSource FrontlineThreat { get; }
+
     /// <summary>
     /// 自動園圃作業的聊天指令。與 <see cref="gardeningIpc"/> 同樣<b>恆常註冊</b>：
     /// 模組關著時要回一句看得懂的話，而不是讓遊戲回「無此指令」。
@@ -210,6 +213,7 @@ public sealed class Plugin : IDalamudPlugin
             StateDir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "UniversalisCache"),
         });
         UniversalisHub.LoadState();
+        FrontlineThreat = new FrontlineThreatSource();
 
         foreach (var module in Modules)
         {
@@ -227,6 +231,7 @@ public sealed class Plugin : IDalamudPlugin
         gardeningIpc = new GardeningIpc();
         marketPriceService = new MarketPriceService(UniversalisHub);
         universalisHubIpc = new UniversalisHubIpc(UniversalisHub);
+        FrontlineThreat.RegisterIpc();
         gardeningCommand = new GardeningCommand();
         declutterCommand = new DeclutterCommand();
 
@@ -395,6 +400,7 @@ public sealed class Plugin : IDalamudPlugin
         gardeningIpc.Dispose();
         marketPriceService.Dispose();
         universalisHubIpc.Dispose();
+        FrontlineThreat.Dispose();
         gardeningCommand.Dispose();
         declutterCommand.Dispose();
 

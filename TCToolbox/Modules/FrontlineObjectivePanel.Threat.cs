@@ -1,10 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Numerics;
-using System.Threading;
-using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
 using TCToolbox.Core;
@@ -18,43 +14,13 @@ namespace TCToolbox.Modules;
 // - 純顯示：不選目標、不接任何自動化；名字不寫進 log。
 public sealed partial class FrontlineObjectivePanel
 {
-    /// <summary>null＝還沒讀過；背景執行緒整份換掉，框架執行緒只讀。</summary>
-    private volatile FrontlineThreatTable? threatTable;
+    /// <summary>null＝還沒讀過；讀檔與等級表在 <see cref="FrontlineThreatSource"/>（與 IPC 端點共用）。</summary>
+    private static FrontlineThreatTable? ThreatTable => Plugin.Instance.FrontlineThreat.Table;
 
-    private int threatLoading;
     private FrontlineThreatTable? threatCacheFor;
     private readonly Dictionary<uint, byte> threatByEntity = [];
 
     private bool ThreatOn => Config.ShowPlayers && Config.ShowThreatRings;
-
-    /// <summary>已有一次在讀就略過（下次進前線會再讀）。</summary>
-    private void RequestThreatReload()
-    {
-        if (Interlocked.Exchange(ref threatLoading, 1) == 1)
-            return;
-        var dir = Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), FrontlineRecordJson.DirName);
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                var loaded = FrontlineRecordJson.LoadAll(dir, out var unreadable, out var example);
-                var table = FrontlineThreat.Build(loaded.Select(x => x.Record), unreadable);
-                threatTable = table;
-                Svc.Log.Information($"[{ModuleInternalName}] 威脅外框：讀了 {table.Matches} 場前線紀錄、{table.Players} 名其他玩家；"
-                    + $"3 級 {table.CountAt(3)}・2 級 {table.CountAt(2)}・1 級 {table.CountAt(1)} 人"
-                    + (unreadable > 0 ? $"；讀不到 {unreadable} 份（例：{example}）" : string.Empty) + "。");
-            }
-            catch (Exception ex)
-            {
-                threatTable = FrontlineThreatTable.Empty;
-                Svc.Log.Warning(ex, $"[{ModuleInternalName}] 威脅外框：讀前線紀錄失敗，本次不畫外框。");
-            }
-            finally
-            {
-                Volatile.Write(ref threatLoading, 0);
-            }
-        });
-    }
 
     /// <summary>只在框架執行緒、物件表包裝還有效的同一幀內呼叫。</summary>
     private unsafe byte ThreatFor(IBattleChara o, CSCharacter* ch, FrontlineThreatTable table)
@@ -97,7 +63,7 @@ public sealed partial class FrontlineObjectivePanel
                 Plugin.Instance.Config.Save();
                 playersTakenAt = ElapsedGate.Never;
                 if (on)
-                    RequestThreatReload();
+                    Plugin.Instance.FrontlineThreat.RequestReload("前線目標面板");
             }
         }
         finally
@@ -111,29 +77,33 @@ public sealed partial class FrontlineObjectivePanel
             return;
 
         ImGui.SameLine();
-        var table = threatTable;
+        var table = ThreatTable;
+        var days = FrontlineThreat.WindowDays;
         if (table == null)
         {
             ImGui.TextDisabled("威脅 ?");
-            UiHelperTooltip(Volatile.Read(ref threatLoading) == 1 ? "正在讀前線紀錄。" : "還沒讀前線紀錄；進前線時會自動讀。");
+            UiHelperTooltip(Plugin.Instance.FrontlineThreat.Loading ? "正在讀前線紀錄。" : "還沒讀前線紀錄；進前線時會自動讀。");
         }
         else if (table.Matches == 0)
         {
             ImGui.TextDisabled("威脅 ?");
-            UiHelperTooltip(table.Unreadable > 0
+            UiHelperTooltip(table.OutOfWindow > 0
+                ? $"近 {days} 天沒有前線紀錄（{table.OutOfWindow} 場都更早），所有敵人都不畫外框。"
+                : table.Unreadable > 0
                 ? $"前線紀錄 {table.Unreadable} 份都讀不到，沒有資料可以算。"
                 : "沒有前線紀錄（要開「前線戰績」模組打過才有），所有敵人都不畫外框。");
         }
         else
         {
             ImGui.TextDisabled($"{table.Matches} 場");
-            UiHelperTooltip($"用 {table.Matches} 場紀錄算出：3 圈 {table.CountAt(3)} 人、2 圈 {table.CountAt(2)} 人、1 圈 {table.CountAt(1)} 人。\n"
+            UiHelperTooltip($"用近 {days} 天 {table.Matches} 場紀錄算出：3 圈 {table.CountAt(3)} 人、2 圈 {table.CountAt(2)} 人、1 圈 {table.CountAt(1)} 人。\n"
+                + (table.OutOfWindow > 0 ? $"更早的 {table.OutOfWindow} 場不算。\n" : string.Empty)
                 + "紀錄裡沒有的人不畫外框（不代表他不強，只是沒遇過或沒突出過）。");
         }
     }
 
     private const string ThreatHelp =
-        "在俯視小圖的敵人點外多畫 1～3 圈：圈越多，表示這個人在你存下的前線戰績裡越常排進該場傷害、擊倒或協助的前 8 名。\n"
+        "在俯視小圖的敵人點外多畫 1～3 圈：圈越多，表示這個人在你存下的近 90 天前線戰績裡越常排進該場傷害、擊倒或協助的前 8 名。\n"
         + "3 圈＝突出 3 場以上且占見過場數一半以上；2 圈＝突出 2 場以上且約占三分之一；1 圈＝突出過、約占四分之一以上。\n"
         + "同一人以名字＋伺服器認；只用本機紀錄、不上傳。只顯示，不選目標。";
 

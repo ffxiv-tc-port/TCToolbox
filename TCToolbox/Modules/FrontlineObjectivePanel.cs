@@ -188,7 +188,7 @@ public sealed partial class FrontlineObjectivePanel : TcModule
                 windowOpen = true;
                 // 上一場的紀錄在離場前才寫好，進下一場時重讀才算得進去。
                 if (ThreatOn)
-                    RequestThreatReload();
+                    Plugin.Instance.FrontlineThreat.RequestReload("前線目標面板");
             }
         }
 
