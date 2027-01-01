@@ -6,7 +6,7 @@ using Dalamud.Plugin.Ipc.Exceptions;
 namespace TCToolbox.Core;
 
 /// <summary>
-/// 對 YesAlready 的最小介接：查它現在會不會接手對話框，以及在我們的序列期間請它讓開。
+/// 對 YesAlready 的最小介接：在我們的序列期間請它讓開，或暫停它單一個自動按窗功能。
 /// </summary>
 /// <remarks>
 /// 🔴 阻擋清單存在的理由：自動改名要驅動一連串 SelectYesno（其中「要儲存目前的形象嗎？」<b>必須按「否」</b>），
@@ -20,36 +20,11 @@ internal static class YesAlreadyIpc
     /// <summary>YesAlready 的阻擋清單共享資料鍵（逐字對應 <c>BlockListHandler.BlockListNamespace</c>）。</summary>
     private const string BlockListNamespace = "YesAlready.StopRequests";
 
-    // 建 subscriber 本身零成本；真正的探測發生在 Invoke 時。
-    private static readonly Lazy<ICallGateSubscriber<bool>> IsEnabledGate =
-        new(() => Svc.PluginInterface.GetIpcSubscriber<bool>("YesAlready.IsPluginEnabled"));
-
     /// <summary>true＝我們的名字目前掛在阻擋清單裡，收尾時要拿掉。</summary>
     private static bool suppressed;
 
     /// <summary>放進阻擋清單的名字＝本外掛的 InternalName（與別的外掛各佔一格，互不干擾）。</summary>
     private static string BlockListKey => Svc.PluginInterface.InternalName;
-
-    /// <summary>
-    /// 問 YesAlready 現在會不會接手對話框。<c>null</c>＝沒裝／IPC 不在／問不到。
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ 回的是複合值 <c>Active</c>（使用者開關 <b>且</b> 沒有任何外掛掛著 stop request），
-    /// 這對「它現在會不會接手」這個提醒來說正是要問的東西；
-    /// 但它<b>不能</b>拿來推斷「使用者本來有沒有開」。
-    /// </remarks>
-    public static bool? QueryActive()
-    {
-        try
-        {
-            return IsEnabledGate.Value.InvokeFunc();
-        }
-        catch (Exception)
-        {
-            // 沒裝／版本不合／gate 不存在：回「不知道」，呼叫端只是少顯示一句提醒。
-            return null;
-        }
-    }
 
     /// <summary>請 YesAlready 在我們的序列期間讓開。沒裝／拿不到共享資料＝no-op。冪等。</summary>
     public static void Suppress()

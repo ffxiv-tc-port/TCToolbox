@@ -131,7 +131,6 @@ public sealed partial class Configuration : IPluginConfiguration
     public HuntTrainOnMappyConfig HuntTrainOnMappy { get; set; } = new();
     public QuestionableStepConfig QuestionableStep { get; set; } = new();
     public CustomDeliveriesOverviewConfig CustomDeliveriesOverview { get; set; } = new();
-    public TriadCardRecycleConfig TriadCardRecycle { get; set; } = new();
     public MovementSpeedMultiplierConfig MovementSpeedMultiplier { get; set; } = new();
     public FleetEmergencyStopConfig FleetEmergencyStop { get; set; } = new();
     public DeepDungeonChestTargetConfig DeepDungeonChestTarget { get; set; } = new();
