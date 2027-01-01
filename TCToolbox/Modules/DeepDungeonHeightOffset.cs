@@ -393,6 +393,12 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         ImGui.SameLine();
         if (ImGui.Button("-7##ddHeightDown")) SetOffset(-7f);
         ImGui.SameLine();
+        if (ImGui.Button("-3.0##ddHeightDown3")) SetOffset(-3f);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip("效果和 -7 差不多，偏移較小、較保守。");
+        ImGui.SameLine();
+        if (ImGui.Button("-2.6##ddHeightDown26")) SetOffset(-2.6f);
+        if (ImGui.IsItemHovered()) TcUi.Tooltip("只影響仇恨（不容易被怪發現），仍然會被攻擊。");
+        ImGui.SameLine();
         if (ImGui.Button("+11##ddHeightUp")) SetOffset(11f);
 
         ImGui.Separator();
