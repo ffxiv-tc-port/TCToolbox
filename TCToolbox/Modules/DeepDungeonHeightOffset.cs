@@ -10,6 +10,7 @@ using Dalamud.Game.Command;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using TCToolbox.Core;
+using TCToolbox.Windows;
 using TcUiKit;
 
 namespace TCToolbox.Modules;
@@ -17,8 +18,8 @@ namespace TCToolbox.Modules;
 /// <summary>深層迷宮：手動高度偏移。把送往伺服器的位置更新封包裡的高度加上固定偏移，本機角色座標不變。</summary>
 /// <remarks>
 /// 本檔契約（使用者 2027-01-01 裁定的範圍）：只做手動偏移；預設關、限深層迷宮、限單人、首領層不生效。
-/// 不存檔的本次執行旗標＋風險勾選＋開始鈕；離開深宮／登出／停用／急停／封包座標對不上即解除。hook 只在本次執行中才啟用。
-/// 🔴 特徵碼與封包位移來自 DeepDungeonHelper 的 API 13 相容層，<b>台服客戶端尚未實測</b>；任一個解不到或有歧義就整個不動作。
+/// 勾選風險才開視窗，在視窗裡按開始；視窗開著時不自動停止（使用者 2027-01-02 裁定），條件不符只暫停、符合就接續。
+/// 關視窗／停用／急停才解除。hook 只在本次執行中才啟用；特徵碼任一個解不到或有歧義就整個不動作。
 /// </remarks>
 public sealed unsafe class DeepDungeonHeightOffset : TcModule
 {
@@ -46,8 +47,8 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
 
     public override string Description =>
         "移動時把回報給伺服器的角色高度加上固定偏移（±15 米）；自己畫面上的角色高度不變。" +
-        "預設關；每次進深宮都要按「開始」，離開深宮、登出、重載或急停就自動解除。" +
-        "只在深層迷宮、單人、非首領層生效。台服尚未實測，有帳號風險。";
+        "預設關；勾選「我了解風險」會跳出操作視窗，在視窗裡按「開始」，關閉視窗就停止。" +
+        "視窗開著時不會自動停止；離開深宮、首領層或有隊友時只是暫停。只在深層迷宮、單人、非首領層生效。有帳號風險。";
 
     public override ModuleCategory Category => ModuleCategory.Combat;
 
@@ -78,10 +79,11 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
 
     // 以下只在主執行緒讀寫。
     private bool armed;
-    private bool riskAccepted; // 刻意不存檔：每次啟用模組都要重新勾選。
+    private DeepDungeonHeightOffsetWindow? window; // 開著＝已勾選風險；刻意不存檔，每次啟用模組都要重新勾選。
     private bool reportedAdjusted;
     private bool reportedRejected;
     private long nextConflictCheckMs;
+    private bool conflict;
     private string status = "未開始";
 
     public override ModuleNotice? RowNotice
@@ -93,20 +95,20 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
                 return new ModuleNotice(ModuleNoticeLevel.Warning, "這個版本沒有作用", sigFailure);
             return armed
                 ? new ModuleNotice(ModuleNoticeLevel.Warning, "本次執行中", status)
-                : new ModuleNotice(ModuleNoticeLevel.Unknown, "未開始（每趟要按開始）", $"指令 {Command} start。");
+                : new ModuleNotice(ModuleNoticeLevel.Unknown, "未開始", "在模組設定勾選「我了解風險」會跳出操作視窗。");
         }
     }
 
     protected override void OnEnable()
     {
         armed = false;
-        riskAccepted = false;
+        window = new DeepDungeonHeightOffsetWindow(this);
+        Plugin.Instance.WindowSystem.AddWindow(window);
         active = null;
         status = "未開始";
         Resolve();
         Svc.Framework.Update += OnFrameworkUpdate;
         Svc.ClientState.TerritoryChanged += OnTerritoryChanged;
-        Svc.ClientState.Logout += OnLogout;
         Svc.Commands.AddHandler(Command, new CommandInfo(OnCommand)
         {
             HelpMessage = $"深層迷宮手動高度偏移：{Command} start＝開始本次執行、{Command} stop＝停止、{Command} -7＝設定偏移（米）、不帶參數＝顯示狀態",
@@ -117,9 +119,9 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     {
         Svc.Framework.Update -= OnFrameworkUpdate;
         Svc.ClientState.TerritoryChanged -= OnTerritoryChanged;
-        Svc.ClientState.Logout -= OnLogout;
         Svc.Commands.RemoveHandler(Command);
-        Disarm("模組停用", announce: false);
+        Disarm("模組停用");
+        Plugin.Instance.RemoveModuleWindow(ref window);
         active = null;
         hook?.Dispose();
         hook = null;
@@ -128,7 +130,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     public override string? StopForFleetEmergency()
     {
         if (!armed) return null;
-        Disarm("全艦隊急停", announce: false);
+        Disarm("全艦隊急停");
         return $"{DisplayName}（已解除本次執行）";
     }
 
@@ -203,7 +205,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
                     sawAdjusted = true;
                 else
                 {
-                    active = null; // 認錯封包的可能性：當場停手，下一幀由主執行緒解除本次執行。
+                    active = null; // 這個封包原樣送出；下一幀重新帶入角色位置再判。
                     sawRejected = true;
                 }
             }
@@ -212,29 +214,15 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         return hook!.OriginalDisposeSafe(client, packet, a3, a4, a5);
     }
 
-    private void OnTerritoryChanged(ushort territory)
-    {
-        active = null;
-        if (armed && DeepDungeonGate.IntendedUseOf(territory) != DeepDungeonGate.DeepDungeonIntendedUse)
-            Disarm("離開深層迷宮", announce: true);
-    }
-
-    private void OnLogout(int type, int code) => Disarm("登出", announce: false);
+    // 換區當下先不改，下一幀重新判斷。
+    private void OnTerritoryChanged(ushort territory) => active = null;
 
     private bool TryArm(out string reason)
     {
         reason = string.Empty;
         if (armed) return true;
-        if (!riskAccepted) { reason = "請先到模組設定勾選「我了解風險」（每次啟用都要重勾）"; return false; }
+        if (window is not { IsOpen: true }) { reason = "請先到模組設定勾選「我了解風險」開啟操作視窗"; return false; }
         if (hook == null) { reason = sigFailure.Length > 0 ? sigFailure : "hook 沒有建立"; return false; }
-        if (PositionPacketAdjust.EffectiveOffset(Config.OffsetMeters) == 0f) { reason = "偏移是 0，請先設定"; return false; }
-        if (HasConflict()) { reason = "DeepDungeonHelper 已載入（或查不到），兩邊會重複偏移，請先停用它"; return false; }
-        if (!Svc.ClientState.IsLoggedIn ||
-            DeepDungeonGate.IntendedUseOf(Svc.ClientState.TerritoryType) != DeepDungeonGate.DeepDungeonIntendedUse)
-        {
-            reason = "不在深層迷宮裡";
-            return false;
-        }
 
         try
         {
@@ -255,7 +243,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         return true;
     }
 
-    private void Disarm(string reason, bool announce)
+    private void Disarm(string reason)
     {
         if (!armed) return;
         armed = false;
@@ -271,7 +259,6 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         }
 
         Svc.Log.Information($"[{InternalName}] 解除本次執行：{reason}。");
-        if (announce) Svc.Chat.Print($"[TC Toolbox] 深層迷宮手動高度偏移已停止：{reason}。下一趟要再按開始。");
     }
 
     /// <summary>DeepDungeonHelper 也會改同一個封包；查不到（null）當成有衝突。</summary>
@@ -281,21 +268,24 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     {
         if (!armed) return;
 
+        if (window is not { IsOpen: true })
+        {
+            Disarm("關閉視窗");
+            return;
+        }
+
         var now = Environment.TickCount64;
         if (now >= nextConflictCheckMs)
         {
             nextConflictCheckMs = now + ConflictCheckIntervalMs;
-            if (HasConflict())
-            {
-                Disarm("DeepDungeonHelper 已載入（或查不到）", announce: true);
-                return;
-            }
+            conflict = HasConflict();
         }
 
         ReportOnce();
-        if (sawRejected)
+        if (conflict)
         {
-            Disarm("封包座標與角色位置對不上", announce: true);
+            active = null;
+            status = "暫停：DeepDungeonHelper 已載入（或查不到），兩邊會重複偏移";
             return;
         }
 
@@ -355,7 +345,7 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
                     : $"{prefix}沒有開始——{reason}。");
                 return;
             case "stop":
-                Disarm("手動停止", announce: false);
+                Disarm("手動停止");
                 Svc.Chat.Print($"{prefix}已停止。再移動一下，伺服器上的高度才會回到原位。");
                 return;
             case "":
@@ -376,18 +366,31 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
     public override void DrawConfig()
     {
         ImGui.TextColored(TcUi.ToneColor(TcTone.Error), "⚠ 會向伺服器回報與畫面不同的高度，可能被拉回、斷線或處分，後果自負。");
-        ImGui.TextDisabled("台服尚未實測。只在深層迷宮、單人、非首領層生效；其他情況自動暫停。");
         if (sigFailure.Length > 0)
             ImGui.TextColored(TcUi.ToneColor(TcTone.Warning), $"沒有作用：{sigFailure}。");
+        if (window == null)
+        {
+            ImGui.TextDisabled("啟用模組後才能開啟操作視窗。");
+            return;
+        }
 
+        var open = window.IsOpen;
+        if (ImGui.Checkbox("我了解風險，開啟操作視窗##ddHeightRisk", ref open)) window.IsOpen = open;
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip($"在視窗裡按「開始」；關閉視窗或取消勾選就停止。\n指令：{Command} start／stop／數字（start 要視窗開著）。");
+    }
+
+    /// <summary>操作視窗的內容（固定寬度，長文字要換行）。</summary>
+    internal void DrawPanel()
+    {
         var offset = PositionPacketAdjust.EffectiveOffset(Config.OffsetMeters);
-        ImGui.SetNextItemWidth(UiScale.Px(240f));
-        if (ImGui.SliderFloat("高度偏移##ddHeightOffset", ref offset,
+        ImGui.SetNextItemWidth(-1f);
+        if (ImGui.SliderFloat("##ddHeightOffset", ref offset,
                 -PositionPacketAdjust.MaxOffset, PositionPacketAdjust.MaxOffset, "%.1f 米"))
             Config.OffsetMeters = PositionPacketAdjust.EffectiveOffset(MathF.Round(offset * 10f) / 10f);
         if (ImGui.IsItemDeactivatedAfterEdit()) Plugin.Instance.Config.Save();
         if (ImGui.IsItemHovered())
-            TcUi.Tooltip("負值＝往下、正值＝往上。改了之後要再移動一下才會送出新高度。");
+            TcUi.Tooltip("高度偏移：負值＝往下、正值＝往上。改了之後要再移動一下才會送出新高度。");
 
         if (ImGui.Button("歸零##ddHeightZero")) SetOffset(0f);
         ImGui.SameLine();
@@ -404,20 +407,20 @@ public sealed unsafe class DeepDungeonHeightOffset : TcModule
         ImGui.Separator();
         if (armed)
         {
-            if (ImGui.Button("停止##ddHeightStop")) Disarm("手動停止", announce: false);
-            ImGui.SameLine();
-            ImGui.TextColored(TcUi.ToneColor(TcTone.Ok), $"本次執行中：{status}");
-            ImGui.TextDisabled(sawAdjusted ? "本次已改寫到位置更新封包。" : "本次還沒有改寫到任何位置更新封包（移動後才會有）。");
+            if (ImGui.Button("停止##ddHeightStop")) Disarm("手動停止");
         }
-        else
+        else if (ImGui.Button("開始##ddHeightStart") && !TryArm(out var reason))
         {
-            ImGui.Checkbox("我了解風險：可能被拉回、斷線或處分帳號##ddHeightRisk", ref riskAccepted);
-            if (ImGui.Button("開始##ddHeightStart") && !TryArm(out var reason))
-                Svc.Chat.Print($"[TC Toolbox] 深層迷宮手動高度偏移：沒有開始——{reason}。");
-            ImGui.SameLine();
-            ImGui.TextDisabled($"未開始：{status}");
+            status = $"沒有開始：{reason}";
         }
 
-        ImGui.TextDisabled($"指令：{Command} start／stop／數字。停止後再移動一下，伺服器上的高度才會回到原位。");
+        if (ImGui.IsItemHovered())
+            TcUi.Tooltip("視窗開著時不會自動停止，條件不符只暫停；關閉視窗就停止。\n停止後再移動一下，伺服器上的高度才會回到原位。");
+        ImGui.SameLine();
+        var tone = armed && active != null ? TcTone.Ok : TcTone.Warning;
+        ImGui.PushStyleColor(ImGuiCol.Text, TcUi.ToneColor(tone));
+        ImGui.TextWrapped(status);
+        ImGui.PopStyleColor();
+        if (armed && active != null && !sawAdjusted) ImGui.TextDisabled("移動後才會送出新高度。");
     }
 }
